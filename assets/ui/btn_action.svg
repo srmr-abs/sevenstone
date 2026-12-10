@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 112 112">
+<title>btn_action</title>
+<defs></defs>
+
+<circle cx="56" cy="58" r="50" fill="#000" opacity=".25"/>
+<circle cx="56" cy="54" r="50" fill="#FFA000" stroke="#E65100" stroke-width="4"/>
+<circle cx="56" cy="54" r="40" fill="#FFCA28"/>
+<path d="M40 56 L40 44 Q40 40 44 40 Q47 40 47 44 L47 36 Q47 32 51 32 Q54 32 54 36 L54 34 Q54 30 58 30 Q61 30 61 34 L61 38 Q61 34 65 35 Q68 36 68 40 L68 58 Q68 70 56 72 Q44 72 40 62 Z" fill="#fff" stroke="#E65100" stroke-width="2"/>
+</svg>

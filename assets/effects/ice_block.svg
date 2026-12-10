@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<title>ice_block</title>
+<defs></defs>
+
+<polygon points="8,24 32,10 56,24 56,50 32,62 8,50" fill="#B3E5FC" opacity=".55"/>
+<polygon points="8,24 32,10 56,24 32,38" fill="#E1F5FE" opacity=".6"/>
+<polygon points="32,38 56,24 56,50 32,62" fill="#4FC3F7" opacity=".35"/>
+<polygon points="8,24 32,38 32,62 8,50" fill="#81D4FA" opacity=".35"/>
+<polygon points="8,24 32,10 56,24 56,50 32,62 8,50" fill="none" stroke="#E1F5FE" stroke-width="2" stroke-linejoin="round"/>
+<path d="M14 26 L22 20" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+<path d="M40 44 L46 40 M44 48 L48 46" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+</svg>

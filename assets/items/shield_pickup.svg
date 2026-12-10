@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>shield_pickup</title>
+<defs></defs>
+
+<ellipse cx="24" cy="42" rx="14" ry="4" fill="#000" opacity=".25"/>
+<path d="M24 6 L40 12 L40 24 C40 34 33 40 24 44 C15 40 8 34 8 24 L8 12 Z" fill="#FFB300" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M24 11 L35 15 L35 24 C35 31 30 35 24 38 Z" fill="#FFE082"/>
+<path d="M24 11 L13 15 L13 24 C13 31 18 35 24 38 Z" fill="#FFCA28"/>
+</svg>

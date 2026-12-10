@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="56" viewBox="0 0 120 56">
+<title>wind_arrow</title>
+<defs></defs>
+
+<path d="M6 28 H78" stroke="#B3E5FC" stroke-width="8" stroke-linecap="round"/>
+<polygon points="76,8 114,28 76,48" fill="#B3E5FC"/>
+<path d="M6 14 Q30 4 54 14" stroke="#E1F5FE" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>
+<path d="M6 42 Q30 52 54 42" stroke="#E1F5FE" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>
+</svg>

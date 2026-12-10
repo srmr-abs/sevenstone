@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<title>stone_6</title>
+<defs></defs>
+
+<ellipse cx="32" cy="46.128" rx="28.6" ry="17.872" fill="#000" opacity=".25"/>
+<path d="M6.399999999999999 32.728 L6.399999999999999 44.128 A25.6 15.872 0 0 0 57.6 44.128 L57.6 32.728 Z" fill="#5C487F"/>
+<path d="M6.399999999999999 32.728 L6.399999999999999 44.128 A25.6 15.872 0 0 0 26.88 59.68256 L26.88 48.282560000000004 Z" fill="#7A5FA8" opacity=".6"/>
+<ellipse cx="32" cy="32.728" rx="25.6" ry="15.872" fill="#7A5FA8"/>
+<ellipse cx="32" cy="32.728" rx="22.6" ry="13.872" fill="#9575CD"/>
+<ellipse cx="24.32" cy="27.172800000000002" rx="7.68" ry="2.85696" fill="#fff" opacity=".35"/>
+<text x="32" y="41.5" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="24.3"
+ text-anchor="middle" fill="#263238" transform="translate(0,0)">6</text>
+</svg>

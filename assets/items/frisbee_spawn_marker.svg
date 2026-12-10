@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<title>frisbee_spawn_marker</title>
+<defs></defs>
+
+<ellipse cx="32" cy="34" rx="28" ry="20" fill="#4FC3F7" opacity=".18"/>
+<ellipse cx="32" cy="34" rx="28" ry="20" fill="none" stroke="#4FC3F7" stroke-width="3" stroke-dasharray="6 5"/>
+</svg>

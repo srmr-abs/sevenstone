@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_ping_help</title>
+<defs></defs>
+
+<circle cx="24" cy="24" r="21" fill="#FFEBEE" stroke="#C62828" stroke-width="3"/>
+<rect x="21.5" y="10" width="5" height="16" rx="2.5" fill="#C62828"/><circle cx="24" cy="34" r="3.4" fill="#C62828"/>
+</svg>

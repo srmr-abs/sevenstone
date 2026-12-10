@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<title>tower_complete_ring</title>
+<defs></defs>
+
+<circle cx="64" cy="64" r="56" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="10"/>
+<circle cx="64" cy="64" r="56" fill="none" stroke="#66BB6A" stroke-width="10" stroke-dasharray="351.9"/>
+</svg>

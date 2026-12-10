@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_role_defender</title>
+<defs></defs>
+
+<circle cx="24" cy="24" r="21" fill="#E1F5FE" stroke="#0277BD" stroke-width="3"/>
+<ellipse cx="24" cy="26" rx="13" ry="8" fill="#0288D1"/><ellipse cx="24" cy="23" rx="13" ry="8" fill="#81D4FA"/><ellipse cx="24" cy="23" rx="7" ry="4" fill="#E1F5FE"/>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>wobble_warning</title>
+<defs></defs>
+
+<path d="M24 4 L45 41 H3 Z" fill="#E53935" stroke="#B71C1C" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="22" y="15" width="4" height="14" rx="2" fill="#fff"/><circle cx="24" cy="34" r="2.6" fill="#fff"/>
+</svg>

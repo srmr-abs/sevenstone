@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="208" height="208" viewBox="0 0 208 208">
+<title>guard_circle</title>
+<defs></defs>
+
+<circle cx="104" cy="104" r="100" fill="#FFF59D" opacity=".18"/>
+<circle cx="104" cy="104" r="100" fill="none" stroke="#FBC02D" stroke-width="4" stroke-dasharray="14 8"/>
+</svg>

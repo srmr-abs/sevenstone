@@ -1,0 +1,332 @@
+[
+  {
+    "file": "players/player_red.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Team A (Red, triangle) player. Same sprite for Striker and Defender."
+  },
+  {
+    "file": "players/player_red_frozen.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Team A (Red, triangle) frozen: player inside an ice block."
+  },
+  {
+    "file": "players/player_blue.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Team B (Blue, square) player. Same sprite for Striker and Defender."
+  },
+  {
+    "file": "players/player_blue_frozen.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Team B (Blue, square) frozen: player inside an ice block."
+  },
+  {
+    "file": "stones/stone_1.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 1. Smallest, tower top. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_2.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 2. Middle size. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_3.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 3. Middle size. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_4.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 4. Middle size. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_5.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 5. Middle size. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_6.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 6. Middle size. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "stones/stone_7.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Stone number 7. Biggest, tower base. Bottom-centre of the image is the stand point, so stack by moving each one up."
+  },
+  {
+    "file": "items/frisbee_ice.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Ice frisbee. Used when flying and when lying on the ground."
+  },
+  {
+    "file": "items/shield_pickup.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Shield pickup on the ground. Next freeze is blocked."
+  },
+  {
+    "file": "items/frisbee_spawn_marker.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Ground marker where a frisbee starts and returns to."
+  },
+  {
+    "file": "tower/tower_pad.svg",
+    "width": 112,
+    "height": 96,
+    "use": "Round stone platform under the tower. Stone 7 stands on it."
+  },
+  {
+    "file": "tower/guard_circle.svg",
+    "width": 208,
+    "height": 208,
+    "use": "Tower guard circle (radius 100). Strikers build inside it; Defenders cannot enter."
+  },
+  {
+    "file": "effects/ice_block.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Ice block drawn over a frozen player (use when you want to tint the normal sprite in code)."
+  },
+  {
+    "file": "effects/thaw_ring_track.svg",
+    "width": 88,
+    "height": 88,
+    "use": "Empty ring around frozen player. Draw the blue progress arc (colour #29B6F6) on top in code while thawing."
+  },
+  {
+    "file": "effects/shield_bubble.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Bubble around a player with a shield or thaw immunity."
+  },
+  {
+    "file": "effects/hit_burst.svg",
+    "width": 96,
+    "height": 96,
+    "use": "Ice crystal burst. Play for 0.3 s when a frisbee hits a player."
+  },
+  {
+    "file": "effects/stone_drop_dust.svg",
+    "width": 64,
+    "height": 48,
+    "use": "Dust puff when a stone drops or the tower loses a stone."
+  },
+  {
+    "file": "effects/next_stone_glow.svg",
+    "width": 80,
+    "height": 80,
+    "use": "Glow shown under the stone number the team should pick next."
+  },
+  {
+    "file": "effects/wobble_warning.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Red warning above a tower that is built in the wrong order (wobbly)."
+  },
+  {
+    "file": "effects/tower_complete_ring.svg",
+    "width": 128,
+    "height": 128,
+    "use": "Ring around the tower for the 3-second hold when all 7 stones are in order. Show it filling in code."
+  },
+  {
+    "file": "effects/aim_dot.svg",
+    "width": 24,
+    "height": 24,
+    "use": "One dot of the aim line. Repeat along the throw path."
+  },
+  {
+    "file": "effects/aim_arrow.svg",
+    "width": 40,
+    "height": 40,
+    "use": "Arrow head at the end of the aim line (points right, rotate in code)."
+  },
+  {
+    "file": "effects/target_x.svg",
+    "width": 40,
+    "height": 40,
+    "use": "Marker where the frisbee will stop."
+  },
+  {
+    "file": "hurdles/mud_patch.svg",
+    "width": 220,
+    "height": 220,
+    "use": "Mud patch (radius ~110). Slows everyone inside to half speed."
+  },
+  {
+    "file": "hurdles/wind_arrow.svg",
+    "width": 120,
+    "height": 56,
+    "use": "Crosswind arrow (points right, rotate to the wind direction)."
+  },
+  {
+    "file": "hurdles/night_overlay.svg",
+    "width": 512,
+    "height": 512,
+    "use": "Night Mode darkness. Stretch to the screen. Clear in the centre, dark at the edges."
+  },
+  {
+    "file": "arena/ground_tile.svg",
+    "width": 128,
+    "height": 128,
+    "use": "Grass ground. Repeat as a tile."
+  },
+  {
+    "file": "arena/wall_tile.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Arena wall. Repeat along the edges."
+  },
+  {
+    "file": "arena/start_zone_red.svg",
+    "width": 240,
+    "height": 96,
+    "use": "Start area for Team A (Red, triangle)."
+  },
+  {
+    "file": "arena/start_zone_blue.svg",
+    "width": 240,
+    "height": 96,
+    "use": "Start area for Team B (Blue, square)."
+  },
+  {
+    "file": "arena/throw_line.svg",
+    "width": 240,
+    "height": 14,
+    "use": "Line the Striker captain throws from in the opening throw."
+  },
+  {
+    "file": "arena/shield_spawn_marker.svg",
+    "width": 64,
+    "height": 64,
+    "use": "Ground marker where the shield pickup appears."
+  },
+  {
+    "file": "ui/icon_team_red.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Team icon for scoreboard and names: Team A (Red, triangle)."
+  },
+  {
+    "file": "ui/icon_team_blue.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Team icon for scoreboard and names: Team B (Blue, square)."
+  },
+  {
+    "file": "ui/icon_role_striker.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Role icon: Striker (builds the tower)."
+  },
+  {
+    "file": "ui/icon_role_defender.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Role icon: Defender (throws ice frisbees)."
+  },
+  {
+    "file": "ui/btn_action.svg",
+    "width": 112,
+    "height": 112,
+    "use": "Action button (hand icon): pick up, place stone, thaw. Mobile."
+  },
+  {
+    "file": "ui/btn_throw.svg",
+    "width": 112,
+    "height": 112,
+    "use": "Throw button (frisbee + arrow). Mobile, Defender only."
+  },
+  {
+    "file": "ui/joystick_base.svg",
+    "width": 160,
+    "height": 160,
+    "use": "Joystick outer ring (mobile)."
+  },
+  {
+    "file": "ui/joystick_knob.svg",
+    "width": 72,
+    "height": 72,
+    "use": "Joystick knob (mobile)."
+  },
+  {
+    "file": "ui/icon_timer.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Round timer icon."
+  },
+  {
+    "file": "ui/icon_frozen.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Snowflake: frozen status."
+  },
+  {
+    "file": "ui/icon_shield.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Shield status icon."
+  },
+  {
+    "file": "ui/icon_ping_frisbee.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Ping: 'Frisbee here'."
+  },
+  {
+    "file": "ui/icon_ping_tower.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Ping: 'Tower'."
+  },
+  {
+    "file": "ui/icon_ping_help.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Ping: 'Need help'."
+  },
+  {
+    "file": "ui/icon_hurdle_mud.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Hurdle warning: Mud."
+  },
+  {
+    "file": "ui/icon_hurdle_wind.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Hurdle warning: Crosswind."
+  },
+  {
+    "file": "ui/icon_hurdle_night.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Hurdle warning: Night Mode."
+  },
+  {
+    "file": "ui/icon_coin.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Toss coin."
+  },
+  {
+    "file": "ui/icon_trophy.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Winner icon."
+  }
+]

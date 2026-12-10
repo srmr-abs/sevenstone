@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_trophy</title>
+<defs></defs>
+
+<path d="M14 6 H34 V20 A10 10 0 0 1 14 20 Z" fill="#FFC107" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M14 10 H7 Q7 20 15 22 M34 10 H41 Q41 20 33 22" fill="none" stroke="#E65100" stroke-width="2.5"/>
+<rect x="21" y="29" width="6" height="7" fill="#E65100"/><rect x="14" y="36" width="20" height="6" rx="2" fill="#BF360C"/>
+</svg>

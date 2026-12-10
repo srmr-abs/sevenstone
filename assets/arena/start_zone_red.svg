@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="96" viewBox="0 0 240 96">
+<title>start_zone_red</title>
+<defs></defs>
+
+<rect width="240" height="96" rx="14" fill="#E53935" opacity=".2"/>
+<rect x="2" y="2" width="236" height="92" rx="12" fill="none" stroke="#E53935" stroke-width="4" stroke-dasharray="12 8"/>
+<g opacity=".5"><polygon points="120,30 138,62.4 102,62.4" fill="#B71C1C"/></g>
+</svg>

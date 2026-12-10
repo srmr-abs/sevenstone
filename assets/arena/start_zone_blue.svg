@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="96" viewBox="0 0 240 96">
+<title>start_zone_blue</title>
+<defs></defs>
+
+<rect width="240" height="96" rx="14" fill="#1E88E5" opacity=".2"/>
+<rect x="2" y="2" width="236" height="92" rx="12" fill="none" stroke="#1E88E5" stroke-width="4" stroke-dasharray="12 8"/>
+<g opacity=".5"><rect x="104.7" y="32.7" width="30.599999999999998" height="30.599999999999998" rx="1.5" fill="#0D47A1"/></g>
+</svg>

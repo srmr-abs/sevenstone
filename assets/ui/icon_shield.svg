@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_shield</title>
+<defs></defs>
+
+<path d="M24 5 L40 11 L40 23 C40 33 33 39 24 43 C15 39 8 33 8 23 L8 11 Z" fill="#FFB300" stroke="#E65100" stroke-width="3" stroke-linejoin="round"/>
+<path d="M24 10 L35 14 L35 23 C35 30 30 34 24 37 Z" fill="#FFE082"/>
+</svg>

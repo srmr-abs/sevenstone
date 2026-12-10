@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_hurdle_night</title>
+<defs></defs>
+
+<path d="M30 6 A18 18 0 1 0 42 32 A14 14 0 0 1 30 6 Z" fill="#FFE082" stroke="#F9A825" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="40" cy="12" r="2" fill="#FFF59D"/><circle cx="34" cy="20" r="1.5" fill="#FFF59D"/>
+</svg>
