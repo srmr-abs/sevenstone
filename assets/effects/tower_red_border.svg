@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
+<title>tower_red_border</title>
+<defs></defs>
+
+<ellipse cx="80" cy="64" rx="72" ry="48" fill="#E53935" opacity=".12"/>
+<ellipse cx="80" cy="64" rx="72" ry="48" fill="none" stroke="#E53935" stroke-width="6"/>
+<ellipse cx="80" cy="64" rx="66" ry="43" fill="none" stroke="#FF8A80" stroke-width="2" stroke-dasharray="8 6"/>
+</svg>

@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<title>shield_spawn_marker</title>
-<defs></defs>
-
-<ellipse cx="32" cy="36" rx="26" ry="18" fill="#FFC107" opacity=".22"/>
-<ellipse cx="32" cy="36" rx="26" ry="18" fill="none" stroke="#FFA000" stroke-width="3" stroke-dasharray="6 5"/>
-</svg>

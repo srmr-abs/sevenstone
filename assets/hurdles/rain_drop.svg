@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="36" viewBox="0 0 24 36">
+<title>rain_drop</title>
+<defs></defs>
+
+<path d="M12 2 C12 2 3 16 3 24 A9 9 0 0 0 21 24 C21 16 12 2 12 2 Z" fill="#9BE22B" stroke="#33550A" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="8.5" cy="22" rx="2.2" ry="4" fill="#fff" opacity=".6"/>
+</svg>

@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220">
-<title>mud_patch</title>
-<defs></defs>
-
-<path d="M205.9 110.0 L197.6 141.9 L187.2 174.8 L156.0 189.7 L127.2 207.5 L93.2 205.0 L64.1 189.6 L34.5 173.4 L24.0 141.3 L12.5 110.0 L23.5 78.5 L39.2 50.6 L61.3 25.7 L92.0 8.2 L126.1 18.6 L157.2 28.3 L186.9 45.5 L208.9 74.0 Z" fill="#5D4037" stroke="#3E2723" stroke-width="5" stroke-linejoin="round"/>
-<path d="M205.9 110.0 L197.6 141.9 L187.2 174.8 L156.0 189.7 L127.2 207.5 L93.2 205.0 L64.1 189.6 L34.5 173.4 L24.0 141.3 L12.5 110.0 L23.5 78.5 L39.2 50.6 L61.3 25.7 L92.0 8.2 L126.1 18.6 L157.2 28.3 L186.9 45.5 L208.9 74.0 Z" fill="#795548" transform="translate(110 110) scale(.85) translate(-110 -110)"/>
-<circle cx="141" cy="52" r="5" fill="#6D4C41"/><circle cx="51" cy="74" r="6" fill="#6D4C41"/><circle cx="147" cy="76" r="8" fill="#6D4C41"/><circle cx="70" cy="118" r="8" fill="#6D4C41"/><circle cx="86" cy="66" r="8" fill="#6D4C41"/><circle cx="88" cy="135" r="4" fill="#6D4C41"/><circle cx="180" cy="56" r="8" fill="#6D4C41"/><circle cx="55" cy="92" r="7" fill="#6D4C41"/><circle cx="176" cy="149" r="6" fill="#6D4C41"/><circle cx="159" cy="156" r="6" fill="#6D4C41"/><circle cx="116" cy="103" r="5" fill="#6D4C41"/><circle cx="102" cy="60" r="8" fill="#6D4C41"/>
-</svg>

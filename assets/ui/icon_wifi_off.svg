@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_wifi_off</title>
+<defs></defs>
+
+<g fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linecap="round"><path d="M6 20 Q24 4 42 20"/><path d="M12 28 Q24 17 36 28"/></g>
+<circle cx="24" cy="36" r="3.5" fill="#B0BEC5"/>
+<line x1="8" y1="42" x2="40" y2="6" stroke="#E53935" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

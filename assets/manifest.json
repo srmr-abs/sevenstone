@@ -69,19 +69,13 @@
     "file": "items/frisbee_ice.svg",
     "width": 48,
     "height": 48,
-    "use": "Ice frisbee. Used when flying and when lying on the ground."
-  },
-  {
-    "file": "items/shield_pickup.svg",
-    "width": 48,
-    "height": 48,
-    "use": "Shield pickup on the ground. Next freeze is blocked."
+    "use": "Ice frisbee. Lies on the smooth floor and slides when a Defender kicks it. Only a FAST frisbee freezes a Striker or knocks the tower down."
   },
   {
     "file": "items/frisbee_spawn_marker.svg",
     "width": 64,
     "height": 64,
-    "use": "Ground marker where a frisbee starts and returns to."
+    "use": "Ground marker where a frisbee lies at the start of a round."
   },
   {
     "file": "tower/tower_pad.svg",
@@ -93,7 +87,7 @@
     "file": "tower/guard_circle.svg",
     "width": 208,
     "height": 208,
-    "use": "Tower guard circle (radius 100). Strikers build inside it; Defenders cannot enter."
+    "use": "Tower circle (radius 100). Strikers build inside it; Defenders cannot step in."
   },
   {
     "file": "effects/ice_block.svg",
@@ -111,7 +105,7 @@
     "file": "effects/shield_bubble.svg",
     "width": 64,
     "height": 64,
-    "use": "Bubble around a player with a shield or thaw immunity."
+    "use": "Bubble around a player for the 2 safe seconds after a thaw."
   },
   {
     "file": "effects/hit_burst.svg",
@@ -126,16 +120,10 @@
     "use": "Dust puff when a stone drops or the tower loses a stone."
   },
   {
-    "file": "effects/next_stone_glow.svg",
-    "width": 80,
-    "height": 80,
-    "use": "Glow shown under the stone number the team should pick next."
-  },
-  {
     "file": "effects/wobble_warning.svg",
     "width": 48,
     "height": 48,
-    "use": "Red warning above a tower that is built in the wrong order (wobbly)."
+    "use": "Red warning above a tower that has a wrong stone (it wobbles at once)."
   },
   {
     "file": "effects/tower_complete_ring.svg",
@@ -147,7 +135,7 @@
     "file": "effects/aim_dot.svg",
     "width": 24,
     "height": 24,
-    "use": "One dot of the aim line. Repeat along the throw path."
+    "use": "One dot of the aim line. Repeat along the kick path, up to the first wall bounce."
   },
   {
     "file": "effects/aim_arrow.svg",
@@ -159,31 +147,19 @@
     "file": "effects/target_x.svg",
     "width": 40,
     "height": 40,
-    "use": "Marker where the frisbee will stop."
-  },
-  {
-    "file": "hurdles/mud_patch.svg",
-    "width": 220,
-    "height": 220,
-    "use": "Mud patch (radius ~110). Slows everyone inside to half speed."
+    "use": "Marker where the aim line meets the first wall (the bounce point)."
   },
   {
     "file": "hurdles/wind_arrow.svg",
     "width": 120,
     "height": 56,
-    "use": "Crosswind arrow (points right, rotate to the wind direction)."
-  },
-  {
-    "file": "hurdles/night_overlay.svg",
-    "width": 512,
-    "height": 512,
-    "use": "Night Mode darkness. Stretch to the screen. Clear in the centre, dark at the edges."
+    "use": "Strong wind arrow (a strong wind knocks down a wobbly tower). Points right, rotate to the wind direction."
   },
   {
     "file": "arena/ground_tile.svg",
     "width": 128,
     "height": 128,
-    "use": "Grass ground. Repeat as a tile."
+    "use": "Smooth polished floor. Repeat as a tile. Things slide on it."
   },
   {
     "file": "arena/wall_tile.svg",
@@ -202,18 +178,6 @@
     "width": 240,
     "height": 96,
     "use": "Start area for Team B (Blue, square)."
-  },
-  {
-    "file": "arena/throw_line.svg",
-    "width": 240,
-    "height": 14,
-    "use": "Line the Striker captain throws from in the opening throw."
-  },
-  {
-    "file": "arena/shield_spawn_marker.svg",
-    "width": 64,
-    "height": 64,
-    "use": "Ground marker where the shield pickup appears."
   },
   {
     "file": "ui/icon_team_red.svg",
@@ -237,19 +201,19 @@
     "file": "ui/icon_role_defender.svg",
     "width": 48,
     "height": 48,
-    "use": "Role icon: Defender (throws ice frisbees)."
+    "use": "Role icon: Defender (kicks ice frisbees)."
   },
   {
     "file": "ui/btn_action.svg",
     "width": 112,
     "height": 112,
-    "use": "Action button (hand icon): pick up, place stone, thaw. Mobile."
+    "use": "Action button (hand icon): pick up, place, take off, thaw. Mobile, Striker only."
   },
   {
-    "file": "ui/btn_throw.svg",
+    "file": "ui/btn_kick.svg",
     "width": 112,
     "height": 112,
-    "use": "Throw button (frisbee + arrow). Mobile, Defender only."
+    "use": "Kick button (frisbee with speed lines). Hold to aim and charge, let go to kick. Mobile, Defender only."
   },
   {
     "file": "ui/joystick_base.svg",
@@ -279,7 +243,7 @@
     "file": "ui/icon_shield.svg",
     "width": 48,
     "height": 48,
-    "use": "Shield status icon."
+    "use": "Safe status icon: 2 seconds of safety after a thaw."
   },
   {
     "file": "ui/icon_ping_frisbee.svg",
@@ -300,33 +264,69 @@
     "use": "Ping: 'Need help'."
   },
   {
-    "file": "ui/icon_hurdle_mud.svg",
-    "width": 48,
-    "height": 48,
-    "use": "Hurdle warning: Mud."
-  },
-  {
     "file": "ui/icon_hurdle_wind.svg",
     "width": 48,
     "height": 48,
-    "use": "Hurdle warning: Crosswind."
-  },
-  {
-    "file": "ui/icon_hurdle_night.svg",
-    "width": 48,
-    "height": 48,
-    "use": "Hurdle warning: Night Mode."
-  },
-  {
-    "file": "ui/icon_coin.svg",
-    "width": 48,
-    "height": 48,
-    "use": "Toss coin."
+    "use": "Warning: strong wind (knocks down a wobbly tower)."
   },
   {
     "file": "ui/icon_trophy.svg",
     "width": 48,
     "height": 48,
     "use": "Winner icon."
+  },
+  {
+    "file": "effects/tower_red_border.svg",
+    "width": 160,
+    "height": 120,
+    "use": "Red border around the tower. Shows 20 seconds after a wrong stone is placed. Strikers can then take stones off."
+  },
+  {
+    "file": "ui/icon_crown.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Host (Admin) badge."
+  },
+  {
+    "file": "ui/icon_lock.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Lock: team is locked / score is hidden."
+  },
+  {
+    "file": "ui/icon_wifi_off.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Player left the game (can come back)."
+  },
+  {
+    "file": "ui/icon_swap.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Switch team."
+  },
+  {
+    "file": "hurdles/sticky_puddle.svg",
+    "width": 220,
+    "height": 220,
+    "use": "Sticky rain puddle (radius ~110). Slows everyone inside to half speed. Draw it flattened (scale Y ~0.55) on the floor."
+  },
+  {
+    "file": "hurdles/rain_drop.svg",
+    "width": 24,
+    "height": 36,
+    "use": "One falling drop of sticky rain."
+  },
+  {
+    "file": "hurdles/rain_cloud.svg",
+    "width": 200,
+    "height": 110,
+    "use": "Rain cloud above the arena while Sticky Rain is active."
+  },
+  {
+    "file": "ui/icon_hurdle_sticky.svg",
+    "width": 48,
+    "height": 48,
+    "use": "Weather: Sticky Rain (slows everyone inside the puddles)."
   }
 ]

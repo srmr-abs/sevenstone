@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>icon_crown</title>
+<defs></defs>
+
+<path d="M6 34 L9 14 L18 24 L24 10 L30 24 L39 14 L42 34 Z" fill="#FFC107" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="7" y="35" width="34" height="6" rx="2" fill="#E65100"/>
+</svg>

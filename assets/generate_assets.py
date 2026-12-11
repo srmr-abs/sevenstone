@@ -103,21 +103,14 @@ frisbee = '''
 </g>
 <ellipse cx="14" cy="15" rx="5" ry="1.8" fill="#fff" opacity=".7"/>'''
 save("items", "frisbee_ice", 48, 48, frisbee,
-     "Ice frisbee. Used when flying and when lying on the ground.",
+     "Ice frisbee. Lies on the smooth floor and slides when a Defender kicks it. Only a FAST frisbee freezes a Striker or knocks the tower down.",
      defs='<radialGradient id="ice" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#E1F5FE"/><stop offset="1" stop-color="#4FC3F7"/></radialGradient>')
-
-save("items", "shield_pickup", 48, 48, '''
-<ellipse cx="24" cy="42" rx="14" ry="4" fill="#000" opacity=".25"/>
-<path d="M24 6 L40 12 L40 24 C40 34 33 40 24 44 C15 40 8 34 8 24 L8 12 Z" fill="#FFB300" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
-<path d="M24 11 L35 15 L35 24 C35 31 30 35 24 38 Z" fill="#FFE082"/>
-<path d="M24 11 L13 15 L13 24 C13 31 18 35 24 38 Z" fill="#FFCA28"/>''',
-     "Shield pickup on the ground. Next freeze is blocked.")
 
 # frisbee spawn marker
 save("items", "frisbee_spawn_marker", 64, 64, '''
 <ellipse cx="32" cy="34" rx="28" ry="20" fill="#4FC3F7" opacity=".18"/>
 <ellipse cx="32" cy="34" rx="28" ry="20" fill="none" stroke="#4FC3F7" stroke-width="3" stroke-dasharray="6 5"/>''',
-     "Ground marker where a frisbee starts and returns to.")
+     "Ground marker where a frisbee lies at the start of a round.")
 
 # ---------------------------------------------------------------- tower
 save("tower", "tower_pad", 112, 96, '''
@@ -131,7 +124,7 @@ save("tower", "tower_pad", 112, 96, '''
 save("tower", "guard_circle", 208, 208, '''
 <circle cx="104" cy="104" r="100" fill="#FFF59D" opacity=".18"/>
 <circle cx="104" cy="104" r="100" fill="none" stroke="#FBC02D" stroke-width="4" stroke-dasharray="14 8"/>''',
-     "Tower guard circle (radius 100). Strikers build inside it; Defenders cannot enter.")
+     "Tower circle (radius 100). Strikers build inside it; Defenders cannot step in.")
 
 # ---------------------------------------------------------------- effects
 save("effects", "ice_block", 64, 64, ICE_BLOCK, "Ice block drawn over a frozen player (use when you want to tint the normal sprite in code).")
@@ -143,7 +136,7 @@ save("effects", "thaw_ring_track", 88, 88,
 save("effects", "shield_bubble", 64, 64, '''
 <circle cx="32" cy="32" r="29" fill="url(#bub)" stroke="#FFE082" stroke-width="2.5"/>
 <path d="M14 22 A22 22 0 0 1 26 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"/>''',
-     "Bubble around a player with a shield or thaw immunity.",
+     "Bubble around a player for the 2 safe seconds after a thaw.",
      defs='<radialGradient id="bub" cx="50%" cy="50%" r="50%"><stop offset=".6" stop-color="#FFECB3" stop-opacity=".05"/><stop offset="1" stop-color="#FFC107" stop-opacity=".55"/></radialGradient>')
 save("effects", "hit_burst", 96, 96, '''
 <g stroke="#E1F5FE" stroke-width="4" stroke-linecap="round">
@@ -156,55 +149,34 @@ save("effects", "hit_burst", 96, 96, '''
 save("effects", "stone_drop_dust", 64, 48, '''
 <g fill="#D7CCC8" opacity=".85"><circle cx="16" cy="30" r="10"/><circle cx="32" cy="24" r="13"/><circle cx="48" cy="30" r="10"/><circle cx="24" cy="36" r="8"/><circle cx="42" cy="38" r="8"/></g>''',
      "Dust puff when a stone drops or the tower loses a stone.")
-save("effects", "next_stone_glow", 80, 80, '''
-<circle cx="40" cy="40" r="36" fill="url(#g)"/>
-<circle cx="40" cy="40" r="30" fill="none" stroke="#FFEE58" stroke-width="3" stroke-dasharray="6 5"/>''',
-     "Glow shown under the stone number the team should pick next.",
-     defs='<radialGradient id="g"><stop offset=".4" stop-color="#FFF176" stop-opacity=".8"/><stop offset="1" stop-color="#FFF176" stop-opacity="0"/></radialGradient>')
 save("effects", "wobble_warning", 48, 48, '''
 <path d="M24 4 L45 41 H3 Z" fill="#E53935" stroke="#B71C1C" stroke-width="2.5" stroke-linejoin="round"/>
 <rect x="22" y="15" width="4" height="14" rx="2" fill="#fff"/><circle cx="24" cy="34" r="2.6" fill="#fff"/>''',
-     "Red warning above a tower that is built in the wrong order (wobbly).")
+     "Red warning above a tower that has a wrong stone (it wobbles at once).")
 save("effects", "tower_complete_ring", 128, 128, '''
 <circle cx="64" cy="64" r="56" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="10"/>
 <circle cx="64" cy="64" r="56" fill="none" stroke="#66BB6A" stroke-width="10" stroke-dasharray="351.9"/>''',
      "Ring around the tower for the 3-second hold when all 7 stones are in order. Show it filling in code.")
-save("effects", "aim_dot", 24, 24, '<circle cx="12" cy="12" r="5" fill="#fff" stroke="#0277BD" stroke-width="2"/>', "One dot of the aim line. Repeat along the throw path.")
+save("effects", "aim_dot", 24, 24, '<circle cx="12" cy="12" r="5" fill="#fff" stroke="#0277BD" stroke-width="2"/>', "One dot of the aim line. Repeat along the kick path, up to the first wall bounce.")
 save("effects", "aim_arrow", 40, 40, '<polygon points="6,6 36,20 6,34 12,20" fill="#fff" stroke="#0277BD" stroke-width="2.5" stroke-linejoin="round"/>', "Arrow head at the end of the aim line (points right, rotate in code).")
-save("effects", "target_x", 40, 40, '<g stroke="#E53935" stroke-width="5" stroke-linecap="round"><line x1="8" y1="8" x2="32" y2="32"/><line x1="32" y1="8" x2="8" y2="32"/></g>', "Marker where the frisbee will stop.")
+save("effects", "target_x", 40, 40, '<g stroke="#E53935" stroke-width="5" stroke-linecap="round"><line x1="8" y1="8" x2="32" y2="32"/><line x1="32" y1="8" x2="8" y2="32"/></g>', "Marker where the aim line meets the first wall (the bounce point).")
 
 # ---------------------------------------------------------------- hurdles
-random.seed(7)
-pts = []
-for i in range(18):
-    a = i / 18 * 2 * math.pi
-    rr = 100 + random.uniform(-9, 6)
-    pts.append((110 + rr * math.cos(a), 110 + rr * math.sin(a)))
-path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + " Z"
-bubbles = "".join(f'<circle cx="{random.randint(40,180)}" cy="{random.randint(40,180)}" r="{random.randint(4,9)}" fill="#6D4C41"/>' for _ in range(12))
-save("hurdles", "mud_patch", 220, 220, f'''
-<path d="{path}" fill="#5D4037" stroke="#3E2723" stroke-width="5" stroke-linejoin="round"/>
-<path d="{path}" fill="#795548" transform="translate(110 110) scale(.85) translate(-110 -110)"/>
-{bubbles}''', "Mud patch (radius ~110). Slows everyone inside to half speed.")
 save("hurdles", "wind_arrow", 120, 56, '''
 <path d="M6 28 H78" stroke="#B3E5FC" stroke-width="8" stroke-linecap="round"/>
 <polygon points="76,8 114,28 76,48" fill="#B3E5FC"/>
 <path d="M6 14 Q30 4 54 14" stroke="#E1F5FE" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>
 <path d="M6 42 Q30 52 54 42" stroke="#E1F5FE" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>''',
-     "Crosswind arrow (points right, rotate to the wind direction).")
-save("hurdles", "night_overlay", 512, 512, '''
-<rect width="512" height="512" fill="url(#n)"/>''',
-     "Night Mode darkness. Stretch to the screen. Clear in the centre, dark at the edges.",
-     defs='<radialGradient id="n" cx="50%" cy="50%" r="55%"><stop offset=".35" stop-color="#0D1B3D" stop-opacity="0"/><stop offset="1" stop-color="#0D1B3D" stop-opacity=".78"/></radialGradient>')
-
+     "Strong wind arrow (a strong wind knocks down a wobbly tower). Points right, rotate to the wind direction.")
 # ---------------------------------------------------------------- arena
-random.seed(3)
-blades = "".join(
-    f'<path d="M{x} {y} q1 -5 3 -7 M{x} {y} q-1 -4 -3 -6" stroke="#388E3C" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>'
-    for x, y in [(random.randint(6, 122), random.randint(10, 122)) for _ in range(26)])
-specks = "".join(f'<circle cx="{random.randint(0,128)}" cy="{random.randint(0,128)}" r="{random.choice([1,1.5,2])}" fill="#C5E1A5" opacity=".5"/>' for _ in range(16))
-save("arena", "ground_tile", 128, 128, f'<rect width="128" height="128" fill="#66BB6A"/>{specks}{blades}',
-     "Grass ground. Repeat as a tile.")
+save("arena", "ground_tile", 128, 128, '''
+<rect width="128" height="128" fill="#B0BEC5"/>
+<rect x="3" y="3" width="122" height="122" rx="6" fill="#CFD8DC"/>
+<path d="M3 3 H125 V40 Q64 72 3 52 Z" fill="#fff" opacity=".18"/>
+<path d="M14 118 L52 80 M30 120 L56 94" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+<rect x="1.5" y="1.5" width="125" height="125" rx="7" fill="none" stroke="#90A4AE" stroke-width="3"/>''',
+     "Smooth polished floor. Repeat as a tile. Things slide on it.")
+
 save("arena", "wall_tile", 64, 64, '''
 <rect width="64" height="64" fill="#6D4C41"/>
 <rect y="0" width="64" height="30" fill="#8D6E63"/>
@@ -217,11 +189,6 @@ for t in TEAMS:
 <rect x="2" y="2" width="236" height="92" rx="12" fill="none" stroke="{c['main']}" stroke-width="4" stroke-dasharray="12 8"/>
 <g opacity=".5">{shape_badge(c['shape'], 120, 48, 18, c['dark'])}</g>''',
          f"Start area for {c['name']}.")
-save("arena", "throw_line", 240, 14, '<line x1="4" y1="7" x2="236" y2="7" stroke="#fff" stroke-width="6" stroke-dasharray="16 10" stroke-linecap="round"/>', "Line the Striker captain throws from in the opening throw.")
-save("arena", "shield_spawn_marker", 64, 64, '''
-<ellipse cx="32" cy="36" rx="26" ry="18" fill="#FFC107" opacity=".22"/>
-<ellipse cx="32" cy="36" rx="26" ry="18" fill="none" stroke="#FFA000" stroke-width="3" stroke-dasharray="6 5"/>''', "Ground marker where the shield pickup appears.")
-
 # ---------------------------------------------------------------- ui
 for t in TEAMS:
     c = TEAMS[t]
@@ -235,7 +202,7 @@ save("ui", "icon_role_striker", 48, 48, '''
 <ellipse cx="24" cy="21" rx="8" ry="5" fill="#FFB74D"/><ellipse cx="24" cy="16" rx="4.5" ry="3" fill="#FFCC80"/>''', "Role icon: Striker (builds the tower).")
 save("ui", "icon_role_defender", 48, 48, '''
 <circle cx="24" cy="24" r="21" fill="#E1F5FE" stroke="#0277BD" stroke-width="3"/>
-<ellipse cx="24" cy="26" rx="13" ry="8" fill="#0288D1"/><ellipse cx="24" cy="23" rx="13" ry="8" fill="#81D4FA"/><ellipse cx="24" cy="23" rx="7" ry="4" fill="#E1F5FE"/>''', "Role icon: Defender (throws ice frisbees).")
+<ellipse cx="24" cy="26" rx="13" ry="8" fill="#0288D1"/><ellipse cx="24" cy="23" rx="13" ry="8" fill="#81D4FA"/><ellipse cx="24" cy="23" rx="7" ry="4" fill="#E1F5FE"/>''', "Role icon: Defender (kicks ice frisbees).")
 
 # buttons
 save("ui", "btn_action", 112, 112, '''
@@ -243,14 +210,14 @@ save("ui", "btn_action", 112, 112, '''
 <circle cx="56" cy="54" r="50" fill="#FFA000" stroke="#E65100" stroke-width="4"/>
 <circle cx="56" cy="54" r="40" fill="#FFCA28"/>
 <path d="M40 56 L40 44 Q40 40 44 40 Q47 40 47 44 L47 36 Q47 32 51 32 Q54 32 54 36 L54 34 Q54 30 58 30 Q61 30 61 34 L61 38 Q61 34 65 35 Q68 36 68 40 L68 58 Q68 70 56 72 Q44 72 40 62 Z" fill="#fff" stroke="#E65100" stroke-width="2"/>''',
-     "Action button (hand icon): pick up, place stone, thaw. Mobile.")
-save("ui", "btn_throw", 112, 112, '''
+     "Action button (hand icon): pick up, place, take off, thaw. Mobile, Striker only.")
+save("ui", "btn_kick", 112, 112, '''
 <circle cx="56" cy="58" r="50" fill="#000" opacity=".25"/>
 <circle cx="56" cy="54" r="50" fill="#0288D1" stroke="#01579B" stroke-width="4"/>
 <circle cx="56" cy="54" r="40" fill="#4FC3F7"/>
-<ellipse cx="46" cy="58" rx="20" ry="12" fill="#E1F5FE" stroke="#01579B" stroke-width="2"/><ellipse cx="46" cy="58" rx="11" ry="6" fill="#81D4FA"/>
-<polygon points="66,38 92,54 66,70 72,54" fill="#fff" stroke="#01579B" stroke-width="2" stroke-linejoin="round"/>''',
-     "Throw button (frisbee + arrow). Mobile, Defender only.")
+<g stroke="#fff" stroke-width="4" stroke-linecap="round"><line x1="18" y1="46" x2="34" y2="46"/><line x1="14" y1="56" x2="32" y2="56"/><line x1="18" y1="66" x2="34" y2="66"/></g>
+<ellipse cx="64" cy="58" rx="24" ry="14" fill="#E1F5FE" stroke="#01579B" stroke-width="2.5"/><ellipse cx="64" cy="58" rx="13" ry="7" fill="#81D4FA"/>''',
+     "Kick button (frisbee with speed lines). Hold to aim and charge, let go to kick. Mobile, Defender only.")
 save("ui", "joystick_base", 160, 160, '<circle cx="80" cy="80" r="74" fill="#fff" opacity=".2" stroke="#fff" stroke-opacity=".6" stroke-width="4"/>', "Joystick outer ring (mobile).")
 save("ui", "joystick_knob", 72, 72, '<circle cx="36" cy="38" r="30" fill="#000" opacity=".25"/><circle cx="36" cy="34" r="30" fill="#ECEFF1" stroke="#90A4AE" stroke-width="3"/><circle cx="36" cy="34" r="18" fill="#CFD8DC"/>', "Joystick knob (mobile).")
 
@@ -269,7 +236,7 @@ icon("icon_frozen", '''
 <polyline points="19,9 24,14 29,9"/><polyline points="19,39 24,34 29,39"/></g>''', "Snowflake: frozen status.")
 icon("icon_shield", '''
 <path d="M24 5 L40 11 L40 23 C40 33 33 39 24 43 C15 39 8 33 8 23 L8 11 Z" fill="#FFB300" stroke="#E65100" stroke-width="3" stroke-linejoin="round"/>
-<path d="M24 10 L35 14 L35 23 C35 30 30 34 24 37 Z" fill="#FFE082"/>''', "Shield status icon.")
+<path d="M24 10 L35 14 L35 23 C35 30 30 34 24 37 Z" fill="#FFE082"/>''', "Safe status icon: 2 seconds of safety after a thaw.")
 icon("icon_ping_frisbee", '''
 <circle cx="24" cy="24" r="21" fill="#E1F5FE" stroke="#0277BD" stroke-width="3"/>
 <ellipse cx="24" cy="26" rx="13" ry="8" fill="#0288D1"/><ellipse cx="24" cy="23" rx="13" ry="8" fill="#81D4FA"/>''', "Ping: 'Frisbee here'.")
@@ -280,23 +247,63 @@ icon("icon_ping_tower", '''
 icon("icon_ping_help", '''
 <circle cx="24" cy="24" r="21" fill="#FFEBEE" stroke="#C62828" stroke-width="3"/>
 <rect x="21.5" y="10" width="5" height="16" rx="2.5" fill="#C62828"/><circle cx="24" cy="34" r="3.4" fill="#C62828"/>''', "Ping: 'Need help'.")
-icon("icon_hurdle_mud", '''
-<path d="M6 32 Q4 20 16 20 Q18 10 28 14 Q40 12 40 24 Q46 32 36 38 Q22 44 10 38 Z" fill="#6D4C41" stroke="#3E2723" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="18" cy="30" r="3" fill="#8D6E63"/><circle cx="30" cy="27" r="2.5" fill="#8D6E63"/>''', "Hurdle warning: Mud.")
 icon("icon_hurdle_wind", '''
 <g stroke="#4FC3F7" stroke-width="4" fill="none" stroke-linecap="round">
-<path d="M6 17 H28 Q36 17 36 11 Q36 6 31 6"/><path d="M6 26 H36 Q44 26 44 32 Q44 38 38 38"/><path d="M6 35 H20 Q26 35 26 40 Q26 43 23 43"/></g>''', "Hurdle warning: Crosswind.")
-icon("icon_hurdle_night", '''
-<path d="M30 6 A18 18 0 1 0 42 32 A14 14 0 0 1 30 6 Z" fill="#FFE082" stroke="#F9A825" stroke-width="2.5" stroke-linejoin="round"/>
-<circle cx="40" cy="12" r="2" fill="#FFF59D"/><circle cx="34" cy="20" r="1.5" fill="#FFF59D"/>''', "Hurdle warning: Night Mode.")
-icon("icon_coin", '''
-<circle cx="24" cy="24" r="20" fill="#FFC107" stroke="#E65100" stroke-width="3"/>
-<circle cx="24" cy="24" r="14" fill="none" stroke="#FFE082" stroke-width="2.5"/>
-<text x="24" y="30.5" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="18" text-anchor="middle" fill="#E65100">7</text>''', "Toss coin.")
+<path d="M6 17 H28 Q36 17 36 11 Q36 6 31 6"/><path d="M6 26 H36 Q44 26 44 32 Q44 38 38 38"/><path d="M6 35 H20 Q26 35 26 40 Q26 43 23 43"/></g>''', "Warning: strong wind (knocks down a wobbly tower).")
 icon("icon_trophy", '''
 <path d="M14 6 H34 V20 A10 10 0 0 1 14 20 Z" fill="#FFC107" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
 <path d="M14 10 H7 Q7 20 15 22 M34 10 H41 Q41 20 33 22" fill="none" stroke="#E65100" stroke-width="2.5"/>
 <rect x="21" y="29" width="6" height="7" fill="#E65100"/><rect x="14" y="36" width="20" height="6" rx="2" fill="#BF360C"/>''', "Winner icon.")
+
+# ---------------------------------------------------------------- new for the simple-story rules
+save("effects", "tower_red_border", 160, 120, '''
+<ellipse cx="80" cy="64" rx="72" ry="48" fill="#E53935" opacity=".12"/>
+<ellipse cx="80" cy="64" rx="72" ry="48" fill="none" stroke="#E53935" stroke-width="6"/>
+<ellipse cx="80" cy="64" rx="66" ry="43" fill="none" stroke="#FF8A80" stroke-width="2" stroke-dasharray="8 6"/>''',
+     "Red border around the tower. Shows 20 seconds after a wrong stone is placed. Strikers can then take stones off.")
+icon("icon_crown", '''
+<path d="M6 34 L9 14 L18 24 L24 10 L30 24 L39 14 L42 34 Z" fill="#FFC107" stroke="#E65100" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="7" y="35" width="34" height="6" rx="2" fill="#E65100"/>''', "Host (Admin) badge.")
+icon("icon_lock", '''
+<path d="M15 21 V15 A9 9 0 0 1 33 15 V21" fill="none" stroke="#CFD8DC" stroke-width="4" stroke-linecap="round"/>
+<rect x="9" y="21" width="30" height="21" rx="4" fill="#90A4AE" stroke="#546E7A" stroke-width="2.5"/>
+<circle cx="24" cy="30" r="3" fill="#37474F"/><rect x="22.6" y="31" width="2.8" height="6" rx="1.2" fill="#37474F"/>''', "Lock: team is locked / score is hidden.")
+icon("icon_wifi_off", '''
+<g fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linecap="round"><path d="M6 20 Q24 4 42 20"/><path d="M12 28 Q24 17 36 28"/></g>
+<circle cx="24" cy="36" r="3.5" fill="#B0BEC5"/>
+<line x1="8" y1="42" x2="40" y2="6" stroke="#E53935" stroke-width="4.5" stroke-linecap="round"/>''', "Player left the game (can come back).")
+icon("icon_swap", '''
+<g fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 17 H36 M29 9 L37 17 L29 25"/><path d="M40 31 H12 M19 23 L11 31 L19 39"/></g>''', "Switch team.")
+
+# ---------------------------------------------------------------- weather: Sticky Rain (replaces Mud) and Cross Wind
+random.seed(11)
+_pts = []
+for _i in range(20):
+    _a = _i / 20 * 2 * math.pi
+    _rr = 98 + random.uniform(-10, 8)
+    _pts.append((110 + _rr * math.cos(_a), 110 + _rr * math.sin(_a)))
+_path = "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in _pts) + " Z"
+_bub = "".join(f'<circle cx="{random.randint(45,175)}" cy="{random.randint(45,175)}" r="{random.randint(4,10)}" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/>' for _ in range(9))
+save("hurdles", "sticky_puddle", 220, 220, f'''
+<path d="{_path}" fill="#5B8F00" stroke="#33550A" stroke-width="6" stroke-linejoin="round"/>
+<path d="{_path}" fill="#9BE22B" transform="translate(110 106) scale(.9) translate(-110 -110)"/>
+<path d="{_path}" fill="#C6F36B" transform="translate(110 100) scale(.62) translate(-110 -110)" opacity=".8"/>
+{_bub}
+<ellipse cx="70" cy="70" rx="26" ry="9" fill="#fff" opacity=".55" transform="rotate(-28 70 70)"/>''',
+     "Sticky rain puddle (radius ~110). Slows everyone inside to half speed. Draw it flattened (scale Y ~0.55) on the floor.")
+save("hurdles", "rain_drop", 24, 36, '''
+<path d="M12 2 C12 2 3 16 3 24 A9 9 0 0 0 21 24 C21 16 12 2 12 2 Z" fill="#9BE22B" stroke="#33550A" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="8.5" cy="22" rx="2.2" ry="4" fill="#fff" opacity=".6"/>''',
+     "One falling drop of sticky rain.")
+save("hurdles", "rain_cloud", 200, 110, '''
+<g fill="#37474F"><circle cx="58" cy="66" r="34"/><circle cx="104" cy="52" r="40"/><circle cx="150" cy="68" r="32"/><rect x="40" y="62" width="130" height="36" rx="18"/></g>
+<g fill="#78909C"><circle cx="58" cy="60" r="32"/><circle cx="104" cy="46" r="38"/><circle cx="150" cy="62" r="30"/><rect x="40" y="58" width="130" height="32" rx="16"/></g>
+<g fill="#9BE22B" opacity=".9"><circle cx="60" cy="70" r="5"/><circle cx="110" cy="76" r="6"/><circle cx="152" cy="72" r="5"/></g>
+<ellipse cx="86" cy="34" rx="22" ry="7" fill="#fff" opacity=".35"/>''',
+     "Rain cloud above the arena while Sticky Rain is active.")
+icon("icon_hurdle_sticky", '''
+<path d="M24 5 C24 5 11 22 11 31 A13 13 0 0 0 37 31 C37 22 24 5 24 5 Z" fill="#9BE22B" stroke="#33550A" stroke-width="3" stroke-linejoin="round"/>
+<ellipse cx="18" cy="31" rx="3" ry="6" fill="#fff" opacity=".6"/>''', "Weather: Sticky Rain (slows everyone inside the puddles).")
 
 # ---------------------------------------------------------------- manifest + preview
 with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:
@@ -320,3 +327,26 @@ for g, items in groups.items():
 with open(os.path.join(OUT, "preview.html"), "w", encoding="utf-8") as f:
     f.write("\n".join(html))
 print(len(manifest), "assets")
+
+# ---------------------------------------------------------------- README (kept in sync with the manifest)
+readme = ["""# Seven Stone Assets
+
+All assets are **SVG** (sharp at any size, easy to load in Phaser or HTML). Open `preview.html` in a browser to see all of them, and `screens.html` to see the game screens built from them.
+
+These assets follow `doc/Seven_Stone_Simple_Story.md`.
+
+- Style: simple, flat colours, 3/4 (balcony) view, drawn at **1 image pixel = 1 game unit**.
+- The floor is **smooth** (polished), so frisbees slide on it. There is no grass and no ice floor.
+- Team A = **Red + triangle**. Team B = **Blue + square**. (Shape and colour, so colour-blind players can tell them apart.)
+- Stones: biggest = **7** (tower base), smallest = **1** (tower top). Every stone image has its bottom-centre as the stand point, so to stack, draw each one a little higher than the one below.
+- Frozen state: use `player_*_frozen`, or draw `ice_block` over the normal player.
+- Progress rings (thaw 1.5 s, place 1 s, tower complete 3 s) are drawn in code on top of the ring images.
+- Defenders **kick** frisbees (hold to aim and charge). There is no throw button, no coin toss, no shield pickup and no night hurdle any more. The weather is **Cross Wind** and **Sticky Rain** (Sticky Rain replaces Mud). Each lasts 30 seconds, then it disappears.
+- To change a colour or size, edit `generate_assets.py` and run: `python3 generate_assets.py .` from this folder. This also rewrites this README, `manifest.json` and `preview.html`.
+"""]
+for g, items in groups.items():
+    readme.append(f"\n## {g}\n\n| File | Size | What it is for |\n|---|---|---|")
+    for m in items:
+        readme.append(f"| `{m['file']}` | {m['width']}×{m['height']} | {m['use']} |")
+with open(os.path.join(OUT, "README.md"), "w", encoding="utf-8") as f:
+    f.write("\n".join(readme) + "\n")

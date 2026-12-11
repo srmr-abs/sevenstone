@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="110" viewBox="0 0 200 110">
+<title>rain_cloud</title>
+<defs></defs>
+
+<g fill="#37474F"><circle cx="58" cy="66" r="34"/><circle cx="104" cy="52" r="40"/><circle cx="150" cy="68" r="32"/><rect x="40" y="62" width="130" height="36" rx="18"/></g>
+<g fill="#78909C"><circle cx="58" cy="60" r="32"/><circle cx="104" cy="46" r="38"/><circle cx="150" cy="62" r="30"/><rect x="40" y="58" width="130" height="32" rx="16"/></g>
+<g fill="#9BE22B" opacity=".9"><circle cx="60" cy="70" r="5"/><circle cx="110" cy="76" r="6"/><circle cx="152" cy="72" r="5"/></g>
+<ellipse cx="86" cy="34" rx="22" ry="7" fill="#fff" opacity=".35"/>
+</svg>

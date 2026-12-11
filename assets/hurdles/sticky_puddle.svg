@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220">
+<title>sticky_puddle</title>
+<defs></defs>
+
+<path d="M206.1 110.0 L203.3 140.3 L194.7 171.5 L166.7 188.0 L140.0 202.4 L110.0 208.6 L81.8 196.9 L52.9 188.6 L29.6 168.4 L12.7 141.6 L20.3 110.0 L21.1 81.1 L37.5 57.3 L49.7 27.0 L78.9 14.4 L110.0 21.2 L142.7 9.5 L171.9 24.8 L190.7 51.4 L204.2 79.4 Z" fill="#5B8F00" stroke="#33550A" stroke-width="6" stroke-linejoin="round"/>
+<path d="M206.1 110.0 L203.3 140.3 L194.7 171.5 L166.7 188.0 L140.0 202.4 L110.0 208.6 L81.8 196.9 L52.9 188.6 L29.6 168.4 L12.7 141.6 L20.3 110.0 L21.1 81.1 L37.5 57.3 L49.7 27.0 L78.9 14.4 L110.0 21.2 L142.7 9.5 L171.9 24.8 L190.7 51.4 L204.2 79.4 Z" fill="#9BE22B" transform="translate(110 106) scale(.9) translate(-110 -110)"/>
+<path d="M206.1 110.0 L203.3 140.3 L194.7 171.5 L166.7 188.0 L140.0 202.4 L110.0 208.6 L81.8 196.9 L52.9 188.6 L29.6 168.4 L12.7 141.6 L20.3 110.0 L21.1 81.1 L37.5 57.3 L49.7 27.0 L78.9 14.4 L110.0 21.2 L142.7 9.5 L171.9 24.8 L190.7 51.4 L204.2 79.4 Z" fill="#C6F36B" transform="translate(110 100) scale(.62) translate(-110 -110)" opacity=".8"/>
+<circle cx="85" cy="48" r="10" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="61" cy="60" r="4" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="93" cy="106" r="8" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="52" cy="163" r="6" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="157" cy="95" r="8" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="104" cy="120" r="7" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="46" cy="66" r="7" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="116" cy="149" r="8" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/><circle cx="66" cy="110" r="6" fill="#E6FF99" stroke="#76B900" stroke-width="2" opacity=".9"/>
+<ellipse cx="70" cy="70" rx="26" ry="9" fill="#fff" opacity=".55" transform="rotate(-28 70 70)"/>
+</svg>

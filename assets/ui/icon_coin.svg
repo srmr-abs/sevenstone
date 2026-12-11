@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-<title>icon_coin</title>
-<defs></defs>
-
-<circle cx="24" cy="24" r="20" fill="#FFC107" stroke="#E65100" stroke-width="3"/>
-<circle cx="24" cy="24" r="14" fill="none" stroke="#FFE082" stroke-width="2.5"/>
-<text x="24" y="30.5" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="18" text-anchor="middle" fill="#E65100">7</text>
-</svg>
