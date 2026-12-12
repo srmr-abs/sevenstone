@@ -1,0 +1,154 @@
+[
+ {
+  "id": "01-join",
+  "branch": "Join",
+  "title": "Join Game",
+  "desc": "Title + username and game code entry",
+  "scene": "TITLE / JOIN SCREEN. Large glowing logo 'Seven Stone' with a stacked 7-stone tower icon. Centre card with two text fields: 'Username' (filled with 'FrostyFox') and 'Game Code' (filled with 'ICE-4821'), and a big orange button 'JOIN GAME'. A small blue button 'Create Game (Admin)'. Background: the ice kingdom arena with aurora, crystals and pine trees, the stone tower far behind softly blurred. No gameplay HUD.",
+  "ctrl": "none"
+ },
+ {
+  "id": "02-join-error",
+  "branch": "Join",
+  "title": "User Already Exists",
+  "desc": "Username already taken error",
+  "scene": "JOIN SCREEN WITH ERROR. A single centred dark-navy card titled 'Join Game' with a 'Username' field (value 'FrostyFox') outlined in red and a 'Game Code' field (value 'ICE-4821'), and exactly ONE big orange button 'JOIN GAME' under the fields. A friendly red speech-bubble banner above the card reads EXACTLY these words: 'User already exists' (three words, no 'name'). Small hint text under it 'Pick another username'. Background: the empty ice kingdom arena (frozen floor completely bare: no stones, no frisbees, no characters) with aurora and crystals. No game HUD.",
+  "ctrl": "none"
+ },
+ {
+  "id": "03-lobby",
+  "branch": "Join",
+  "title": "Lobby & Team Switch",
+  "desc": "Red vs Blue lobby, 10 s switch timer",
+  "scene": "LOBBY SCREEN. Top centre: chip 'CODE ICE-4821'. Two team panels side by side: left panel with a red header reading 'RED TEAM' and a triangle badge listing 4 cute player avatars with names (FrostyFox with a gold crown icon as Admin, Maya, Leo, Zed); right panel with a blue header reading 'BLUE TEAM' and a square badge listing 4 avatars (Nova, Kai, Ria, Sam). Each panel has a counter '4 / 6'. In the middle a round countdown ring '7s' with a swap-arrows icon and a button 'SWITCH TEAM'. Bottom centre a big orange button 'START GAME'. Ice kingdom background, aurora, crystals. No game HUD.",
+  "ctrl": "none"
+ },
+ {
+  "id": "04-round-intro",
+  "branch": "Round Start",
+  "title": "Round Intro & Roles",
+  "desc": "Round 1 of 3, who is Striker / Defender",
+  "scene": "ROUND INTRO SCREEN. Big banner 'ROUND 1 / 3'. Two large panels: left RED team (triangle badge) with a running-builder icon and label 'STRIKERS' and small text 'Build the tower, big to small'; right BLUE team (square badge) with a frisbee-kick icon and label 'DEFENDERS' and small text 'Kick frisbees, stay out of the circle'. A 'VS' medallion in the middle. Cute red and blue chibi kids posing on each side. Ice kingdom arena background with the scattered stones and the tower circle visible faintly behind.",
+  "ctrl": "none"
+ },
+ {
+  "id": "05-countdown",
+  "branch": "Round Start",
+  "title": "Countdown 3-2-1",
+  "desc": "Countdown before the round, stones scattered",
+  "scene": "COUNTDOWN. Gameplay arena in 3/4 view. The centre glowing gold tower circle with its stone pad is completely EMPTY: the stone pad is bare with NOTHING on it (tower broken). Exactly 7 stones scattered at random on the floor OUTSIDE the circle, numbered 1,2,3,4,5,6,7 each exactly once. 2 ice frisbees lying on the floor. 3 red Striker kids and 3 blue Defender kids standing ready in a neutral idle pose. A huge glowing number '3' in a glowing ring floating above the tower circle. Top HUD only: centre timer '2:00' bar, round chip 'R1', pause button, the 'Seven Stone' logo pill top-left. NO joystick and NO action buttons at all.",
+  "ctrl": "none"
+ },
+ {
+  "id": "06-striker-play",
+  "branch": "Core Gameplay (Striker)",
+  "title": "Striker: Run & Pick Up",
+  "desc": "Core gameplay hub screen: Striker view",
+  "scene": "CORE GAMEPLAY - STRIKER VIEW. The tower in the centre has exactly 3 stones stacked correctly (7 at bottom, 6, 5 on top) inside the glowing gold circle. Floor stones outside the circle: exactly 3 stones numbered 3, 2 and 1, each once. A red Striker kid in the foreground carries stone 4 above their head while running (so stone 4 is ONLY in their hands, not on the floor). Another red Striker runs toward stone 2 and points at it. A small yellow 'PICK UP' hint bubble above stone 2. Two blue Defender kids stand far away outside the circle; one ice frisbee sliding. Top HUD: timer '1:20', tower progress '3/7'.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "07-stacking",
+  "branch": "Core Gameplay (Striker)",
+  "title": "Stacking a Stone",
+  "desc": "Hold Action 1 s to place a stone",
+  "scene": "STRIKER STACKING. A red Striker kid stands INSIDE the glowing gold tower circle holding stone number 4 up toward the tower, with a circular progress ring around their feet filling about 60%. The tower has exactly 3 stones: 7 at bottom, 6, 5 on top (no duplicates). A second red Striker next to them holds stone 2. Floor stones outside the circle: only 3 and 1. The ACTION button bottom-right is shown pressed with a ring fill and small text 'HOLD 1s' above it. Top HUD: timer '0:58', counter '3/7'.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "08-wobbly-tower",
+  "branch": "Core Gameplay (Striker)",
+  "title": "Wobbly Tower (Red Border)",
+  "desc": "Wrong stone placed, fix by taking top stone off",
+  "scene": "WOBBLY TOWER. The tower in the centre has the stack 7, 6, 3, 5, 4 (wrong order: a 3 sits wrongly under 5), leaning and wobbling with motion lines, and a glowing RED pulsing border around the whole tower plus a red warning triangle with '!' icon above it. A red Striker kid stands in the circle with empty hands, pressing the action button with a ring around them. Orange 'ACTION' button bottom-right with small text 'HOLD 1s: TAKE OFF'. A small red banner at the top under the timer: 'Wrong order! Take off the top stone'. Top HUD timer '1:05', counter '2/7'. Joystick bottom-left.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "09-thaw",
+  "branch": "Core Gameplay (Striker)",
+  "title": "Thaw a Frozen Friend",
+  "desc": "Hold Action 1.5 s to thaw",
+  "scene": "THAW. A frozen RED Striker kid (red shirt with triangle emblem) trapped in a transparent blue ice cube with cracks forming, in the foreground. A circular progress ring around the ice cube is filling about 70% in glowing cyan. A second RED Striker teammate kneels beside the ice cube touching it to thaw it. The ACTION button bottom-right shows a ring fill with small text 'HOLD 1.5s'. Tower in the background with exactly 4 stones (7,6,5,4) in the gold circle. Floor stones outside the circle: only 3, 2 and 1, each once. Top HUD: timer '1:12', counter '4/7'.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "10-defender-kick",
+  "branch": "Core Gameplay (Defender)",
+  "title": "Defender: Aim & Charge Kick",
+  "desc": "Core gameplay: Defender view",
+  "scene": "CORE GAMEPLAY - DEFENDER VIEW. A blue Defender kid in the foreground, OUTSIDE the tower circle, in a kicking wind-up pose next to a glowing ice frisbee. A long dotted white aim line leads from the frisbee across the floor and ends at a small target X at the first wall bounce. A vertical charge power meter beside the kid filled about 70% with tiny label 'HOLD TO CHARGE'. The tower circle (same size as in other screens) has a thin dashed red 'no entry' edge. The tower has exactly 3 stones: 7 at the bottom, 6, then 5 on top (no duplicates). Floor stones: exactly 4, 3, 2, 1 each once. Two red Striker kids run in the distance, hands empty. The single KICK button has a yellow charge ring. Top HUD: timer '1:30', counter '3/7'. No other buttons or panels.",
+  "ctrl": "defender"
+ },
+ {
+  "id": "11-freeze-hit",
+  "branch": "Core Gameplay (Defender)",
+  "title": "Striker Frozen!",
+  "desc": "A fast frisbee hits a Striker",
+  "scene": "FREEZE HIT. A fast glowing ice frisbee with a motion streak slams into ONE red Striker kid (red shirt, triangle) who is turning into a block of ice with an ice crystal burst. The stone 4 he carried has dropped on the floor beside him with a dust puff. A blue Defender kid in the background cheers. ONLY the red kid is frozen. A floating '+5' pop and a small '5s' badge over the ice. Tower in the centre with exactly 3 stones: 7 at the bottom, 6, 5 on top. Floor stones: exactly 4 (the dropped one), 3, 2, 1 — and NO other stone numbers on the floor (stone 5 is only in the tower). Top HUD: timer '0:47', counter '3/7'.",
+  "ctrl": "defender"
+ },
+ {
+  "id": "12-tower-falls",
+  "branch": "Core Gameplay (Defender)",
+  "title": "Tower Knocked Down",
+  "desc": "Fast frisbee topples the whole tower",
+  "scene": "TOWER FALLS. A fast glowing ice frisbee with a motion trail has just hit the stack in the centre; the tower is collapsing with numbered stones (7 to 1) tumbling and flying out around the circle, dust clouds and ice sparkles. Red Strikers in the foreground look shocked. A floating '+10' pop and a banner 'TOWER DOWN!'. Top HUD timer '0:40', counter '0/7'. Bottom-right red 'KICK' button, joystick bottom-left. Ice kingdom arena.",
+  "ctrl": "defender"
+ },
+ {
+  "id": "13-total-freeze",
+  "branch": "Core Gameplay (Defender)",
+  "title": "Total Freeze",
+  "desc": "All Strikers frozen: Defenders win the round fast",
+  "scene": "TOTAL FREEZE. ALL FOUR red Striker kids (red shirt, triangle) are each encased in their own separate ice block around the arena. Two blue Defender kids in the foreground jump and cheer. A huge banner 'TOTAL FREEZE!' with a bonus chip '+30' under it. The tower in the centre has exactly 2 stones (7,6). Floor stones: 5,4,3,2,1 each once. Top HUD: timer '0:55', counter '2/7'.",
+  "ctrl": "defender"
+ },
+ {
+  "id": "14-cross-wind",
+  "branch": "Weather",
+  "title": "Cross Wind",
+  "desc": "Wind arrow, curving frisbee, wobbly tower",
+  "scene": "CROSS WIND weather. Banner at top centre under the HUD 'CROSS WIND in 5s' with a wind icon, and a big white arrow pointing right showing wind direction, with swirling wind streaks and snow blowing sideways. A fast ice frisbee curves sideways along a curved trail. The tower in the centre has exactly 5 stones in correct order (7,6,5,4,3) and stands steady. Floor stones: only 2 and 1. Two red Striker kids and one blue Defender kid lean into the wind, scarves blowing. NO ice blocks. Top HUD: timer '1:10', counter '5/7'.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "15-sticky-rain",
+  "branch": "Weather",
+  "title": "Sticky Rain",
+  "desc": "Sticky puddles slow everyone to half speed",
+  "scene": "STICKY RAIN weather. Banner at top centre under the HUD 'STICKY RAIN in 5s' with a cloud icon. Dark purple-teal clouds at the top drop glowing pale-lilac honey-like sticky drops onto the floor, leaving glossy sticky puddles. A red Striker kid and a blue Defender kid stand in puddles with goo strings on their shoes, with small snail icons and text '1/2 speed'. Tower in the centre with exactly 4 stones (7,6,5,4). Floor stones: 3, 2, 1 each once, partly in puddles. Top HUD: timer '1:00', counter '4/7'.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "16-tower-complete",
+  "branch": "Finish",
+  "title": "Tower Complete: Hold 3s",
+  "desc": "All 7 stones in order, stand for 3 seconds",
+  "scene": "TOWER COMPLETE. The tower in the centre is complete: all 7 stones in perfect order (7 at base up to 1 at the top), glowing gold, with a golden circular progress ring around the circle. A glowing badge '2' floats to the right of the tower. A banner 'HOLD THE TOWER 3s' sits just under the HUD, well ABOVE the tower so the whole tower including stone 1 is clearly visible. Four red Striker kids stand around and in front of the tower cheering. A blue Defender kid far in the background. NO stones on the floor. Sparkles and confetti. Top HUD: timer '0:34', counter '7/7' highlighted gold.",
+  "ctrl": "striker"
+ },
+ {
+  "id": "17-round-end",
+  "branch": "Finish",
+  "title": "Round End",
+  "desc": "Round summary without the match score",
+  "scene": "ROUND END SUMMARY. A centred card titled 'ROUND 1 COMPLETE'. Rows: a stack-of-stones icon 'Stones standing 7', a stopwatch icon 'Time left 0:34', a freeze icon 'Frozen 2'. A box at the bottom with a lock icon reading 'Score is hidden until Round 3 ends'. Small line 'Next: Round 2 — teams swap' with a swap-arrows icon. An orange 'NEXT ROUND' button. Cute red and blue kids waving on the sides. Ice kingdom background with aurora.",
+  "ctrl": "none"
+ },
+ {
+  "id": "18-final-result",
+  "branch": "Finish",
+  "title": "Final Result",
+  "desc": "Winner and 3-round score table",
+  "scene": "FINAL RESULT. Big golden trophy top centre with banner 'RED TEAM WINS!', confetti and aurora lights. Below it a clean scoreboard card with columns 'Round 1', 'Round 2', 'Round 3', 'Total' and two rows: Red (triangle badge) 45, 52, 51, 148 (highlighted gold); Blue (square badge) 39, 46, 46, 131. Cheering red kids wearing crowns on the left, sportsmanlike clapping blue kids on the right. Two buttons at the bottom: 'PLAY AGAIN' (orange) and 'HOME' (blue). Ice kingdom background. NO joystick, NO HUD, no other boxes or numbers.",
+  "ctrl": "none"
+ },
+ {
+  "id": "19-reconnect",
+  "branch": "Finish",
+  "title": "Disconnected & Rejoin",
+  "desc": "Network drop and come back to own team",
+  "scene": "RECONNECT SCREEN. A heavily blurred, darkened ice kingdom arena in the background with NO HUD and NO buttons visible. Centre frosty-glass card with a wifi-off icon, title 'Connection lost', text 'Your team keeps playing. Rejoin with the same username and code.', two fields 'Username' (FrostyFox) and 'Game Code' (ICE-4821), a big orange button 'REJOIN GAME', and a small red badge 'Your team: RED' with a triangle.",
+  "ctrl": "none"
+ }
+]
