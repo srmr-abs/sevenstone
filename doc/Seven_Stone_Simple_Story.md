@@ -35,8 +35,11 @@
    Team Red and Team Blue. Each team needs **at least 3 players** and can have **at most 6 players**. Both teams **start** with **the same number** of players.
    When a team plays as Strikers, **all its players are Strikers**. When it plays as Defenders, **all its players are Defenders**.
 
-2. **The game picks the Strikers by chance.**
-   There is no coin toss. When the game starts, it **picks one team at random** to play first as **Strikers**. The other team plays as **Defenders**. In the second round they swap, so both teams get both jobs.
+2. **The match has 3 rounds. The game picks the Strikers by chance.**
+   There is no coin toss. A match is **3 rounds**. The jobs are given like this:
+   - **Round 1:** the game **picks one team at random** to play as **Strikers**. The other team plays as **Defenders**.
+   - **Round 2:** the teams **swap**. The team that was Strikers in round 1 is **Defenders** now, and the other team is **Strikers**.
+   - **Round 3:** the game **picks again at random**, like in round 1. One team is Strikers and the other is Defenders. Nobody knows before who it will be.
 
 3. **The tower stands in the middle.**
    It is a pile of 7 stones, like in the street game. The 7 stones are all **different sizes**, and each stone has a **number** written on it. The **biggest stone is 7**, the next one is 6, then 5, 4, 3, 2, and the **smallest stone is 1**.
@@ -96,11 +99,13 @@
     If a fast frisbee hits the tower during these 3 seconds, the tower falls and the round goes on.
     When the round ends, Strikers get **10 points for every stone standing in the right order**. If they finish the whole tower, they also get **+1 point for every 2 seconds left** on the clock.
 
-16. **Now the teams swap.**
-    Red becomes Defenders, Blue becomes Strikers. Same arena, same rules. Nobody sees the first score until the end, so no one can play "just enough" to win.
+16. **Round 2 and round 3.**
+    **Round 2: the teams swap.** If Red was Strikers in round 1, Red is Defenders now and Blue is Strikers (and the other way round).
+    **Round 3: the game picks again at random.** One team is Strikers, the other is Defenders.
+    Same arena, same rules in all 3 rounds. Nobody sees the score until the end of round 3, so no one can play "just enough" to win.
 
-17. **Who wins the match?**
-    Both rounds count. Each team gets points as Strikers **and** as Defenders, and the two rounds are added together. The team with **more points wins**. A full match takes about 5 minutes.
+17. **Who wins the match? There is never a draw.**
+    All **3 rounds** count. Each team gets points in each round, as Strikers or as Defenders, and the **3 rounds are added together**. The team with **more points after round 3 wins**. A full match takes about 8 minutes.
 
     | Who | For what | Points |
     |---|---|---|
@@ -110,7 +115,13 @@
     | Defenders | Knocking the tower down (only if at least 1 stone was standing) | **10** |
     | Defenders | Total Freeze | **+30** bonus |
 
-    If both teams have the same points, the team that had **more stones standing as Strikers** wins. If that is also equal, it is a draw.
+    **A draw can never happen.** If both teams have the same points after 3 rounds, the game checks these, one by one, and stops at the first one that is different:
+    1. The team that had **more stones standing as Strikers** (all rounds together) wins.
+    2. The team that **froze more Strikers** as Defenders (all rounds together) wins.
+    3. The team that **won more rounds** (a round is won by the team with more points in that round) wins.
+    4. If everything is still equal, the game **picks the winner at random**.
+
+    Round 3 is given by chance, so one team may be Strikers twice and the other only once. This is fair because every team's points from **both** jobs are added, and the tie rules above decide the rest.
 
 ---
 
@@ -120,7 +131,7 @@ There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 
 - **A warning comes first.** A **5 second warning** shows which weather is coming.
 - **It lasts 30 seconds.** After 30 seconds the weather **disappears by itself**.
-- **One weather in each round.** It comes at the same time and is the same kind in both rounds, so it is fair for both teams.
+- **One weather in each round.** It comes at the same time and is the same kind in all 3 rounds, so it is fair for both teams.
 - **Cross Wind:** an arrow on the screen shows the wind direction. A fast frisbee **curves sideways**, so Defenders must aim a little against the wind. A **wobbly tower falls** in the wind. A well-built tower is safe.
 - **Sticky Rain:** sticky drops fall from the clouds and leave **sticky puddles** on the floor. Anyone standing in a puddle, **Strikers and Defenders**, moves at **half speed**. The puddles go away when the rain stops.
 
