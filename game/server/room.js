@@ -1,6 +1,7 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
 import { C, OBSTACLES, RED, BLUE } from '../shared/constants.js';
 import { botThink } from './bots.js';
+import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const hyp = Math.hypot;
@@ -41,7 +42,7 @@ export class Room {
     const p = {
       name, team, admin, bot, ws: null, connected: bot, inLobby: true, joinedAt: bot ? Date.now() : 0, ready: false,
       x: 0, y: 0, face: 0, moving: false, aim: 0, input: { mx: 0, my: 0, act: false, kick: false },
-      actWas: false, kickWas: false, edgeT: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
+      actWas: false, kickWas: false, edgeT: 0, actLatch: false, kickLatch: false, lock: null, needRel: false, inSeq: 0, inAt: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
       kickAnim: 0, stats: {}, ai: {},
     };
     this.players.set(name.toLowerCase(), p);
@@ -79,7 +80,7 @@ export class Room {
     p.connected = p.bot; p.ws = null; p.input = { mx: 0, my: 0, act: false, kick: false };
     if (this.phase === 'lobby') { if (p.joinedAt) this.removePlayer(p); return; }
     if (this.w) this.dropCarry(p);
-    p.prog = 0; p.kickHeld = false; p.charge = 0;
+    p.prog = 0; p.lock = null; p.kickHeld = false; p.charge = 0;
     // whole team gone => the other team wins
     if (['intro', 'countdown', 'playing', 'ending', 'roundEnd'].includes(this.phase)) {
       const alive = (t) => [...this.players.values()].some((q) => q.team === t && q.connected);
@@ -161,14 +162,15 @@ export class Room {
     for (const t of [RED, BLUE]) {
       const m = players.filter((p) => p.team === t);
       m.forEach((p, i) => {
-        const sx = 8.7 - (i % 2) * 1.1;
-        p.x = t === RED ? -sx : sx; p.y = m.length === 1 ? 1.5 : -4.2 + (11.4 / m.length) * (i + 0.5);
+        const sx = C.AX - 1.4 - (i % 2) * 1.2;
+        p.x = t === RED ? -sx : sx; p.y = m.length === 1 ? 1.5 : -6 + (14 / m.length) * (i + 0.5);
         p.face = t === RED ? 0 : Math.PI;
         for (const o of OBSTACLES) { const d = hyp(p.x - o.x, p.y - o.y), mm = o.r + C.PLAYER_R + 0.3; if (d < mm) { p.x = o.x + (p.x - o.x) / (d || 1) * mm; p.y = o.y + (p.y - o.y) / (d || 1) * mm; } }
       });
     }
     for (const p of players) {
       p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.edgeT = 0; p.kickHeld = false; p.charge = 0;
+      p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.inSeq = 0; p.inAt = 0;
       p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
       p.aim = p.face; p.moving = false; p.ai = {};
     }
@@ -176,6 +178,7 @@ export class Room {
 
   startPlaying() {
     this.phase = 'playing';
+    for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.prog = 0; }
     this.breakTower('initial');
   }
 
@@ -200,7 +203,7 @@ export class Room {
     const spots = [];
     for (const n of ns) {
       let s = null;
-      if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, 99, spots);
+      if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, C.CIRCLE_R + 12, spots);
       else {
         for (let i = 0; i < 100 && !s; i++) {
           const a = rnd(0, Math.PI * 2), d = rnd(2.1, 3.9), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9;
@@ -233,7 +236,7 @@ export class Room {
         if (this.phaseT <= 0 || this.connectedPlayers().every((p) => p.ready || p.bot)) this.nextRound();
         break;
     }
-    if (this.tickN % C.SEND_EVERY === 0 && this.w && this.phase !== 'final') this.broadcast(this.snapshot());
+    if (this.tickN % C.SEND_EVERY === 0 && this.w && this.phase !== 'final') this.sendSnapshots();
   }
 
   simulate(dt) {
@@ -268,7 +271,7 @@ export class Room {
         wx.state = 'active';
         if (wx.type === 'rain') {
           w.puddles = [];
-          for (let i = 0; i < C.PUDDLES; i++) { const s = this.freeSpot(0, 99, w.puddles, 80); w.puddles.push({ x: s.x, y: s.y, r: C.PUDDLE_R * rnd(0.8, 1.15) }); }
+          for (let i = 0; i < C.PUDDLES; i++) { const s = this.freeSpot(C.RING_R + 1.5, 99, w.puddles, 80); w.puddles.push({ x: s.x, y: s.y, r: C.PUDDLE_R * rnd(0.8, 1.15) }); }
         }
       }
       wx.left = t - C.WEATHER_END;
@@ -278,56 +281,39 @@ export class Room {
     }
   }
   windVec() { const wx = this.w.weather; return wx.state === 'active' && wx.type === 'wind' ? { x: Math.cos(wx.ang), y: Math.sin(wx.ang) } : null; }
-  inPuddle(x, y) { return this.w.puddles.some((q) => hyp(q.x - x, q.y - y) < q.r * 0.9); }
+  inPuddle(x, y) { return inPuddle(this.w.puddles, x, y); }
 
   // ---------------------------------------------------------------- players
   striker(p) { return this.roles[p.team] === 'striker'; }
 
-  movePlayer(p, dx, dy) {
-    p.x += dx; p.y += dy;
-    p.x = Math.max(-C.AX, Math.min(C.AX, p.x)); p.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, p.y));
-    for (const o of OBSTACLES) {
-      const d = hyp(p.x - o.x, p.y - o.y), m = o.r + C.PLAYER_R * 0.7;
-      if (d < m && d > 0.0001) { p.x = o.x + (p.x - o.x) / d * m; p.y = o.y + (p.y - o.y) / d * m; }
-    }
-    { const d = hyp(p.x, p.y), m = C.TOWER_R + C.PLAYER_R * 0.6; if (d < m && d > 0.0001) { p.x = p.x / d * m; p.y = p.y / d * m; } }
-    if (!this.striker(p)) {
-      const d = hyp(p.x, p.y), m = C.CIRCLE_R + C.PLAYER_R;
-      if (d < m) { const a = d > 0.001 ? Math.atan2(p.y, p.x) : Math.PI; p.x = Math.cos(a) * m; p.y = Math.sin(a) * m; }
-      p.x = Math.max(-C.AX, Math.min(C.AX, p.x)); p.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, p.y));
-    }
-  }
+  movePlayer(p, dx, dy) { moveBody(p, dx, dy, this.striker(p)); }
 
   updatePlayer(p, dt) {
     if (!p.connected) return;
     p.kickAnim = Math.max(0, p.kickAnim - dt);
     p.edgeT = Math.max(0, p.edgeT - dt);
+    const inp = p.input, kickNow = inp.kick || p.kickLatch;   // kickLatch: a tap shorter than one tick is not lost
+    p.kickLatch = false;
     if (p.frozen > 0) {
       p.frozen -= dt; p.prog = 0; p.job = 0; p.charge = 0; p.moving = false;
       if (p.frozen <= 0) { p.frozen = 0; p.shield = C.SHIELD; this.ev('unfreeze', p.x, p.y, 0, p.name); }
       return;
     }
     if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
-    const inp = p.input;
-    const mag = hyp(inp.mx, inp.my), dead = mag < 0.1;
-    const ux = dead ? 0 : inp.mx / mag, uy = dead ? 0 : inp.my / mag, strength = Math.min(1, mag);
+    const mag = hyp(inp.mx, inp.my);
     const isStriker = this.striker(p);
     p.moving = false;
-    if (!isStriker && inp.kick) {                 // defender: hold = aim + charge
+    if (!isStriker && kickNow) {                 // defender: hold = aim + charge
       if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
       p.charge = Math.min(1, p.charge + dt / C.CHARGE_T);
-      if (mag > 0.25) p.aim = Math.atan2(uy, ux);
+      if (mag > 0.25) p.aim = Math.atan2(inp.my, inp.mx);
       p.face = p.aim;
       return;
     }
     if (!isStriker && p.kickHeld) { this.defenderKick(p); p.kickHeld = false; p.charge = 0; }
-    if (isStriker && inp.kick && !p.kickWas) this.strikerKick(p);
+    if (isStriker && kickNow && !p.kickWas) this.strikerKick(p);
     p.kickWas = inp.kick;
-    if (!dead) {
-      const sp = (p.carry ? C.SPEED_CARRY : C.SPEED) * (this.inPuddle(p.x, p.y) ? C.STICKY_SLOW : 1) * strength;
-      this.movePlayer(p, ux * sp * dt, uy * sp * dt);
-      p.face = Math.atan2(uy, ux); p.aim = p.face; p.moving = true;
-    }
+    p.moving = stepMove(p, inp, dt, { striker: isStriker, carry: !!p.carry, puddles: this.w.puddles });
   }
 
   nearestFrisbee(p, maxD, maxSpeed = 2.5) {
@@ -370,51 +356,66 @@ export class Room {
   // ---------------------------------------------------------------- action button
   jobFor(p) {
     const w = this.w, T = w.tower;
-    let best = null, bd = C.REACH + 0.35;
+    let best = null, bd = C.REACH + 0.6;
     for (const q of this.players.values()) {                    // 1. thaw a frozen friend
       if (q === p || q.team !== p.team || q.frozen <= 0 || !q.connected) continue;
       const d = hyp(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; }
     }
     if (best) return { job: JOB.thaw, target: best };
-    const inRing = hyp(p.x, p.y) <= C.RING_R + 0.25;
+    const inRing = hyp(p.x, p.y) <= C.RING_R + C.PLACE_SLACK;
     if (p.carry && inRing && T.stones.length < 7) return { job: JOB.place };        // 2. place
     if (!p.carry && inRing && this.towerWrong()) return { job: JOB.takeoff };       // 3. take off
     if (p.carry) return { job: JOB.drop };                                          // 4. drop
-    let bs = null; bd = C.REACH;                                                    // 5. pick up
+    let bs = null; bd = C.REACH + 0.2;                                              // 5. pick up
     for (const s of w.stones) { if (s.fly > 0) continue; const d = hyp(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; bs = s; } }
     if (bs) return { job: JOB.pickup, stone: bs };
     return { job: JOB.none };
   }
 
+  // A hold job (thaw / place / take off) is LOCKED when the hold starts. It cannot turn into another job
+  // while you keep holding; it only ends when it finishes, becomes impossible, or you let go.
+  lockJob(p) {
+    const L = p.lock, T = this.w.tower, d0 = hyp(p.x, p.y), keep = C.RING_R + C.HOLD_SLACK;
+    if (L.job === JOB.thaw) { const q = L.target; return q && q.connected && q.frozen > 0 && hyp(q.x - p.x, q.y - p.y) < C.REACH + 1.0 ? { job: JOB.thaw, target: q } : null; }
+    if (L.job === JOB.place) return p.carry && d0 <= keep && T.stones.length < 7 ? { job: JOB.place } : null;
+    if (L.job === JOB.takeoff) return !p.carry && d0 <= keep && this.towerWrong() ? { job: JOB.takeoff } : null;
+    return null;
+  }
+
   updateActions(dt) {
     const w = this.w, T = w.tower, places = [];
     for (const p of this.players.values()) {
-      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; continue; }
       const act = !!p.input.act;
-      if (act && !p.actWas) p.edgeT = 0.22;
-      p.actWas = act;
-      const j = this.jobFor(p); p.job = j.job;
-      if (p.progJob !== j.job) { p.prog = 0; p.progJob = j.job; }
-      if (j.job === JOB.pickup || j.job === JOB.drop) {
+      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; p.lock = null; p.needRel = act; p.actWas = act; p.actLatch = false; continue; }
+      const edge = (act && !p.actWas) || p.actLatch;     // actLatch: a tap shorter than one tick is not lost
+      p.actWas = act; p.actLatch = false;
+      if (edge) { p.edgeT = 0.22; p.needRel = false; }
+      if (!act) { p.lock = null; p.needRel = false; p.prog = 0; }
+      let j = null;
+      if (p.lock) { j = this.lockJob(p); if (!j) { p.lock = null; p.prog = 0; p.needRel = true; } }     // impossible now: stop, press again
+      if (!j) j = this.jobFor(p);
+      p.job = j.job;
+      const hold = j.job === JOB.thaw || j.job === JOB.place || j.job === JOB.takeoff;
+      if (!p.lock && act && !p.needRel && hold) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
+      if (p.lock) {
+        if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
+        else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
+        else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
+      } else {
         p.prog = 0;
-        if (p.edgeT > 0) {
-          p.edgeT = 0;
+        if ((j.job === JOB.pickup || j.job === JOB.drop) && p.edgeT > 0) {
+          p.edgeT = 0; p.needRel = act;                  // one press = one pick up / drop
           if (j.job === JOB.pickup) { w.stones.splice(w.stones.indexOf(j.stone), 1); p.carry = j.stone.n; this.ev('pickup', p.x, p.y, j.stone.n, p.name); }
           else {
             const a = p.face, s = { n: p.carry, x: p.x + Math.cos(a) * 0.55, y: p.y + Math.sin(a) * 0.55, fly: 0 };
             this.clampStone(s); w.stones.push(s); p.carry = 0; this.ev('drop', s.x, s.y, s.n, p.name);
           }
         }
-        continue;
       }
-      if (!act || j.job === JOB.none) { p.prog = 0; continue; }
-      if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; j.target.frozen = 0; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
-      else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
-      else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
     }
     places.sort((a, b) => b.carry - a.carry);   // two friends at the same moment: higher number goes first
     for (const p of places) {
-      p.prog = 0;
+      p.prog = 0; p.lock = null; p.needRel = true;
       if (T.stones.length < 7 && p.carry) { T.stones.push(p.carry); this.ev('place', 0, 0, p.carry, p.name); p.carry = 0; }
     }
   }
@@ -518,7 +519,7 @@ export class Room {
   endRound(reason) {
     const w = this.w;
     this.phase = 'ending'; this.phaseT = 3.2;
-    for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.prog = 0; p.moving = false; p.kickHeld = false; p.charge = 0; }
+    for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.prog = 0; p.lock = null; p.needRel = false; p.actLatch = false; p.kickLatch = false; p.moving = false; p.kickHeld = false; p.charge = 0; }
     const strikerTeam = this.roles.red === 'striker' ? RED : BLUE, defTeam = other(strikerTeam);
     const standing = this.towerStanding();
     const bonus = w.stat.built ? Math.floor(w.stat.builtLeft / C.P_TIME_PER) : 0;
@@ -569,6 +570,16 @@ export class Room {
   }
 
   // ---------------------------------------------------------------- snapshot
+  // Each player gets the same snapshot plus two numbers about HIS OWN input: q = the last input number the server
+  // received from him, qa = how long (s) the server has been using it. The client uses them to predict its own player.
+  sendSnapshots() {
+    const head = JSON.stringify(this.snapshot()).slice(0, -1), now = Date.now();
+    for (const p of this.players.values()) {
+      if (!p.ws || p.ws.readyState !== 1) continue;
+      p.ws.send(`${head},"q":${p.inSeq | 0},"qa":${r2(Math.min(1, Math.max(0, (now - (p.inAt || now)) / 1000)))}}`);
+    }
+  }
+
   snapshot() {
     const w = this.w, wx = w.weather, last = this.results[this.results.length - 1];
     return {

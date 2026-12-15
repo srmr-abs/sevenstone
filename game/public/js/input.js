@@ -1,5 +1,5 @@
 // Joystick + ACTION / KICK buttons (touch, mouse) and keyboard.
-export const Input = { mx: 0, my: 0, act: false, kick: false };
+export const Input = { mx: 0, my: 0, act: false, kick: false, onChange: null };   // onChange: called at once when anything changes
 const keys = new Set();
 let joy = { id: null, cx: 0, cy: 0, r: 70 }, scale = 1;
 export function setStageScale(k) { scale = k; }
@@ -20,6 +20,7 @@ export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
     Input.mx = jx || kv[0]; Input.my = jy || kv[1];
     Input.act = btnA || keyA; Input.kick = btnK || keyK;
     btnKick.classList.toggle('press', Input.kick); btnAction.classList.toggle('press', Input.act);
+    if (Input.onChange) Input.onChange();
   };
   const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
   const joyMove = (e) => {

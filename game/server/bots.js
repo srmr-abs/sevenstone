@@ -28,21 +28,21 @@ function striker(room, p, inp, ai, w) {
       if (c < 1.3 && Math.random() < 0.55) { const s = c > 0.01 ? 1 / c : 1; inp.mx = (c > 0.01 ? cx * s : -f.vy / sp); inp.my = (c > 0.01 ? cy * s : f.vx / sp); return; }
     }
   }
-  const inRing = hyp(p.x, p.y) <= C.RING_R + 0.25;
+  const inRing = hyp(p.x, p.y) <= C.RING_R + C.PLACE_SLACK, atPad = hyp(p.x, p.y) <= C.RING_R + 0.15;   // atPad: clearly inside, safe to start a hold
   // thaw a frozen friend
   let fr = null, bd = 99;
   for (const q of room.players.values()) if (q !== p && q.team === p.team && q.frozen > 0 && q.connected) { const d = hyp(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; fr = q; } }
-  if (fr && bd < 14) { const d = go(inp, p, fr.x, fr.y, 0.9); if (d < 1.4) inp.act = true; return; }
+  if (fr && bd < 40) { const d = go(inp, p, fr.x, fr.y, 0.9); if (d < C.REACH + 0.3) inp.act = !p.needRel; return; }
   const wrong = room.towerWrong(), needed = 7 - T.stones.length;
-  if (wrong && !p.carry) { go(inp, p, 0, 1.5, 0.2); inp.act = true; return; }
+  if (wrong && !p.carry) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
   if (p.carry) {
-    if (!wrong && p.carry === needed && T.stones.length < 7) { go(inp, p, 0, 1.5, 0.2); inp.act = true; return; }
+    if (!wrong && p.carry === needed && T.stones.length < 7) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
     if (inRing) { go(inp, p, 0, 3.5, 0.1); return; }
     inp.act = !p.actWas; return;           // drop it (tap)
   }
   // look for the stone the tower needs next
   const s = w.stones.find((q) => q.n === needed && q.fly <= 0);
-  if (s) { const d = go(inp, p, s.x, s.y, 0.5); if (d < 1.1) inp.act = !p.actWas; return; }
+  if (s) { const d = go(inp, p, s.x, s.y, 0.5); if (d < C.REACH) inp.act = !p.actWas; return; }
   go(inp, p, 0, 3.2, 0.5);
 }
 

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#071a38">
 <title>Seven Stone</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -17,11 +18,11 @@
     <div id="hud-logo" class="pill logo-pill">Seven Stone</div>
     <div id="hud-bar">
       <div class="bar-track"><div id="bar-red"></div><div id="bar-blue"></div></div>
-      <div id="bar-clock" class="clockpill small"><span id="bar-time">2:30</span></div>
+      <div id="bar-clock" class="clockpill small"><span id="bar-time">5:00</span></div>
       <div class="bar-stones"><img src="/assets/icons/pebbles.png" alt=""><span id="bar-stones">0/7</span></div>
       <div id="bar-vs"><img src="/assets/icons/chip_red.png" alt=""><i class="person"></i><b id="vs-red">4</b><span>VS</span><img src="/assets/icons/chip_blue.png" alt=""><i class="person"></i><b id="vs-blue">4</b></div>
     </div>
-    <div id="clock" class="clockpill"><img src="/assets/icons/clock.png" alt=""><span id="clock-time">2:30</span></div>
+    <div id="clock" class="clockpill"><img src="/assets/icons/clock.png" alt=""><span id="clock-time">5:00</span></div>
     <div id="banner"></div>
     <div id="countdown"><div id="cd-num">3</div><div id="cd-text">GET READY!</div></div>
     <div id="endtext"></div>
@@ -33,6 +34,8 @@
     </div>
     <div id="away">Reconnecting…</div>
   </div>
+  <canvas id="over" width="1536" height="864"></canvas>      <!-- above the controls: markers, arrows, mini map -->
+  <div id="devinfo"></div>
 
   <!-- ============ menu screens ============ -->
   <section id="s-create" class="screen">

@@ -57,7 +57,7 @@
    At the start of every round, nobody has to break the tower. The tower still stands whole during the 3, 2, 1 countdown (see step 6). When the countdown ends, the game **breaks it automatically** and **scatters the 7 stones at random places** around the arena, **outside the big dashed circle**. Every round starts the same way for everyone, and nobody gets an unfair first shot.
 
 6. **Now the Strikers have one job: build the tower again.**
-   Before every round, a **short countdown (3, 2, 1)** with **"GET READY!"** shows on the screen, so everybody is ready. The frisbees and the clock start only when the countdown ends. Then the Strikers have 2 minutes 30 seconds (150 seconds). The clock is on the screen.
+   Before every round, a **short countdown (3, 2, 1)** with **"GET READY!"** shows on the screen, so everybody is ready. The frisbees and the clock start only when the countdown ends. Then the Strikers have **5 minutes (300 seconds)**. The clock is on the screen.
 
 7. **Strikers run and pick up the stones.**
    Walk next to a stone and press the **Action button**. The stone is in your hands. Now you can run with it. Each Striker carries one stone at a time. Carrying a stone makes you walk a little slower.
@@ -106,7 +106,7 @@
 
 15. **Strikers win the round when all 7 stones are stacked in the right size order and the tower stands for 4 seconds.**
     If a fast frisbee hits the tower during these 4 seconds, the tower falls and the round goes on.
-    When the round ends, Strikers get **10 points for every stone standing in the right order**. If they finish the whole tower, they also get **+1 point for every 2 seconds left** on the clock.
+    When the round ends, Strikers get **10 points for every stone standing in the right order**. If they finish the whole tower, they also get **+1 point for every 4 seconds left** on the clock.
 
 16. **Round 2 and round 3.**
     **Round 2: the teams swap.** If Red was Strikers in round 1, Red is Defenders now and Blue is Strikers (and the other way round).
@@ -114,13 +114,13 @@
     Same arena, same rules in all 3 rounds. Nobody sees the score until the end of round 3, so no one can play "just enough" to win.
 
 17. **Who wins the match? There is never a draw.**
-    All **3 rounds** count. Each team gets points in each round, as Strikers or as Defenders, and the **3 rounds are added together**. The team with **more points after round 3 wins**. A full match takes about 8 minutes.
+    All **3 rounds** count. Each team gets points in each round, as Strikers or as Defenders, and the **3 rounds are added together**. The team with **more points after round 3 wins**. A full match takes about 18 minutes.
     **The final screen:** after round 3, the winning team sees **VICTORY** and the other team sees **DEFEAT**. It shows who wins, the **total score of both teams**, a table with the score of **each round**, the players of both teams, and two buttons: **TRY AGAIN** and **HOME**.
 
     | Who | For what | Points |
     |---|---|---|
     | Strikers | Each stone standing in the right order at the end of the round | **10** |
-    | Strikers | Finished the whole tower: every 2 seconds left on the clock | **+1** |
+    | Strikers | Finished the whole tower: every 4 seconds left on the clock | **+1** |
     | Defenders | Freezing a Striker | **5** |
     | Defenders | Knocking the tower down (only if at least 1 stone was standing) | **10** |
     | Defenders | Total Freeze | **+30** bonus |
@@ -139,7 +139,7 @@
 
 | What | Time |
 |---|---|
-| Round clock | **150 seconds** |
+| Round clock | **300 seconds (5 minutes)** |
 | Round intro screen | 4 seconds |
 | Countdown before the round | 3 seconds |
 | Lobby: team switch | 10 seconds |
@@ -161,10 +161,22 @@
 There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 
 - **A warning comes first.** A **5 second warning** banner shows which weather is coming ("WARNING! Cross Wind in 5" or "WARNING! Sticky Rain in 5").
-- **It lasts 30 seconds.** A banner counts it down (for example "Cross Wind 15s"). After 30 seconds the weather **disappears by itself** and the screen says **"WEATHER CLEARED"**.
-- **One weather in each round, picked at random.** The game picks Cross Wind or Sticky Rain by chance for every round, so the 3 rounds can have different weather. It comes at the same time in every round: the warning shows when **50 seconds** are left on the clock, the weather starts at 45 seconds left, and it is gone at 15 seconds left.
+- **It lasts 60 seconds.** A banner counts it down (for example "Cross Wind 30s"). After 60 seconds the weather **disappears by itself** and the screen says **"WEATHER CLEARED"**.
+- **One weather in each round, picked at random.** The game picks Cross Wind or Sticky Rain by chance for every round, so the 3 rounds can have different weather. It comes at the same time in every round: the warning shows when **100 seconds** are left on the clock, the weather starts at 90 seconds left, and it is gone at 30 seconds left.
 - **Cross Wind:** an arrow on the screen shows the wind direction. The wind **moves the stones and the frisbees that are lying on the ground**, in the direction of the arrow. It does **not** touch a tower that is already built. Only a frisbee hit knocks a tower down.
 - **Sticky Rain:** sticky drops fall from the clouds and leave **sticky puddles** on the floor. Anyone standing in a puddle, **Strikers and Defenders**, moves **slowly** (half speed). A **frisbee also moves slower** over the sticky floor. The puddles go away when the rain stops.
+
+---
+
+## The big arena, the camera and the mini map
+
+- **The arena is big** (about 40 x 28 steps; the first version was 18 x 15). The screen shows **only the area around you**: the camera follows your player. Near a wall the camera stops, and there is snow bank, pine trees and crystals outside the wall.
+- **Players are smaller** (about 30%), so there is room to run and to hide.
+- **Walk in any direction** (360 degrees), like in Among Us. The picture only **flips left or right**: it faces the last way you walked sideways. Walking up or down keeps the facing, with a small lean.
+- **You stop exactly where you let go.** Your own player moves on your own phone at once, and the server only corrects small differences.
+- **The mini map** (bottom centre) shows **only: you (yellow dot and a box for what the camera sees), your teammates, the stones lying on the ground, and the frisbees**. It **never shows the other team**. A frozen teammate blinks. The big circle and the tower are drawn faintly so you can find your way.
+- **Arrows at the edge of the screen** point to what is off the screen: the frisbees, and for Strikers also the tower, a frozen teammate and the two nearest stones. The number is the distance. Never the other team.
+- **Nothing hides under the buttons.** The joystick and the two buttons are see-through. A frisbee or a stone that is under a button, a bush, a rock or the tower gets a **pulsing ring and an arrow drawn on top**. A frisbee that comes to rest shows a short ring.
 
 ---
 
@@ -182,9 +194,11 @@ Every player sees **both buttons** on the screen all the time, next to the joyst
 | Empty hands, inside the tower ring, the tower is wrong | **Take off** the top stone (hold 0.7 seconds) |
 | Next to a stone | **Pick up** the stone |
 
-If two jobs are possible at the same time, the order is: thaw first, then place the stone, then take off, then pick up. The button shows how long to hold ("HOLD 1s", "HOLD 0.7s", "HOLD 1.5s").
+If two jobs are possible at the same time, the order is: thaw first, then place the stone, then take off, then pick up. The button shows what it will do ("PICK UP", "DROP", "HOLD 1s: PLACE", "HOLD 0.7s: TAKE OFF", "HOLD 1.5s: THAW"). When nothing is near it says "NOTHING NEAR", and in the tower ring with a correct tower it says "TOWER IS CORRECT" (so you know why there is no TAKE OFF).
 
-**The Kick button.** This is the Defender's job button: **hold it to aim and charge, let go to kick**. A **Striker can also use it** to kick a frisbee that is lying **near** him, so the Defenders must run after it.
+**A hold is locked.** Once you start holding Action, the job cannot change into another job while you hold. When it finishes (or becomes impossible, for example you walk away) you must **let go and press again** for the next job. So a stone that was just placed wrong is never taken off by accident. A very quick tap is never lost.
+
+**The Kick button.** This is the Defender's job button: **hold it to aim and charge, let go to kick**. While you hold it, an **aim arrow is always shown** (white when a frisbee is close enough to kick, red with "GET CLOSER TO A FRISBEE" when not). When a frisbee is close, you also see the dotted line and the charge ring. A yellow ring shows which frisbee you can kick, before you press. A **Striker can also use it** to kick a frisbee that is lying **near** him, so the Defenders must run after it.
 
 A Defender has no job for the Action button. *(To be checked and fixed in the play test.)*
 
@@ -199,13 +213,13 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 02 Join (player) | "JOIN GAME" panel. The username is filled in with a random name and has a pencil button. A Game Code box and **JOIN GAME**. |
 | 03 Lobby | The code on top. Red team (triangle) on the left, Blue team (square) on the right, with player counts like 4/6 (the two counts can be different). The Admin has a crown. In the middle, a ring counts your 10 seconds, and **SWITCH TEAM** is under it. **START GAME** is at the bottom. |
 | 04 Round 1 intro | "ROUND 1 / 3". The Strikers card says "Build the tower, big to small". The Defenders card says "Kick frisbees, stay out of the circle". |
-| 05 Countdown | A big "3" and "GET READY!". The tower still stands whole. The clock shows 2:30, the player counts show (for example 4 VS 4), and the stones counter shows 0/7. |
+| 05 Countdown | A big "3" and "GET READY!". The tower still stands whole. The clock shows 5:00, the player counts show (for example 4 VS 4), and the stones counter shows 0/7. |
 | 06 Striker play | The clock is top right. Your Striker ("YOU") carries a stone. Stones lie around. You see the big dashed circle and the snow bushes and rocks. Joystick on the left, **KICK** and **ACTION** on the right. |
 | 07 Stacking | A Striker at the tower ring places a stone. The Action button says "HOLD 1s". A frozen friend is in an ice block. |
 | 08 Wobbly tower | The tower wobbles (no red border and no message). The Action button says "HOLD 0.7s: TAKE OFF". |
 | 09 Thaw | A friend next to an ice block, with a ring around the ice. The Action button says "HOLD 1.5s". |
 | 10 Defender kick | A Defender ("YOU") outside the big circle. Frisbees lie on the floor and a dotted aim line shows where the kick will go. |
-| 11 Weather warning | A banner: "WARNING! CROSS WIND IN 5" (clock at 0:50). |
+| 11 Weather warning | A banner: "WARNING! CROSS WIND IN 5" (clock at 1:40). |
 | 12 Cross Wind | A banner "CROSS WIND 15s" with the wind arrow. |
 | 13 Weather clears | A banner "WEATHER CLEARED" and a clear sky. |
 | 14 Tower falls | A frisbee hits the tower, the stones fly out, and "+10" pops up. |
@@ -213,7 +227,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 16 Time's up | "TIME'S UP!" at 0:00. The Strikers look sad and the Defenders cheer. |
 | 17 Round 1 complete | Stones standing, time left, teammates frozen. A lock says "Score is hidden until Round 3 ends". Then "Next: Round 2 - teams swap" and **NEXT ROUND**. |
 | 18 Round 2 intro | "ROUND 2 / 3" and a "TEAMS SWAP!" ribbon. |
-| 19 Sticky Rain warning | A banner: "WARNING! STICKY RAIN IN 5" (clock at 0:50). |
+| 19 Sticky Rain warning | A banner: "WARNING! STICKY RAIN IN 5" (clock at 1:40). |
 | 20 Sticky Rain | A banner "STICKY RAIN 20s". Green sticky puddles on the ice. A snail sign shows over a player stuck in a puddle. |
 | 21 Round 2 complete | Same as screen 17. It says "Next: Round 3 - picked by chance". |
 | 22 Round 3 intro | "ROUND 3 / 3" and a "PICKED BY CHANCE" dice ribbon. |

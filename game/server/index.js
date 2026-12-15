@@ -13,7 +13,7 @@ const SPEED = Math.max(1, Math.floor(Number(process.env.SS_SPEED) || 1));   // t
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
 
 const server = http.createServer((req, res) => {
-  let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  let url; try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end('Bad request'); }
   if (url === '/') url = '/index.html';
   let file = url.startsWith('/shared/') ? path.join(ROOT, url) : path.join(ROOT, 'public', url);
   if (!file.startsWith(ROOT) || file.includes('..')) { res.writeHead(403); return res.end(); }
@@ -26,14 +26,15 @@ const server = http.createServer((req, res) => {
 });
 
 const rooms = new Map();
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096, perMessageDeflate: false });   // small messages are sent at once, never packed
 
 const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const validName = (s) => s.length >= 1 && /^[\p{L}\p{N}_ \-.]+$/u.test(s);
 const newCode = () => { for (;;) { const c = 'ICE-' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
 const err = (ws, msg, field) => ws.send(JSON.stringify({ t: 'error', msg, field }));
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  try { req.socket.setNoDelay(true); } catch { }       // no waiting: send every small packet immediately
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', (raw) => {
@@ -81,7 +82,11 @@ wss.on('connection', (ws) => {
       case 'start': if (p) room.tryStart(p); break;
       case 'in': if (p && room.phase === 'playing') {
         const f = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
-        p.input = { mx: f(m.mx), my: f(m.my), act: !!m.act, kick: !!m.kick };
+        const act = !!m.act, kick = !!m.kick;
+        if (act && !p.input.act) p.actLatch = true;        // remember a press even if it is released before the next tick
+        if (kick && !p.input.kick) p.kickLatch = true;
+        p.input = { mx: f(m.mx), my: f(m.my), act, kick };
+        p.inSeq = Number.isFinite(m.q) ? m.q | 0 : p.inSeq; p.inAt = Date.now();
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;

@@ -27,9 +27,11 @@ in the lobby until both teams have at least 1 player (bots are practice players;
 
 * `server/` - Node + `ws`. The server is authoritative: it runs the whole game at 60 Hz (`room.js`) and sends snapshots at 30 Hz.
   `index.js` = static files + rooms (create / join / switch / start / rejoin). `bots.js` = practice bots.
-* `shared/constants.js` - **every timing, speed, distance and point value in one file** (round 150 s, freeze 8 s, thaw 1.5 s,
+* `shared/move.js` - the walking code (speed, walls, bushes, tower, circle, puddles). **The server and every phone use the same code**, so a phone can move its own player at once (prediction) and the server only corrects it.
+* `shared/constants.js` - **every timing, speed, distance and point value in one file** (round 300 s, freeze 8 s, thaw 1.5 s,
   shield 5 s, place 1 s, take off 0.7 s, wrong tower falls after 10 s, finished tower stands 4 s, ...). Change a number, restart.
-* `public/` - the client (plain ES modules, no build step). `js/render.js` draws the 3/4 arena on a canvas, `css/style.css`
+* `public/` - the client (plain ES modules, no build step). `js/render.js` draws the 3/4 arena on a canvas with a **camera that follows you**, mini map, arrows and markers for hidden items (a second canvas above the buttons). `js/predict.js` = prediction of your own player.
+  `css/style.css`
   + `index.html` are the menu / lobby / intro / round-end / victory-defeat screens laid out on a 1536x864 stage that scales to any screen.
 * `public/assets/` - all art. Generated with GPT Image 2.5 Sunburst from the final screens as style references
   (`tools/gen-assets.mjs`, sprites cut out by `tools/slice.py`). Red team has one common face, Blue team has one common face.
@@ -37,10 +39,13 @@ in the lobby until both teams have at least 1 player (bots are practice players;
 ## Tests
 
 ```bash
-node tools/mechanics.mjs        # 51 rule checks (freeze, thaw, shield, tower, weather, scoring ...)
+node tools/mechanics.mjs        # 64 rule checks (freeze, thaw, shield, tower, locked hold, quick tap, exact stop, weather, scoring ...)
 PORT=3105 node server/index.js &  node tools/nettest.mjs 3105   # lobby / join / rejoin rules over WebSockets
 node tools/selftest.mjs 3       # a whole 3-round match played by bots
 ```
+Browser checks (start a server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red PORT=3203 node server/index.js` first):
+`node tools/predtest.mjs 3203 120` (exact stop, with a fake 120 ms network), `holdtest.mjs` (ACTION hold / lock / quick tap), `facetest.mjs` (left / right flip),
+`fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
 `tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
 Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEBUG` - never set them in production.
 

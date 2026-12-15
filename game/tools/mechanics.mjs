@@ -40,7 +40,7 @@ const press = (p, on) => { p.input.act = on; };
   press(b, true); run(r, 1.2); ok(a.frozen > 0, 'thaw needs the full 1.5s'); run(r, 0.5);
   ok(a.frozen === 0 && a.shield > 4.5, 'thaw frees the friend and gives a 5s shield');
   press(b, false); put(b, 6.8, 2);
-  r.w.frisbees.push({ x: 8.5, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 0.15);
+  r.w.frisbees.push({ x: 7.5, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 0.15);
   ok(a.frozen === 0 && r.w.frisbees[0].vx > 0, 'frisbee bounces off a shielded Striker');
   run(r, 5.2); ok(a.shield === 0, 'shield ends after 5s'); }
 { const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); a.frozen = 8; press(b, true); run(r, 1);
@@ -54,7 +54,7 @@ const press = (p, on) => { p.input.act = on; };
 // ---- 7. place stones: right order standing, wrong order wobbles + collapses after 10s with no Defender points
 { const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = [];
   a.carry = 7; press(a, true); run(r, 0.9); ok(r.w.tower.stones.length === 0, 'placing needs a 1s hold'); run(r, 0.3); ok(r.w.tower.stones[0] === 7, 'stone 7 placed on the tower');
-  a.carry = 3; run(r, 1.3); ok(r.w.tower.stones.join() === '7,3' && r.towerWrong(), 'wrong stone is accepted (tower becomes wrong)');
+  press(a, false); run(r, 0.1); a.carry = 3; press(a, true); run(r, 1.3); ok(r.w.tower.stones.join() === '7,3' && r.towerWrong(), 'wrong stone is accepted (tower becomes wrong)');
   press(a, false); run(r, 0.1); put(a, 0, 1.6); press(a, true); run(r, 0.8); ok(a.carry === 3 && r.w.tower.stones.length === 1, 'take off works at once (0.7s) and gives the stone back');
   press(a, false); run(r, 0.1);
   a.carry = 3; press(a, true); run(r, 1.2); press(a, false); a.input.act = false; ok(r.towerWrong(), 'wrong again');
@@ -68,7 +68,7 @@ const press = (p, on) => { p.input.act = on; };
 // ---- 9. finished tower must stand 4s; bonus +1 per 2s left
 { const { r } = setup(); r.w.tower.stones = [7, 6, 5, 4, 3, 2, 1]; run(r, 3.5); ok(r.phase === 'playing', 'tower must stand a full 4s'); run(r, 0.7);
   ok(r.phase === 'ending' && r.endReason === 'built', 'round won after the tower stands 4s'); const res = r.results[0];
-  ok(res.points.red === 70 + Math.floor(r.w.stat.builtLeft / 2) && res.timeLeft > 140, `Striker points = 70 + time bonus (${res.points.red})`); }
+  ok(res.points.red === 70 + Math.floor(r.w.stat.builtLeft / C.P_TIME_PER) && res.timeLeft > C.ROUND_TIME - 10, `Striker points = 70 + time bonus (${res.points.red})`); }
 { const { r } = setup(); r.w.tower.stones = [7, 6, 5, 4, 3, 2, 1]; run(r, 2); r.w.frisbees.push({ x: 4, y: 0, vx: -12, vy: 0, harmless: false, stuckT: 0 }); run(r, 0.6);
   ok(r.phase === 'playing' && r.w.tower.completeT === 0, 'frisbee hit during the 4s makes the tower fall and the round goes on'); }
 // ---- 10. total freeze ends the round with +30
@@ -82,11 +82,11 @@ const press = (p, on) => { p.input.act = on; };
   d.input = { mx: -1, my: 0, act: false, kick: true }; run(r, 0.9); ok(d.charge >= 0.99, 'KICK held charges to full in 0.8s'); d.input.kick = false; run(r, 0.05);
   const f = r.w.frisbees[0]; ok(f.vx < -10, 'release kicks the frisbee hard in the aimed direction'); }
 // ---- 13. weather timeline
-{ const { r } = setup(); r.w.weather.type = 'wind'; r.w.time = 51; run(r, 0.5); ok(r.w.weather.state === 'none', 'no weather before 0:50'); run(r, 1.2);
-  ok(r.w.weather.state === 'warn', 'warning at 0:50'); r.w.time = 45.2; run(r, 0.5); ok(r.w.weather.state === 'active', 'weather starts at 0:45'); r.w.time = 15.2; run(r, 0.5); ok(r.w.weather.state === 'cleared', 'weather cleared at 0:15'); }
+{ const { r } = setup(); r.w.weather.type = 'wind'; r.w.time = C.WARN_AT + 1; run(r, 0.5); ok(r.w.weather.state === 'none', `no weather before ${C.WARN_AT}s left`); run(r, 1.2);
+  ok(r.w.weather.state === 'warn', `warning at ${C.WARN_AT}s left`); r.w.time = C.WEATHER_START + 0.2; run(r, 0.5); ok(r.w.weather.state === 'active', `weather starts at ${C.WEATHER_START}s left`); r.w.time = C.WEATHER_END + 0.2; run(r, 0.5); ok(r.w.weather.state === 'cleared', `weather cleared at ${C.WEATHER_END}s left`); }
 { const { r } = setup(); r.w.weather = { type: 'wind', ang: 0, state: 'none', left: 0 }; r.w.stones.push({ n: 2, x: 0, y: 6, fly: 0 }); r.w.frisbees.push({ x: -5, y: 7, vx: 0, vy: 0, harmless: false, stuckT: 0 });
-  r.w.time = 40; run(r, 3); ok(r.w.stones[0].x > 2 && r.w.frisbees[0].x > -2, 'Cross Wind moves loose stones and frisbees'); r.w.tower.stones = [7, 6]; run(r, 1); ok(r.w.tower.stones.length === 2, 'wind does not touch a built tower'); }
-{ const { r, S } = setup(); r.w.weather = { type: 'rain', ang: 0, state: 'none', left: 0 }; r.w.time = 44.9; const a = S[0]; run(r, 0.1);
+  r.w.time = C.WEATHER_START - 5; run(r, 3); ok(r.w.stones[0].x > 3 * C.WIND_STONE * 0.8 && r.w.frisbees[0].x > -5 + 3 * C.WIND_FRISBEE * 0.8, 'Cross Wind moves loose stones and frisbees'); r.w.tower.stones = [7, 6]; run(r, 1); ok(r.w.tower.stones.length === 2, 'wind does not touch a built tower'); }
+{ const { r, S } = setup(); r.w.weather = { type: 'rain', ang: 0, state: 'none', left: 0 }; r.w.time = C.WEATHER_START - 0.1; const a = S[0]; run(r, 0.1);
   ok(r.w.puddles.length > 0, 'Sticky Rain makes puddles'); r.w.puddles = [{ x: 2, y: 6, r: 9 }]; put(a, 1, 6); a.input = { mx: 1, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 1); const slow = a.x - x0;
   r.w.puddles = []; put(a, -1, 4.5); const x1 = a.x; run(r, 1); ok(slow < (a.x - x1) * 0.6, 'puddle slows a player to about half speed'); }
 // ---- 14. two Strikers placing at the same moment: higher number first
@@ -98,4 +98,25 @@ for (const [ns, want] of [[2, 1], [3, 1], [4, 2], [5, 2], [6, 3]]) { const { r }
 { const { r } = setup(); r.results = [{ strikerTeam: 'red', defTeam: 'blue', standing: 3, frozen: 0, points: { red: 30, blue: 20 } }, { strikerTeam: 'blue', defTeam: 'red', standing: 2, frozen: 4, points: { blue: 20, red: 30 } }]; r.finishMatch(null, 'normal');
   ok(r.final.totals.red === 60 && r.final.totals.blue === 40 && r.final.winner === 'red', 'totals of 3 rounds decide the winner');
   r.results[1].points = { blue: 20, red: 30 }; r.results[0].points = { red: 20, blue: 30 }; r.finishMatch(null, 'normal'); ok(['red', 'blue'].includes(r.final.winner) && r.final.tie !== '', 'a draw never happens (tie-break used: ' + r.final.tie + ')'); }
+// ---- 17. Hold ACTION is LOCKED: it never turns into another job, and a finished job needs a new press
+{ const { r, S } = setup(); const a = S[0]; r.w.tower.stones = [7, 6]; put(a, 0, C.RING_R + 0.3); a.carry = 3; press(a, true); run(r, 0.5);
+  ok(a.lock && a.lock.job === JOB.place && a.prog > 0.4, 'place hold starts and is locked');
+  put(a, 0, C.RING_R + 0.8); run(r, 0.3); ok(a.lock && a.lock.job === JOB.place && a.carry === 3, 'stepping a little outside the ring does not turn it into DROP');
+  run(r, 0.4); ok(r.w.tower.stones.length === 3 && a.carry === 0, 'the place finishes'); run(r, 2); ok(r.w.tower.stones.length === 3 && a.carry === 0, 'still holding after a wrong stone: NO automatic take off');
+  press(a, false); run(r, 0.1); put(a, 0, 1.6); press(a, true); run(r, 0.8); ok(a.carry === 3, 'release and press again: take off works'); }
+{ const { r, S } = setup(); const a = S[0]; r.w.tower.stones = [7]; put(a, 0, 1.6); a.carry = 6; press(a, true); run(r, 0.4); put(a, 0, 6); run(r, 0.3);
+  ok(!a.lock && a.prog === 0 && a.carry === 6, 'leaving the ring cancels the hold (the stone is NOT dropped)'); }
+// ---- 18. a very short tap is never lost (server remembers the press for one tick)
+{ const { r, S } = setup(); const a = S[0]; put(a, 6, 6); r.w.stones.push({ n: 4, x: 6.3, y: 6, fly: 0 });
+  a.actLatch = true; a.input.act = false; run(r, 0.1); ok(a.carry === 4, 'ACTION tap shorter than one tick still picks up'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 7.5, 6); r.w.frisbees.push({ x: 8.2, y: 6, vx: 0, vy: 0, harmless: false, stuckT: 0 });
+  d.kickLatch = true; d.input = { mx: -1, my: 0, act: false, kick: false }; run(r, 0.2); ok(r.w.frisbees[0].vx < -5, 'KICK tap shorter than one tick still kicks'); }
+// ---- 19. walking uses the shared movement (this is what the phone predicts): exact speed, stops at once
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 9); a.input = { mx: 1, my: 0, act: false, kick: false }; run(r, 1); ok(Math.abs(a.x - C.SPEED) < 0.15, `walks ${C.SPEED} units in 1s (${a.x.toFixed(2)})`);
+  a.input = { mx: 0, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 0.5); ok(a.x === x0, 'stops on the same tick the stick is released (no sliding)'); }
+// ---- 20. round time is 5 minutes and the time bonus stays smaller than the stones
+ok(C.ROUND_TIME === 300 && C.WARN_AT === 100, 'round is 300 s with the weather timeline scaled');
+ok(Math.floor(C.ROUND_TIME / C.P_TIME_PER) < 7 * C.P_STONE + 10, 'time bonus cannot beat the stones');
+// ---- 21. inputs are reset when play starts
+{ const { r, S } = setup(); ok(S.every((p) => !p.input.act && !p.lock && !p.needRel), 'fresh round: no old input / lock left'); }
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

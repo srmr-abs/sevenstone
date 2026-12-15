@@ -24,22 +24,24 @@ while (Date.now() - t0 < (secs + 12) * 1000) {
   const goto = (tx, ty, stop = 0.3) => { const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy); if (d > stop) { if (dx > 0.25) want.add('d'); if (dx < -0.25) want.add('a'); if (dy > 0.25) want.add('s'); if (dy < -0.25) want.add('w'); } return d; };
   if (g.role === 'striker' && me.fz === 0) {
     const needed = 7 - g.tw.s.length, wrong = g.tw.s.some((n, i) => n !== 7 - i);
+    const dTower = Math.hypot(me.x, me.y);     // a human holds ACTION only when standing in the ring, and taps it to drop
     if (me.c) {
-      if (me.c === needed && !wrong) { const d = goto(0, 1.6, 0.2); if (Math.hypot(me.x, me.y) < 2.2) { want.add(' '); } }
-      else { want.add(' '); }
-    } else if (wrong) { goto(0, 1.6, 0.2); want.add(' '); }
+      if (me.c === needed && !wrong) { goto(0, 1.6, 0.2); if (dTower < 2.2) want.add(' '); }
+      else if (dTower > 3.4) { if (Date.now() % 400 < 200) want.add(' '); }
+      else { const l = dTower || 1; if (me.x / l > 0.3) want.add('d'); if (me.x / l < -0.3) want.add('a'); if (me.y / l > 0.3) want.add('s'); if (me.y / l < -0.3) want.add('w'); }
+    } else if (wrong) { goto(0, 1.6, 0.2); if (dTower < 2.2) want.add(' '); }
     else { const s = g.st.find((q) => q.n === needed && q.fl === 0); if (s) { const d = goto(s.x, s.y, 0.4); if (d < 1.0 && Date.now() % 400 < 200) want.add(' '); } }
   } else if (g.role === 'defender') {
     // go to nearest slow frisbee, hold K, aim at the tower, release
     const fr = g.fr.filter((f) => Math.hypot(f.vx, f.vy) < 2.5).sort((a, c) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(c.x - me.x, c.y - me.y))[0];
-    if (fr) { const d = Math.hypot(fr.x - me.x, fr.y - me.y); if (d > 1.1) goto(fr.x, fr.y, 0.2); else { if (Date.now() % 2400 < 1500) { want.add('k'); const tx = -me.x, ty = -me.y, l = Math.hypot(tx, ty); if (Math.abs(tx / l) > 0.3) want.add(tx > 0 ? 'd' : 'a'); if (Math.abs(ty / l) > 0.3) want.add(ty > 0 ? 's' : 'w'); } } }
+    if (fr) { const d = Math.hypot(fr.x - me.x, fr.y - me.y); if (d > 1.0) goto(fr.x, fr.y, 0.2); else { if (Date.now() % 2400 < 1500) { want.add('k'); const tx = -me.x, ty = -me.y, l = Math.hypot(tx, ty); if (Math.abs(tx / l) > 0.3) want.add(tx > 0 ? 'd' : 'a'); if (Math.abs(ty / l) > 0.3) want.add(ty > 0 ? 's' : 'w'); } } }
   }
   if (Date.now() < strafeUntil && !want.has('k')) { want.clear(); want.add(strafe); }
   await set(want);
   if (me.c && me.pr > 0.3 && !fs.existsSync(`${out}/place.png`)) await shot('place');
   if (me.j === 1 && !fs.existsSync(`${out}/pickup.png`)) await shot('pickup');
   if (me.kh && me.ch > 0.5 && !fs.existsSync(`${out}/aim.png`)) await shot('aim');
-  if (g.time < 150 - secs) break;
+  if (g.time < 300 - secs) break;
   await wait(60);
 }
 await set(new Set());

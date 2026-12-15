@@ -1,5 +1,6 @@
 import { C } from '/shared/constants.js';
-import { Renderer, loadAssets, IMG, proj } from './render.js';
+import { Renderer, loadAssets, IMG, setCam, camFor, MISSING } from './render.js';
+import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
 import { sfx, unlock } from './sfx.js';
 
@@ -16,7 +17,8 @@ const S = {
   snaps: [], ph: '', intro: null, roundEnd: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
   prevCount: 0, pendingName: '', reconnect: 0,
 };
-const R = new Renderer(cv);
+const R = new Renderer(cv, $('#over'));
+const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
 
 // ------------------------------------------------------------------ helpers
 const ADJ = ['Frosty', 'Snowy', 'Icy', 'Chilly', 'Polar', 'Arctic', 'Glacier', 'Frozen', 'Misty', 'Sparkly', 'Cozy', 'Brave'];
@@ -41,7 +43,7 @@ function fit() {
   const sw = innerWidth, sh = innerHeight, k = Math.min(sw / 1536, sh / 864);
   scaleK = k; stage.style.transform = `translate(${(sw - 1536 * k) / 2}px,${(sh - 864 * k) / 2}px) scale(${k})`;
   setStageScale(k);
-  R.setScale(Math.max(0.5, Math.min(2, k * (window.devicePixelRatio || 1))));
+  R.setScale(Math.max(0.5, Math.min(1.5, k * (window.devicePixelRatio || 1))));
 }
 addEventListener('resize', fit); fit();
 
@@ -73,7 +75,7 @@ function onMsg(m) {
     case 'lobby': S.lobby = m; S.lobbyAt = performance.now(); S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
     case 'error': onError(m); break;
-    case 'intro': S.intro = m; S.ph = 'intro'; S.snaps = []; S.lastEv = -1; S.flyDur = {}; renderIntro(); show('s-intro'); sfx.click(); break;
+    case 'intro': S.intro = m; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; renderIntro(); show('s-intro'); sfx.click(); break;
     case 's': onSnap(m); break;
     case 'ending': onEnding(m); break;
     case 'roundEnd': S.roundEnd = m; if (S.ph === 'roundEnd' || true) { S.ph = 'roundEnd'; renderRoundEnd(); show('s-roundend'); } break;
@@ -94,18 +96,29 @@ function onError(m) {
 function onSnap(m) {
   const now = performance.now();
   if (S.ph === 'final' || S.ph === 'lobby') return;
+  const prevAt = S.snaps.length ? S.snaps[S.snaps.length - 1].at : now - 33;
   m.at = now;
   S.snaps.push(m); if (S.snaps.length > 6) S.snaps.shift();
+  syncMe(m, Math.max(0.01, Math.min(0.2, (now - prevAt) / 1000)));
   if (S.lastEv < 0) S.lastEv = (m.ev.length ? m.ev[m.ev.length - 1].id : 0);
   if (m.ph !== S.ph) onPhase(m.ph, m);
   S.ph = m.ph;
   for (const e of m.ev) if (e.id > S.lastEv) { S.lastEv = e.id; onEvent(e, m); }
 }
 
+// my own player: predicted on this phone, corrected by the server
+function envOf(m, me) { return { striker: m.roles[S.team] === 'striker', carry: me.c > 0, puddles: m.pd }; }
+function syncMe(m, dtSnap) {
+  const me = m.p.find((p) => p.n === S.you); if (!me) return;
+  if (m.ph !== 'playing') { followServer(me, true); return; }
+  if (me.fz > 0) { followServer(me, false); return; }                // frozen: the server decides
+  reconcile(me, m.q, m.qa, envOf(m, me), performance.now() / 1000, dtSnap);
+}
+
 function onPhase(ph, m) {
   if (ph === 'intro') { show('s-intro'); return; }
   if (ph === 'countdown') { show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
-  if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; return; }
+  if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; resetPred(); syncMe(m, 0.033); lastIn = null; sendInput(true); return; }
   if (ph === 'ending') { show('game'); document.body.classList.remove('cd'); return; }
   if (ph === 'roundEnd') { if (S.roundEnd) { renderRoundEnd(); show('s-roundend'); } return; }
 }
@@ -140,7 +153,7 @@ function onEnding(m) {
 // ------------------------------------------------------------------ interpolated view for the renderer
 function view() {
   const sn = S.snaps; if (!sn.length) return { ready: false };
-  const rt = performance.now() - 90;
+  const rt = performance.now() - 70;
   let a = sn[0], b = sn[0];
   for (let i = 0; i < sn.length; i++) { if (sn[i].at <= rt) { a = sn[i]; b = sn[Math.min(i + 1, sn.length - 1)]; } }
   const last = sn[sn.length - 1];
@@ -160,7 +173,9 @@ function view() {
     return { n: s.n, x: s.x, y: s.y, fl: s.fl, dur: S.flyDur[s.n] || 0.7, y2: s.y };
   });
   const me = players.find((p) => p.n === S.you) || null;
-  return { ready: true, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me };
+  if (me && last.ph === 'playing' && P.ok && me.fz <= 0) { me.x = P.x; me.y = P.y; me.f = L.kick ? L.aim : P.face; me.mv = P.mv ? 1 : 0; me.kh = L.kick ? 1 : 0; me.ch = L.charge; }   // predicted: stops the moment you let go
+  else if (me) { P.x = me.x; P.y = me.y; }
+  return { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me };
 }
 
 // ------------------------------------------------------------------ HUD (DOM overlay on the game)
@@ -201,7 +216,11 @@ function updateHud(V) {
   const ab = $('#btn-action'), kb = $('#btn-kick'), lab = $('#act-label');
   ab.classList.toggle('off', role !== 'striker' || (me && me.fz > 0));
   let txt = '';
-  if (role === 'striker' && me && me.fz <= 0 && V.ph === 'playing') txt = ['', 'PICK UP', 'DROP', 'HOLD 1s', 'HOLD 0.7s: TAKE OFF', 'HOLD 1.5s'][me.j] || '';
+  if (role === 'striker' && me && me.fz <= 0 && V.ph === 'playing') {
+    txt = ['', 'PICK UP', 'DROP', 'HOLD 1s: PLACE', 'HOLD 0.7s: TAKE OFF', 'HOLD 1.5s: THAW'][me.j] || '';
+    if (!txt && !me.c && hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK && V.tower.s.length > 0 && !V.tower.wb) txt = 'TOWER IS CORRECT';     // why TAKE OFF is not offered
+    else if (!txt && Input.act) txt = 'NOTHING NEAR';
+  }
   if (S.lblLast !== txt) { S.lblLast = txt; lab.textContent = txt; lab.classList.toggle('show', !!txt); }
   ab.classList.toggle('hot', !!(me && me.j > 0 && me.pr === 0 && V.ph === 'playing'));
   kb.classList.toggle('off', me && me.fz > 0);
@@ -357,21 +376,68 @@ function renderFinal() {
 
 // ------------------------------------------------------------------ boot + main loop
 initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
-let lastIn = { mx: 0, my: 0, act: false, kick: false }, lastSent = 0;
-setInterval(() => {
-  if (S.ph !== 'playing') return;
-  const q = (v) => Math.round(v * 100) / 100, cur = { mx: q(Input.mx), my: q(Input.my), act: Input.act, kick: Input.kick }, now = performance.now();
-  if (cur.mx !== lastIn.mx || cur.my !== lastIn.my || cur.act !== lastIn.act || cur.kick !== lastIn.kick || now - lastSent > 400) { send({ t: 'in', ...cur }); lastIn = cur; lastSent = now; }
-}, 33);
 
+// Input goes to the server AT ONCE when a button / the stick starts, stops or changes (small stick wiggles: at most every 33 ms).
+// Every message has a number (q): the server tells us the last number it got, so our prediction can be corrected exactly.
+let lastIn = null, lastSent = 0;
+function sendInput(force = false) {
+  if (S.ph !== 'playing' || !S.ws || S.ws.readyState !== 1) return;
+  const rnd2 = (v) => Math.round(v * 100) / 100, cur = { mx: rnd2(Input.mx), my: rnd2(Input.my), act: Input.act, kick: Input.kick }, now = performance.now();
+  const zero = (o) => o.mx === 0 && o.my === 0;
+  const same = !!lastIn && cur.mx === lastIn.mx && cur.my === lastIn.my && cur.act === lastIn.act && cur.kick === lastIn.kick;
+  const big = !lastIn || cur.act !== lastIn.act || cur.kick !== lastIn.kick || zero(cur) !== zero(lastIn);
+  if (same && !force && now - lastSent < 400) return;                 // nothing new (a "still here" message every 0.4 s)
+  if (!same && !big && !force && now - lastSent < 33) return;         // tiny stick change: wait for the 33 ms timer
+  localAdvance(now / 1000);                                            // walk up to this very moment with the OLD input
+  const q = noteSent(cur, now / 1000);
+  send({ t: 'in', ...cur, q }); lastIn = cur; lastSent = now;
+}
+Input.onChange = () => sendInput(false);
+setInterval(() => sendInput(false), 33);
+
+// local state that must react at once: my predicted walking and my KICK aim
+function localAdvance(nowS) {
+  const sn = S.snaps[S.snaps.length - 1]; if (!sn || S.ph !== 'playing') return clock(nowS);
+  const me = sn.p.find((p) => p.n === S.you); if (!me || me.fz > 0) return clock(nowS);
+  stepLocal(nowS, envOf(sn, me));
+}
+function localStep(dt) {
+  const sn = S.snaps[S.snaps.length - 1]; if (!sn || S.ph !== 'playing') { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
+  const me = sn.p.find((p) => p.n === S.you); if (!me || me.fz > 0) { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
+  const env = envOf(sn, me);
+  if (!env.striker && Input.kick) {
+    if (!L.kick) { L.kick = true; L.charge = 0; L.aim = hyp(P.x, P.y) > 0.1 ? Math.atan2(-P.y, -P.x) : P.aim; }
+    L.charge = Math.min(1, L.charge + dt / C.CHARGE_T);
+    if (hyp(Input.mx, Input.my) > 0.25) L.aim = Math.atan2(Input.my, Input.mx);
+  } else { L.kick = false; L.charge = 0; }
+  stepLocal(performance.now() / 1000, env);
+}
+
+let lastMs = 0, fpsAvg = 60, errShown = 0;
 function frame(ms) {
-  if (S.screen === 'game') { const V = view(); R.draw(V, ms / 1000); updateHud(V); }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame);                // ask for the next frame FIRST: a drawing error can never stop the game
+  try {
+    const dt = Math.min(0.05, (ms - lastMs) / 1000 || 0.016); lastMs = ms; fpsAvg += (1 / Math.max(dt, 0.001) - fpsAvg) * 0.05;
+    if (S.screen !== 'game') return;
+    localStep(dt);
+    const V = view();
+    if (V.ready) { const c = camFor(V.me ? V.me.x : 0, V.me ? V.me.y : 0); setCam(c.x, c.y); }
+    R.draw(V, ms / 1000); R.overlay(V, ms / 1000, dt); updateHud(V);
+    if (params.has('dev')) devInfo(V);
+  } catch (e) {
+    if (errShown++ < 5) console.error('frame error', e);
+    if (params.has('dev')) { $('#conn').style.display = 'block'; $('#conn').textContent = 'Draw error: ' + e.message; }
+  }
+}
+function devInfo(V) {
+  const me = V.me, d = $('#devinfo'); if (!d || !me) return;
+  d.textContent = `${Math.round(fpsAvg)} fps | job ${me.j} prog ${me.pr} | tower dist ${hyp(me.x, me.y).toFixed(2)} (place ${(C.RING_R + C.PLACE_SLACK).toFixed(2)}) | pos ${me.x.toFixed(2)},${me.y.toFixed(2)}`;
 }
 loadAssets((p) => { $('#conn').style.display = 'block'; $('#conn').textContent = `Loading… ${Math.round(p * 100)}%`; }).then(() => {
   $('#conn').style.display = 'none'; $('#conn').textContent = 'Connecting…';
+  if (MISSING.length) { console.warn('missing pictures', MISSING); toast('Some pictures did not load'); }
   if (params.get('code')) show('s-join'); else show('s-create');
   connect();
   requestAnimationFrame(frame);
 });
-window.__S = S;
+window.__S = S; window.__P = P; window.__R = R;

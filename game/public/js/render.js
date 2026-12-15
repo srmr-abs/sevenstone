@@ -2,18 +2,34 @@
 import { C, OBSTACLES } from '/shared/constants.js';
 
 export const W = 1536, H = 864;
-const Y0 = 292, Y1 = 872;        // screen rows of the far / near edge of the floor
+const Y0 = 292, Y1 = 872;        // screen rows of the far / near edge of the visible floor window
 const S0 = 0.62;                 // sprite scale at the far edge (1.0 at the near edge)
 const SX = 80;                   // px per world unit at the near edge
-const BASE_H = 196;              // player height (px) at the near edge
+const BASE_H = 137;              // player height (px) at the near edge (was 196: players are smaller now)
+const VD = 15.1, VP = 0.45;      // visible depth (world units) and where YOU stand in it (0 = far edge, 1 = near edge)
+const K0 = S0 + (1 - S0) / 2;
 const hyp = Math.hypot;
 
-export function proj(x, y) {
-  let v = (y - C.AY_MIN) / (C.AY_MAX - C.AY_MIN);
-  const g = (S0 * v + (1 - S0) * v * v / 2) / (S0 + (1 - S0) / 2);
-  return { x: W / 2 + x * SX * (0.85 + 0.15 * v), y: Y0 + (Y1 - Y0) * g, s: S0 + (1 - S0) * v, u: SX * (0.85 + 0.15 * v) };
+// ---- camera: the screen shows only the area around the player
+let camX = 0, camY = 0;
+export function setCam(x, y) { camX = x; camY = y; }
+export function camFor(x, y) {   // where the camera stands when you are at (x, y): near the walls it stops, with extra room below you so controls never cover you
+  return { x: Math.max(-C.AX + 5, Math.min(C.AX - 5, x)), y: Math.max(C.AY_MIN + 1, Math.min(C.AY_MAX - 2.5, y)) };
 }
+export function viewRect() {     // visible part of the world (for the mini map)
+  const hw = W / 2 / (SX * (0.85 + 0.15 * VP));
+  return { x0: camX - hw, x1: camX + hw, y0: camY - VP * VD, y1: camY + (1 - VP) * VD };
+}
+
+export function proj(x, y) {
+  const v = (y - camY) / VD + VP;
+  const g = (S0 * v + (1 - S0) * v * v / 2) / K0;
+  const u = SX * (0.85 + 0.15 * v);
+  return { x: W / 2 + (x - camX) * u, y: Y0 + (Y1 - Y0) * g, s: S0 + (1 - S0) * v, u, v };
+}
+const rowV = (sy) => { const g = (sy - Y0) / (Y1 - Y0) * K0; return (-S0 + Math.sqrt(S0 * S0 + 2 * (1 - S0) * g)) / (1 - S0); };   // screen row -> depth v
 const rad = (r, y) => r * proj(0, y).u;     // world radius -> horizontal px at depth y
+const seen = (P, m = 120) => P.v > -0.3 && P.v < 1.35 && P.x > -m && P.x < W + m;   // inside (or just outside) the window
 
 export const IMG = {};
 const NAMES = ['arena-bg.jpg'];
@@ -22,34 +38,61 @@ for (let i = 1; i <= 7; i++) NAMES.push(`stones/s${i}.png`);
 NAMES.push('stones/pad.png', 'props/bush1.png', 'props/bush2.png', 'props/bush3.png', 'props/rock1.png', 'props/rock2.png', 'props/rock3.png', 'props/frisbee.png', 'props/crystal.png', 'props/pine.png');
 NAMES.push('ui/btn_kick.png', 'ui/btn_action.png', 'ui/joy_base.png', 'ui/joy_knob.png', 'logo.png', 'menu-bg.jpg');
 ['crown', 'trophy', 'lock', 'snail', 'clock', 'pebbles', 'ice', 'swap', 'chip_red', 'chip_blue', 'wind', 'rain'].forEach((n) => NAMES.push(`icons/${n}.png`));
-export function loadAssets(onProgress) {
+export const MISSING = [];
+export function loadAssets(onProgress) {      // a picture that fails to load becomes an empty one (the game must never freeze for it)
   let done = 0;
-  return Promise.all(NAMES.map((n) => new Promise((res) => {
-    const im = new Image(); im.onload = im.onerror = () => { done++; onProgress && onProgress(done / NAMES.length); res(); };
-    im.src = '/assets/' + n; IMG[n] = im;
-  })));
+  const one = (n) => new Promise((res) => {
+    let tries = 0;
+    const fin = () => { done++; onProgress && onProgress(done / NAMES.length); res(); };
+    const go = () => {
+      const im = new Image(); IMG[n] = im;
+      im.onload = fin;
+      im.onerror = () => { if (++tries < 3) setTimeout(go, 300 * tries); else { const c = document.createElement('canvas'); c.width = c.height = 4; IMG[n] = c; MISSING.push(n); fin(); } };
+      im.src = '/assets/' + n + (tries ? `?r=${tries}` : '');
+    };
+    go();
+  });
+  return Promise.all(NAMES.map(one));
 }
 
+// ---- scenery outside the world (pines and crystals on the snow bank), the same every game
+const DECOR = (() => {
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const out = [], kind = () => (rnd() < 0.14 ? 'crystal' : 'pine');
+  for (let x = -C.AX - 9; x <= C.AX + 9; x += 3 + rnd() * 1.8) out.push({ x, y: C.AY_MIN - 1.3 - rnd() * 2.4, k: kind(), w: 2.2 + rnd() * 1.1 });
+  for (const sg of [-1, 1]) for (let y = C.AY_MIN - 5; y <= C.AY_MAX + 1; y += 3.2 + rnd() * 1.8) out.push({ x: sg * (C.AX + 1.4 + rnd() * 2.6), y, k: kind(), w: 2.2 + rnd() * 1.1 });
+  for (let x = -C.AX - 6; x <= C.AX + 6; x += 9 + rnd() * 5) out.push({ x, y: C.AY_MAX + 1.4 + rnd(), k: 'crystal', w: 1.6 + rnd() * 0.5 });
+  return out;
+})();
+
+// what covers the game picture (px on the 1536 x 864 stage): joystick, KICK, ACTION and the mini map
+export const MINI = { x: 648, y: 688, w: 240, h: 168 };      // 240 / 40 = 168 / 28 = 6 px per world unit
+const BLOCK = [
+  { x0: 62, y0: 598, x1: 280, y1: 816 }, { x0: 1176, y0: 676, x1: 1338, y1: 838 }, { x0: 1344, y0: 676, x1: 1506, y1: 838 },
+  { x0: MINI.x - 4, y0: MINI.y - 4, x1: MINI.x + MINI.w + 4, y1: MINI.y + MINI.h + 4 },
+];
 const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
 
 export class Renderer {
-  constructor(canvas) {
+  constructor(canvas, over) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
+    this.ov = over; this.octx = over.getContext('2d');          // second canvas ABOVE the controls (markers, arrows, mini map)
+    this.dir = {}; this.pings = []; this.frPrev = []; this.pat = null;
     this.parts = []; this.pops = []; this.flakes = [];
     for (let i = 0; i < 28; i++) this.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
     this.wind = []; this.rain = [];
     this.shake = 0; this.flip = {}; this.lastNow = 0; this.cloud = 0;
   }
-  setScale(k) { this.k = k; this.cv.width = Math.round(W * k); this.cv.height = Math.round(H * k); }
+  setScale(k) { this.k = k; for (const c of [this.cv, this.ov]) { c.width = Math.round(W * k); c.height = Math.round(H * k); } }
 
   // ---- effects triggered by server events
   addPop(text, x, y, color = '#7dff7a') { this.pops.push({ text, x, y, t: 0, color }); }
   burst(x, y, n = 14, colors = ['#bff4ff', '#fff', '#6fd6ff']) {
     const P = proj(x, y);
-    for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 60 + Math.random() * 220; this.parts.push({ x: P.x, y: P.y - 60 * P.s, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 90, t: 0, life: 0.5 + Math.random() * 0.4, c: colors[i % colors.length], r: 2 + Math.random() * 4 }); }
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 60 + Math.random() * 220; this.parts.push({ wx: x, wy: y, x: 0, y: -60 * P.s, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 90, t: 0, life: 0.5 + Math.random() * 0.4, c: colors[i % colors.length], r: 2 + Math.random() * 4 }); }
   }
-  dust(x, y) { const P = proj(x, y); for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; this.parts.push({ x: P.x, y: P.y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 25 - 20, t: 0, life: 0.5, c: 'rgba(235,245,255,.8)', r: 4 + Math.random() * 4 }); } }
+  dust(x, y) { for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; this.parts.push({ wx: x, wy: y, x: 0, y: 0, vx: Math.cos(a) * 60, vy: Math.sin(a) * 25 - 20, t: 0, life: 0.5, c: 'rgba(235,245,255,.8)', r: 4 + Math.random() * 4 }); } }
   doShake(v) { this.shake = v; }
 
   // ---------------------------------------------------------------- main draw
@@ -58,24 +101,86 @@ export class Renderer {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); ctx.translate((Math.random() - .5) * 14 * this.shake, (Math.random() - .5) * 14 * this.shake); }
-    ctx.drawImage(IMG['arena-bg.jpg'], 0, 0, W, H);
+    // sky + far mountains: moves slowly with the camera (parallax)
+    const px = -0.05 * W - Math.max(-30, Math.min(30, camX)) * 2.2;
+    ctx.drawImage(IMG['arena-bg.jpg'], px, 0, W * 1.1, H);
     this.sky(V, now);
     if (!V || !V.ready) return;
+    this.ground(V, now);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, Y0 - 2, W, H - Y0 + 2); ctx.clip();      // floor marks stay below the horizon
     this.floor(V, now);
-    // ---- depth-sorted entities
-    const ents = [];
-    OBSTACLES.forEach((o) => ents.push({ y: o.y + 0.01, f: () => this.obstacle(o) }));
-    ents.push({ y: 0, f: () => this.tower(V, now) });
-    V.stones.forEach((s) => ents.push({ y: s.y2, f: () => this.looseStone(s, now) }));
-    V.frisbees.forEach((f) => ents.push({ y: f.y, f: () => this.frisbee(f, now) }));
-    V.players.forEach((p) => { if (p.on) ents.push({ y: p.y + 0.02, f: () => this.player(V, p, now) }); });
-    ents.sort((a, b) => a.y - b.y).forEach((e) => e.f());
+    ctx.restore();
+    // ---- depth-sorted entities. Only what is on the screen; things near the horizon fade out instead of floating in the sky.
+    const ents = [], add = (wx, wy, f, m = 140) => {
+      const P = proj(wx, wy); if (P.v < -0.03 || P.v > 1.35 || P.x < -m || P.x > W + m) return;
+      ents.push({ y: wy, f, a: Math.max(0, Math.min(1, (P.v + 0.03) / 0.1)) });
+    };
+    DECOR.forEach((d) => add(d.x, d.y, () => this.decor(d), 260));
+    OBSTACLES.forEach((o) => add(o.x, o.y + 0.01, () => this.obstacle(o), 200));
+    add(0, 0, () => this.tower(V, now), 300);
+    V.stones.forEach((s) => { s.y2 = s.y; add(s.x, s.y, () => this.looseStone(s, now), 80); });
+    V.frisbees.forEach((f) => add(f.x, f.y, () => this.frisbee(f, now), 80));
+    V.players.forEach((p) => { if (p.on) add(p.x, p.y + 0.02, () => this.player(V, p, now), 100); });
+    ents.sort((a, b) => a.y - b.y).forEach((e) => { ctx.globalAlpha = e.a; e.f(); ctx.globalAlpha = 1; });
     this.hiddenGlow(V, now);
     this.aim(V, now);
     this.tags(V, now);
     this.weatherFx(V, now, dt);
     this.fx(dt);
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
+  }
+
+  // ---- the ground: snow bank everywhere, the ice floor (mirror-tiled picture of the lake) inside the world walls
+  makeTile() {
+    const T = 1024, h = T / 2, bg = IMG['arena-bg.jpg'], c = document.createElement('canvas'); c.width = c.height = T;
+    const g = c.getContext('2d');
+    for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {      // 4 mirrored copies => no seams when it repeats
+      g.save(); g.translate(qx ? T : 0, qy ? T : 0); g.scale(qx ? -1 : 1, qy ? -1 : 1);
+      try { g.drawImage(bg, 480, 620, 1100, 500, 0, 0, h, h); } catch { g.fillStyle = '#4a96e8'; g.fillRect(0, 0, h, h); }
+      g.restore();
+    }
+    this.tile = c; this.pat = this.ctx.createPattern(c, 'repeat');
+  }
+  worldPath(ctx) {
+    const N = 20, L = -C.AX, Rr = C.AX, T = C.AY_MIN, B = C.AY_MAX;
+    ctx.beginPath(); let P = proj(L, T); ctx.moveTo(P.x, P.y); P = proj(Rr, T); ctx.lineTo(P.x, P.y);
+    for (let i = 1; i <= N; i++) { P = proj(Rr, T + (B - T) * i / N); ctx.lineTo(P.x, P.y); }
+    P = proj(L, B); ctx.lineTo(P.x, P.y);
+    for (let i = N - 1; i >= 0; i--) { P = proj(L, T + (B - T) * i / N); ctx.lineTo(P.x, P.y); }
+    ctx.closePath();
+  }
+  ground(V, now) {
+    const ctx = this.ctx; if (!this.pat) this.makeTile();
+    let g = ctx.createLinearGradient(0, Y0 - 6, 0, H);
+    g.addColorStop(0, 'rgba(200,226,246,0)'); g.addColorStop(0.05, '#c6e1f6'); g.addColorStop(1, '#eef8ff');
+    ctx.fillStyle = g; ctx.fillRect(0, Y0 - 6, W, H - Y0 + 6);
+    // the ice texture is soft, so it is drawn at HALF size into a small canvas and stretched (4x less work for the phone)
+    if (!this.fc) { this.fc = document.createElement('canvas'); this.fc.width = W / 2; this.fc.height = Math.ceil((H - Y0) / 2); this.fx2 = this.fc.getContext('2d'); }
+    const fx = this.fx2; fx.setTransform(0.5, 0, 0, 0.5, 0, -Y0 / 2); fx.clearRect(0, Y0, W, H - Y0);
+    const step = 4, m = new DOMMatrix(), TPU = 64;                      // tile = 16 x 16 world units
+    fx.fillStyle = this.pat;
+    for (let sy = Y0; sy < H; sy += step) {                              // one thin strip per few screen rows, scaled for its depth
+      const v0 = rowV(sy), v1 = rowV(sy + step), wy0 = camY + (v0 - VP) * VD, wh = (v1 - v0) * VD, u = SX * (0.85 + 0.15 * (v0 + v1) / 2);
+      const d = step / (wh * TPU);
+      m.a = u / TPU; m.d = d; m.e = W / 2 - camX * u; m.f = sy - d * wy0 * TPU; this.pat.setTransform(m);
+      fx.globalAlpha = Math.min(1, (sy - Y0) / 30);
+      fx.fillRect(0, sy, W, step + 1);
+    }
+    ctx.save(); this.worldPath(ctx); ctx.clip();                         // only inside the walls
+    ctx.drawImage(this.fc, 0, Y0, W, H - Y0); ctx.restore();
+    // soft snow rim along the wall
+    ctx.save(); ctx.beginPath(); ctx.rect(0, Y0, W, H - Y0); ctx.clip(); this.worldPath(ctx);
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 26; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 9; ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,200,255,.7)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    // mist at the horizon
+    g = ctx.createLinearGradient(0, Y0 - 4, 0, Y0 + 110); g.addColorStop(0, 'rgba(176,214,244,.55)'); g.addColorStop(1, 'rgba(176,214,244,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, Y0 - 4, W, 114);
+  }
+  decor(d) {
+    const ctx = this.ctx, P = proj(d.x, d.y), im = IMG[`props/${d.k}.png`], w = rad(d.w, d.y), h = w * im.height / im.width;
+    ctx.fillStyle = 'rgba(5,25,70,.18)'; ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, w * 0.4, w * 0.1, 0, 0, 6.3); ctx.fill();
+    ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.06, w, h);
   }
 
   // ---- sky tint for weather
@@ -108,23 +213,26 @@ export class Renderer {
     }
     // big dashed circle (Defenders cannot enter)
     ctx.save();
-    ctx.strokeStyle = 'rgba(235,250,255,.95)'; ctx.lineWidth = 5.5; ctx.lineCap = 'round'; ctx.shadowColor = 'rgba(120,220,255,.95)'; ctx.shadowBlur = 12;
-    ctx.setLineDash([16, 15]); ctx.lineDashOffset = -now * 14;
+    ctx.lineCap = 'round'; ctx.setLineDash([16, 15]); ctx.lineDashOffset = -now * 14;
     ctx.beginPath();
-    for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 2, P = proj(Math.cos(a) * C.CIRCLE_R, Math.sin(a) * C.CIRCLE_R); i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y); }
-    ctx.stroke(); ctx.restore();
+    for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, P = proj(Math.cos(a) * C.CIRCLE_R, Math.sin(a) * C.CIRCLE_R); i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y); }
+    ctx.strokeStyle = 'rgba(120,220,255,.35)'; ctx.lineWidth = 13; ctx.stroke();      // glow = a wider, fainter line (much cheaper than shadowBlur)
+    ctx.strokeStyle = 'rgba(235,250,255,.95)'; ctx.lineWidth = 5.5; ctx.stroke(); ctx.restore();
     // tower pad + gold ring
     const P0 = proj(0, 0), pad = IMG['stones/pad.png'];
     const pw = rad(3.0, 0); ctx.drawImage(pad, P0.x - pw / 2, P0.y - pw * pad.height / pad.width * 0.62, pw, pw * pad.height / pad.width);
     const rr = C.RING_R, prog = Math.min(1, V.tower.ct / C.FINAL_STAND);
-    ctx.save(); ctx.lineWidth = 8; ctx.lineCap = 'butt'; ctx.shadowColor = 'rgba(255,200,60,.95)'; ctx.shadowBlur = 16 + (prog > 0 ? 10 : 0); ctx.strokeStyle = prog > 0 ? '#fff2a8' : '#ffd24a';
-    for (let q = 0; q < 4; q++) {
-      ctx.beginPath();
-      for (let i = 0; i <= 24; i++) { const a = (q * 90 + 8 + i / 24 * 74) * Math.PI / 180, P = proj(Math.cos(a) * rr, Math.sin(a) * rr * 0.92); i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y); }
-      ctx.stroke();
+    ctx.save(); ctx.lineCap = 'butt';
+    for (const [lw, col] of [[16, 'rgba(255,200,60,.3)'], [8, prog > 0 ? '#fff2a8' : '#ffd24a']]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = col;
+      for (let q = 0; q < 4; q++) {
+        ctx.beginPath();
+        for (let i = 0; i <= 16; i++) { const a = (q * 90 + 8 + i / 16 * 74) * Math.PI / 180, P = proj(Math.cos(a) * rr, Math.sin(a) * rr * 0.92); i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y); }
+        ctx.stroke();
+      }
     }
     if (prog > 0) {   // tower complete: ring fills while the 4 seconds run
-      ctx.strokeStyle = '#7dffb0'; ctx.shadowColor = '#7dffb0'; ctx.lineWidth = 10; ctx.beginPath();
+      ctx.strokeStyle = '#7dffb0'; ctx.lineWidth = 10; ctx.beginPath();
       for (let i = 0; i <= 60; i++) { const a = -Math.PI / 2 + i / 60 * prog * Math.PI * 2, P = proj(Math.cos(a) * (rr + 0.35), Math.sin(a) * (rr + 0.35) * 0.92); i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y); }
       ctx.stroke();
     }
@@ -132,15 +240,15 @@ export class Renderer {
     // YOU ring
     const me = V.me;
     if (me && me.on) {
-      const P = proj(me.x, me.y), rx = rad(0.85, me.y), ry = rx * 0.4;
-      ctx.save(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 5; ctx.shadowColor = '#ffb300'; ctx.shadowBlur = 14;
+      const P = proj(me.x, me.y), rx = rad(0.62, me.y), ry = rx * 0.4;
+      ctx.save(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, rx, ry, 0, 0, 6.3); ctx.stroke();
-      ctx.globalAlpha = .35; ctx.lineWidth = 12; ctx.stroke(); ctx.restore();
+      ctx.globalAlpha = .35; ctx.lineWidth = 10; ctx.stroke(); ctx.restore();
     }
     // shadows
     const sh = (x, y, rw) => { const P = proj(x, y); ctx.fillStyle = 'rgba(5,25,70,.30)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rad(rw, y), rad(rw, y) * 0.3, 0, 0, 6.3); ctx.fill(); };
-    V.players.forEach((p) => p.on && sh(p.x, p.y, p.fz > 0 ? 0.6 : 0.42));
-    V.frisbees.forEach((f) => sh(f.x, f.y, 0.38));
+    V.players.forEach((p) => p.on && sh(p.x, p.y, p.fz > 0 ? 0.45 : 0.32));
+    V.frisbees.forEach((f) => sh(f.x, f.y, 0.3));
     V.stones.forEach((s) => s.fl <= 0 && sh(s.x, s.y, looseW(s.n) * 0.5));
   }
 
@@ -187,7 +295,7 @@ export class Renderer {
   }
 
   frisbee(f, now) {
-    const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee.png'], w = rad(1.0, f.y), h = w * im.height / im.width;
+    const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee.png'], w = rad(0.82, f.y), h = w * im.height / im.width;
     const sp = hyp(f.vx, f.vy), fast = sp >= C.FAST;
     if (sp > 1.5) {   // trail
       const Q = proj(f.x - f.vx * 0.05, f.y - f.vy * 0.05);
@@ -221,10 +329,13 @@ export class Renderer {
     const ctx = this.ctx, P = proj(p.x, p.y), pose = this.poseFor(V, p, now), im = IMG[`${p.tm}/${pose}.png`];
     const ref = IMG[`${p.tm}/idle.png`], sc = (BASE_H * P.s) / ref.height;
     const w = im.width * sc, h = im.height * sc;
-    const cx = Math.cos(p.f);
-    if (Math.abs(cx) > 0.2) this.flip[p.n] = cx < 0;
-    const fl = !!this.flip[p.n];
+    // Among Us style: the picture flips to the last left / right you walked. A little hysteresis, so near-vertical walking never flickers.
+    const cx = Math.cos(p.f), thr = (p.kh || p.ka) ? 0.1 : 0.3;
+    let dir = this.dir[p.n]; if (dir === undefined) dir = cx < 0 ? -1 : 1;
+    if (p.mv || p.kh || p.ka) { if (dir > 0 && cx < -thr) dir = -1; else if (dir < 0 && cx > thr) dir = 1; }
+    this.dir[p.n] = dir; const fl = dir < 0;
     const bob = p.mv && !p.fz ? -Math.abs(Math.sin(now * 14)) * 3.5 * P.s : 0;
+    const lean = p.mv ? Math.sin(p.f) * 0.07 : 0, squash = p.mv ? 1 + Math.sin(now * 14) * 0.02 : 1;   // walking up / down: tiny lean + squash (no new pictures)
     p.sx = P.x; p.sy = P.y; p.hh = h; p.sw = w;
     ctx.save();
     if (p.fz > 0) {   // frozen: tinted kid inside an ice block
@@ -236,27 +347,27 @@ export class Renderer {
     }
     ctx.translate(P.x, P.y + bob);
     if (opts.glow) { ctx.shadowColor = '#9fefff'; ctx.shadowBlur = 18; ctx.globalAlpha = .7; }
-    ctx.scale(fl ? -1 : 1, 1);
+    ctx.rotate(fl ? -lean : lean); ctx.scale(fl ? -1 : 1, squash);
     const ox = pose === 'kick' ? w * 0.06 : 0;
     ctx.drawImage(im, -w / 2 + ox, -h, w, h);
     ctx.restore();
     if (opts.glow) return;
     // carried stone
     if (p.c) {
-      const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.95, p.y), shh = sw * sim.height / sim.width;
+      const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.7, p.y), shh = sw * sim.height / sim.width;
       ctx.drawImage(sim, P.x - sw / 2 + (fl ? -1 : 1) * w * 0.02, P.y - h + bob - shh * 0.55 + sc * 14, sw, shh);
       p.top = P.y - h - shh * 0.4;
     } else p.top = P.y - h;
     // snail when stuck in a puddle
     if (V.puddles.some((q) => hyp(q.x - p.x, q.y - p.y) < q.r * 0.9)) {
-      const sn = IMG['icons/snail.png'], z = 40 * P.s + 10; ctx.drawImage(sn, P.x + w * 0.28, P.y - h * 0.9, z, z * sn.height / sn.width);
+      const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, P.x + w * 0.28, P.y - h * 0.9, z, z * sn.height / sn.width);
     }
     // progress ring for hold actions
     if (p.pr > 0.01 && p.pr < 1) {
-      const rx = rad(0.95, p.y), ry = rx * 0.4;
-      ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round';
+      const rx = rad(0.7, p.y), ry = rx * 0.4;
+      ctx.save(); ctx.lineWidth = 6; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
-      ctx.strokeStyle = p.j === 5 ? '#29b6f6' : '#ffe14a'; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+      ctx.strokeStyle = p.j === 5 ? '#29b6f6' : '#ffe14a';
       ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + p.pr * 6.283); ctx.stroke(); ctx.restore();
     }
   }
@@ -280,10 +391,10 @@ export class Renderer {
   thawRing(V, p, now) {
     const ctx = this.ctx; let prog = 0;
     for (const q of V.players) if (q.j === 5 && q.tm === p.tm && q !== p && hyp(q.x - p.x, q.y - p.y) < 2.1) prog = Math.max(prog, q.pr);
-    const P = proj(p.x, p.y), rx = rad(1.05, p.y), ry = rx * 0.4;
-    ctx.save(); ctx.lineWidth = 8; ctx.lineCap = 'round';
+    const P = proj(p.x, p.y), rx = rad(0.78, p.y), ry = rx * 0.4;
+    ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(210,245,255,.55)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
-    if (prog > 0) { ctx.strokeStyle = '#29b6f6'; ctx.shadowColor = '#29b6f6'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + prog * 6.283); ctx.stroke(); }
+    if (prog > 0) { ctx.strokeStyle = '#29b6f6'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + prog * 6.283); ctx.stroke(); }
     ctx.restore();
   }
 
@@ -301,9 +412,9 @@ export class Renderer {
     const ctx = this.ctx;
     for (const p of V.players) {
       if (!p.on || p.sx === undefined) continue;
-      const P = proj(p.x, p.y);
+      const P = proj(p.x, p.y); if (!seen(P, 80)) continue;
       if (p.shl > 0 && p.fz <= 0) {   // shield bubble (flickers during the last second)
-        const left = p.shl, h = p.hh || 150, r = Math.max(h * 0.62, 52);
+        const left = p.shl, h = p.hh || 110, r = Math.max(h * 0.62, 40);
         let a = 1; if (left < C.SHIELD_FLICKER) a = 0.35 + 0.65 * Math.abs(Math.sin(now * 22));
         ctx.save(); ctx.globalAlpha = a; ctx.translate(P.x, P.y - h * 0.48);
         const g = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r); g.addColorStop(0, 'rgba(150,230,255,.05)'); g.addColorStop(0.8, 'rgba(140,225,255,.28)'); g.addColorStop(1, 'rgba(210,250,255,.75)');
@@ -312,9 +423,9 @@ export class Renderer {
         ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.45, r * 0.12, r * 0.22, -0.5, 0, 6.3); ctx.fill();
         ctx.restore();
       }
-      const top = (p.top !== undefined ? p.top : P.y - 150) - 8;
+      const top = (p.top !== undefined ? p.top : P.y - 110) - 8;
       const label = p.n.length > 10 ? p.n.slice(0, 9) + '…' : p.n;
-      const fs = Math.round(15 + 4 * P.s);
+      const fs = Math.round(13 + 3 * P.s);
       ctx.font = `800 ${fs}px Baloo, sans-serif`; const tw = ctx.measureText(label).width + 22, th = fs + 8;
       ctx.save(); ctx.translate(P.x, top);
       const g = ctx.createLinearGradient(0, -th, 0, 0);
@@ -333,43 +444,167 @@ export class Renderer {
     }
   }
 
-  // ---- aiming line for the local Defender
-  aimInfo(V) {
-    const me = V.me; if (!me || !me.on || me.kh !== 1) return null;
-    let best = null, bd = C.KICK_REACH;
-    for (const f of V.frisbees) { const d = hyp(f.x - me.x, f.y - me.y); if (d < bd && hyp(f.vx, f.vy) < 2.5) { bd = d; best = f; } }
-    if (!best) return { none: true };
-    const dx = Math.cos(me.a), dy = Math.sin(me.a); let t = 1e9;
-    const R = C.FR_R;
-    if (dx > 0) t = Math.min(t, (C.AX - R - best.x) / dx); else if (dx < 0) t = Math.min(t, (-C.AX + R - best.x) / dx);
-    if (dy > 0) t = Math.min(t, (C.AY_MAX - R - best.y) / dy); else if (dy < 0) t = Math.min(t, (C.AY_MIN + R - best.y) / dy);
+  // ---- KICK: highlight the frisbee you can kick, and while KICK is held ALWAYS show where the kick will go
+  bounceT(f, dx, dy) {               // distance the frisbee flies from f along (dx,dy) until its first wall / bush / rock / tower
+    let t = 1e9; const R = C.FR_R;
+    if (dx > 0) t = Math.min(t, (C.AX - R - f.x) / dx); else if (dx < 0) t = Math.min(t, (-C.AX + R - f.x) / dx);
+    if (dy > 0) t = Math.min(t, (C.AY_MAX - R - f.y) / dy); else if (dy < 0) t = Math.min(t, (C.AY_MIN + R - f.y) / dy);
     for (const o of OBSTACLES) {
-      const ox = o.x - best.x, oy = o.y - best.y, b = ox * dx + oy * dy, r = o.r + R, c = ox * ox + oy * oy - r * r, disc = b * b - c;
+      const ox = o.x - f.x, oy = o.y - f.y, b = ox * dx + oy * dy, r = o.r + R, c = ox * ox + oy * oy - r * r, disc = b * b - c;
       if (disc >= 0) { const tt = b - Math.sqrt(disc); if (tt > 0.05) t = Math.min(t, tt); }
     }
-    { const b = -(best.x * dx + best.y * dy), r = C.TOWER_R + R, c = best.x * best.x + best.y * best.y - r * r, disc = b * b - c; if (disc >= 0) { const tt = b - Math.sqrt(disc); if (tt > 0.05) t = Math.min(t, tt); } }
-    return { f: best, dx, dy, t: Math.max(0.5, t) };
+    { const b = -(f.x * dx + f.y * dy), r = C.TOWER_R + R, c = f.x * f.x + f.y * f.y - r * r, disc = b * b - c; if (disc >= 0) { const tt = b - Math.sqrt(disc); if (tt > 0.05) t = Math.min(t, tt); } }
+    return Math.max(0.5, t);
+  }
+  ring(f, col, now, lw = 6) {
+    const ctx = this.ctx, P = proj(f.x, f.y), rx = rad(0.7, f.y) * (1 + 0.06 * Math.sin(now * 8)), ry = rx * 0.42;
+    ctx.save(); ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(10,30,70,.45)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = lw - 2; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke(); ctx.restore();
   }
   aim(V, now) {
-    const a = this.aimInfo(V), ctx = this.ctx; if (!a) return;
-    const me = V.me;
-    if (a.none) return;
-    const ch = me.ch;
-    // charge ring around the frisbee
-    const P = proj(a.f.x, a.f.y), rx = rad(0.8, a.f.y), ry = rx * 0.42;
-    ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
-    ctx.strokeStyle = `hsl(${55 - ch * 55},100%,58%)`; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 12; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.max(0.03, ch) * 6.283); ctx.stroke(); ctx.restore();
-    // dotted line up to the first wall bounce
-    const n = Math.floor(a.t / 0.5);
-    for (let i = 1; i <= n; i++) {
-      const x = a.f.x + a.dx * i * 0.5, y = a.f.y + a.dy * i * 0.5, Q = proj(x, y), r = 5.5 * Q.s + 1.5;
-      ctx.fillStyle = `rgba(255,255,255,${0.95 - i / (n + 2) * 0.35})`; ctx.shadowColor = '#7fe4ff'; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.ellipse(Q.x, Q.y - 4, r, r * 0.8, 0, 0, 6.3); ctx.fill();
+    const me = V.me, L = V.local, ctx = this.ctx; if (!me || !me.on || me.fz > 0 || V.ph !== 'playing') return;
+    let best = null, bd = 1e9;
+    for (const f of V.frisbees) { const d = hyp(f.x - me.x, f.y - me.y); if (d < bd) { bd = d; best = f; } }
+    const reach = !!best && bd < C.KICK_REACH && hyp(best.vx, best.vy) < 2.5;        // same rule as the server (nearestFrisbee)
+    if (reach && !(L && L.kick)) this.ring(best, 'rgba(255,240,140,.95)', now);        // "you can kick this one"  (Defenders and Strikers)
+    if (!L || !L.kick) return;
+    const role = V.roles[me.tm]; if (role !== 'defender') return;
+    const a = L.aim, dx = Math.cos(a), dy = Math.sin(a), ch = L.charge, col = reach ? '#ffffff' : '#ff8a8a';
+    // 1. an arrow from the player's feet: always there, so you always see which way you aim
+    const A = proj(me.x, me.y), len = 2.4 + 1.6 * ch;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const T = proj(me.x + dx * len, me.y + dy * len), B0 = proj(me.x + dx * 0.7, me.y + dy * 0.7);
+    ctx.setLineDash([14, 11]); ctx.lineDashOffset = -now * 30;
+    ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke(); ctx.setLineDash([]);
+    const ang = Math.atan2(T.y - B0.y, T.x - B0.x), hs = 24;     // arrow head
+    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(10,30,70,.6)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(T.x + Math.cos(ang) * hs * 0.6, T.y - 6 + Math.sin(ang) * hs * 0.6); ctx.lineTo(T.x + Math.cos(ang + 2.5) * hs, T.y - 6 + Math.sin(ang + 2.5) * hs); ctx.lineTo(T.x + Math.cos(ang - 2.5) * hs, T.y - 6 + Math.sin(ang - 2.5) * hs); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    if (!reach) {          // not close enough to a frisbee: say so (and say which one is nearest)
+      ctx.save(); ctx.font = '800 24px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffb0b8';
+      const txt = best ? (bd < C.KICK_REACH ? 'FRISBEE TOO FAST' : 'GET CLOSER TO A FRISBEE') : 'NO FRISBEE'; const y = A.y + 34;
+      ctx.strokeText(txt, A.x, y); ctx.fillText(txt, A.x, y); ctx.restore();
+      if (best && bd < C.KICK_REACH * 3) this.ring(best, 'rgba(255,140,140,.9)', now, 5);
+      return;
     }
-    ctx.shadowBlur = 0;
-    const E = proj(a.f.x + a.dx * a.t, a.f.y + a.dy * a.t), s = 14 * E.s + 6;   // bounce marker
+    // 2. charge ring around the frisbee + dotted line up to the first bounce
+    const P = proj(best.x, best.y), rx = rad(0.8, best.y), ry = rx * 0.42;
+    ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
+    ctx.strokeStyle = `hsl(${55 - ch * 55},100%,58%)`; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.max(0.03, ch) * 6.283); ctx.stroke(); ctx.restore();
+    const t = this.bounceT(best, dx, dy), n = Math.min(60, Math.floor(t / 0.5));
+    for (let i = 1; i <= n; i++) {
+      const Q = proj(best.x + dx * i * 0.5, best.y + dy * i * 0.5); if (!seen(Q, 40)) continue; const r = 5 * Q.s + 1.5;
+      ctx.fillStyle = 'rgba(120,225,255,.35)'; ctx.beginPath(); ctx.arc(Q.x, Q.y - 4, r + 3, 0, 6.3); ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${0.95 - i / (n + 2) * 0.35})`; ctx.beginPath(); ctx.ellipse(Q.x, Q.y - 4, r, r * 0.8, 0, 0, 6.3); ctx.fill();
+    }
+    const E = proj(best.x + dx * t, best.y + dy * t), s = 14 * E.s + 6;   // bounce marker
     ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(E.x - s, E.y - s * 0.6); ctx.lineTo(E.x + s, E.y + s * 0.6); ctx.moveTo(E.x + s, E.y - s * 0.6); ctx.lineTo(E.x - s, E.y + s * 0.6); ctx.stroke();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // =============================================================== OVERLAY (above the controls)
+  // Things a finger, a button or a bush can hide are marked here, plus arrows for what is off screen and the mini map.
+  // The mini map shows ONLY: you, your teammates, loose stones and frisbees. Never the other team.
+  overlay(V, now, dt) {
+    const ctx = this.octx; ctx.setTransform(this.k, 0, 0, this.k, 0, 0); ctx.clearRect(0, 0, W, H);
+    if (!V || !V.ready || !V.me) return;
+    this.minimap(V, now);                // first, so a marker for a frisbee UNDER the mini map is drawn on top of it
+    this.pingTick(V, now, dt);
+    this.hiddenMarks(V, now);
+    this.arrows(V, now);
+  }
+
+  hiddenBy(P, wy) {      // is the screen point P (world depth wy) under a control, the mini map, a bush / rock, or the tower?
+    const pad = 26;
+    for (const r of BLOCK) if (P.x > r.x0 - pad && P.x < r.x1 + pad && P.y > r.y0 - pad - 20 && P.y < r.y1 + pad) return true;
+    for (const o of OBSTACLES) {
+      if (o.y <= wy) continue;                                         // only things in FRONT of it can cover it
+      const Q = proj(o.x, o.y), w = rad(o.r * 2.35, o.y) * 0.8, h = w * 0.9;
+      if (P.x > Q.x - w / 2 && P.x < Q.x + w / 2 && P.y > Q.y - h && P.y < Q.y + 6) return true;
+    }
+    const g = this.tg; if (g && g.items.length && wy < 0 && Math.abs(P.x - g.x) < g.w * 0.45 && P.y > g.top && P.y < g.base) return true;
+    return false;
+  }
+  hiddenMarks(V, now) {
+    const ctx = this.octx;
+    const mark = (f, col, lift) => {
+      const P = proj(f.x, f.y); if (!seen(P, -10) || P.y > H + 20 || P.y < Y0 - 40) return;
+      const A = { x: P.x, y: P.y - lift };
+      if (!this.hiddenBy(A, f.y)) return;
+      const r = 22 + 5 * Math.sin(now * 7);
+      ctx.save(); ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(10,30,70,.75)'; ctx.beginPath(); ctx.arc(A.x, A.y, r, 0, 6.3); ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(A.x, A.y, r, 0, 6.3); ctx.stroke();
+      const by = A.y - r - 14 - 4 * Math.abs(Math.sin(now * 6));                  // bouncing arrow above the ring
+      ctx.fillStyle = col; ctx.strokeStyle = 'rgba(10,30,70,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A.x, by + 12); ctx.lineTo(A.x - 11, by - 6); ctx.lineTo(A.x + 11, by - 6); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+    };
+    V.frisbees.forEach((f) => mark(f, '#4fe3ff', 12));
+    V.stones.forEach((s) => { if (s.fl <= 0) mark(s, '#ffe14a', 8); });
+  }
+  pingTick(V, now, dt) {      // a short ring where a frisbee has just come to rest
+    const ctx = this.octx;
+    V.frisbees.forEach((f, i) => { const sp = hyp(f.vx, f.vy), was = this.frPrev[i] || 0; if (was > 0.6 && sp < 0.15) this.pings.push({ x: f.x, y: f.y, t: 0 }); this.frPrev[i] = sp; });
+    for (const g of this.pings) {
+      g.t += dt; const P = proj(g.x, g.y), k = g.t / 1.1; if (k >= 1 || !seen(P, 0)) continue;
+      ctx.save(); ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#7ff0ff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(P.x, P.y, 14 + 70 * k, (14 + 70 * k) * 0.45, 0, 0, 6.3); ctx.stroke(); ctx.restore();
+    }
+    this.pings = this.pings.filter((g) => g.t < 1.1);
+  }
+  arrows(V, now) {       // arrows at the edge of the screen for important things that are not on the screen
+    const ctx = this.octx, me = V.me, role = V.roles[me.tm], list = [];
+    const near = (arr, n) => arr.map((o) => ({ o, d: hyp(o.x - me.x, o.y - me.y) })).sort((a, b) => a.d - b.d).slice(0, n).map((e) => e.o);
+    V.frisbees.forEach((f) => list.push({ x: f.x, y: f.y, c: '#4fe3ff', t: 'frisbee' }));
+    if (role === 'striker') {
+      list.push({ x: 0, y: 0, c: '#ffd24a', t: 'tower' });
+      V.players.forEach((p) => { if (p.on && p.tm === me.tm && p.fz > 0) list.push({ x: p.x, y: p.y, c: '#9fe8ff', t: 'frozen' }); });
+      if (!me.c) near(V.stones.filter((s) => s.fl <= 0), 2).forEach((s) => list.push({ x: s.x, y: s.y, c: '#ffffff', t: 'stone' }));
+    }
+    const cx = W / 2, cy = 470, X0 = 54, X1 = W - 54, Y0a = 200, Y1a = 610;
+    for (const a of list) {
+      const P = proj(a.x, a.y);
+      if (P.v > 0.02 && P.v < 1.02 && P.x > 20 && P.x < W - 20) continue;           // already on the screen
+      const dx = (a.x - me.x) * 80, dy = (a.y - me.y) * 42, l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      let k = 1e9; if (ux > 0) k = Math.min(k, (X1 - cx) / ux); else if (ux < 0) k = Math.min(k, (X0 - cx) / ux);
+      if (uy > 0) k = Math.min(k, (Y1a - cy) / uy); else if (uy < 0) k = Math.min(k, (Y0a - cy) / uy);
+      const x = cx + ux * k, y = cy + uy * k, ang = Math.atan2(uy, ux), dist = Math.round(hyp(a.x - me.x, a.y - me.y));
+      ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.95;
+      ctx.rotate(ang); ctx.fillStyle = a.c; ctx.strokeStyle = 'rgba(10,30,70,.85)'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-10, -15); ctx.lineTo(-3, 0); ctx.lineTo(-10, 15); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.rotate(-ang); ctx.font = '800 20px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,30,70,.85)'; ctx.fillStyle = '#fff';
+      const ty = uy > 0 ? -22 : 34; ctx.strokeText(dist, -ux * 4, ty); ctx.fillText(dist, -ux * 4, ty); ctx.restore();
+    }
+  }
+  minimap(V, now) {
+    const ctx = this.octx, me = V.me, M = MINI, sc = M.w / (2 * C.AX);
+    const mx = (x) => M.x + (x + C.AX) * sc, my = (y) => M.y + (y - C.AY_MIN) * sc;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,24,56,.9)'; ctx.strokeStyle = 'rgba(150,200,255,.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(M.x - 4, M.y - 4, M.w + 8, M.h + 8, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.rect(M.x, M.y, M.w, M.h); ctx.clip();
+    ctx.fillStyle = 'rgba(60,120,210,.35)'; ctx.fillRect(M.x, M.y, M.w, M.h);
+    // faint landmarks (not players): the big circle and the tower
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(mx(0), my(0), C.CIRCLE_R * sc, C.CIRCLE_R * sc, 0, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(mx(0), my(0), 3.2, 0, 6.3); ctx.fill();
+    // the area the camera shows
+    const vr = viewRect(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(vr.x0), my(vr.y0), (vr.x1 - vr.x0) * sc, (vr.y1 - vr.y0) * sc);
+    // stones (the one the tower needs next has a gold ring)
+    const need = 7 - V.tower.s.length;
+    for (const s of V.stones) { if (s.fl > 0) continue; ctx.fillStyle = '#e8eef5'; ctx.strokeStyle = '#2a3a55'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), 3.2, 0, 6.3); ctx.fill(); ctx.stroke();
+      if (s.n === need && V.roles[me.tm] === 'striker') { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), 5.6, 0, 6.3); ctx.stroke(); } }
+    // frisbees
+    for (const f of V.frisbees) { const x = mx(f.x), y = my(f.y); ctx.fillStyle = '#4fe3ff'; ctx.strokeStyle = '#06324a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    // teammates (never the other team)
+    for (const p of V.players) {
+      if (!p.on || p.tm !== me.tm || p.n === me.n) continue;
+      const x = mx(p.x), y = my(p.y), col = p.tm === 'red' ? '#ff5a4d' : '#4aa0f5';
+      if (p.fz > 0) { ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(now * 5)); ctx.fillStyle = '#c8f2ff'; ctx.strokeStyle = '#1e90d6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#1e90d6'; ctx.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 1.047; ctx.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); ctx.lineTo(x - Math.cos(a) * 4, y - Math.sin(a) * 4); } ctx.stroke(); ctx.globalAlpha = 1; }
+      else { ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    }
+    // me
+    { const x = mx(me.x), y = my(me.y), r = 5 + 1.5 * Math.sin(now * 6); ctx.strokeStyle = 'rgba(255,225,70,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, 6.3); ctx.stroke();
+      ctx.fillStyle = '#ffd83a'; ctx.strokeStyle = '#3a2400'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
   }
 
   // ---- weather particles
@@ -399,7 +634,7 @@ export class Renderer {
 
   fx(dt) {
     const ctx = this.ctx;
-    for (const p of this.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; const a = 1 - p.t / p.life; if (a > 0) { ctx.globalAlpha = a; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * a + 1, 0, 6.3); ctx.fill(); } }
+    for (const p of this.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; const a = 1 - p.t / p.life; if (a > 0) { const O = proj(p.wx, p.wy); ctx.globalAlpha = a; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(O.x + p.x, O.y + p.y, p.r * a + 1, 0, 6.3); ctx.fill(); } }
     ctx.globalAlpha = 1; this.parts = this.parts.filter((p) => p.t < p.life);
     for (const p of this.pops) {
       p.t += dt; const P = proj(p.x, p.y), a = Math.min(1, 2.2 - p.t * 1.1), s = Math.min(1, p.t * 6) * 1 + 0.4;

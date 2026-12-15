@@ -5,6 +5,10 @@ html,body{margin:0;height:100%;background:#061633;overflow:hidden;font-family:'B
 button,input{font-family:inherit;font-weight:inherit}
 #stage{position:absolute;left:0;top:0;width:1536px;height:864px;transform-origin:0 0;overflow:hidden;background:#0b2a5c}
 #game{position:absolute;left:0;top:0;width:1536px;height:864px;display:block}
+#over{position:absolute;left:0;top:0;width:1536px;height:864px;display:none;pointer-events:none;z-index:5}
+body.ingame #over{display:block}
+#devinfo{position:absolute;left:12px;top:176px;z-index:6;font-size:20px;color:#fff;background:rgba(0,0,0,.5);padding:2px 10px;border-radius:8px;pointer-events:none;display:none}
+body.dev.ingame #devinfo{display:block}
 #rotate{display:none;position:fixed;inset:0;z-index:50;background:#061633;color:#cfe8ff;text-align:center;font-size:26px;padding-top:36vh}
 @media (orientation:portrait) and (max-width:700px){#rotate{display:block}}
 .layer{position:absolute;inset:0;pointer-events:none}
@@ -238,11 +242,12 @@ body.cd #countdown{display:block}
 #hint.show{opacity:1}
 #joystick{position:absolute;left:62px;top:598px;width:218px;height:218px;pointer-events:auto;touch-action:none}
 #joystick img{position:absolute;pointer-events:none;-webkit-user-drag:none}
-#joystick .base{left:0;top:0;width:218px;height:218px;opacity:.95}
-#joystick .knob{left:54px;top:54px;width:110px;height:110px}
+#joystick .base{left:0;top:0;width:218px;height:218px;opacity:.55}
+#joystick .knob{left:54px;top:54px;width:110px;height:110px;opacity:.8}
 #btns .gbtn{position:absolute;top:676px;width:162px;height:162px;pointer-events:auto;touch-action:none;transition:filter .15s}
 #btn-kick{left:1176px}#btn-action{left:1344px}
-.gbtn img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none}
+.gbtn img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none;opacity:.6;transition:opacity .1s}   /* see-through: you can see a frisbee under a button */
+.gbtn.press img{opacity:1}
 .gbtn .lbl{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font-size:0}
 .gbtn.press{transform:scale(.94)}
 .gbtn.off{filter:grayscale(.7) brightness(.7)}
