@@ -1,0 +1,218 @@
+{
+ "red/run1": [
+  230,
+  378
+ ],
+ "red/run2": [
+  221,
+  378
+ ],
+ "red/carry1": [
+  230,
+  395
+ ],
+ "red/carry2": [
+  215,
+  388
+ ],
+ "red/idle": [
+  167,
+  387
+ ],
+ "red/kick": [
+  289,
+  376
+ ],
+ "red/cheer": [
+  247,
+  396
+ ],
+ "red/sad": [
+  197,
+  365
+ ],
+ "red/crouch": [
+  235,
+  278
+ ],
+ "blue/run1": [
+  235,
+  367
+ ],
+ "blue/run2": [
+  231,
+  368
+ ],
+ "blue/carry1": [
+  243,
+  376
+ ],
+ "blue/carry2": [
+  248,
+  375
+ ],
+ "blue/idle": [
+  180,
+  372
+ ],
+ "blue/kick": [
+  301,
+  371
+ ],
+ "blue/cheer": [
+  249,
+  381
+ ],
+ "blue/sad": [
+  198,
+  359
+ ],
+ "blue/crouch": [
+  222,
+  295
+ ],
+ "stones/s1": [
+  113,
+  79
+ ],
+ "stones/s2": [
+  139,
+  98
+ ],
+ "stones/s3": [
+  157,
+  114
+ ],
+ "stones/s4": [
+  185,
+  129
+ ],
+ "stones/s5": [
+  204,
+  141
+ ],
+ "stones/s6": [
+  212,
+  164
+ ],
+ "stones/s7": [
+  243,
+  181
+ ],
+ "stones/pad": [
+  256,
+  157
+ ],
+ "props/bush1": [
+  306,
+  251
+ ],
+ "props/bush2": [
+  299,
+  169
+ ],
+ "props/bush3": [
+  282,
+  228
+ ],
+ "props/rock1": [
+  305,
+  248
+ ],
+ "props/rock2": [
+  227,
+  156
+ ],
+ "props/rock3": [
+  304,
+  193
+ ],
+ "props/frisbee": [
+  245,
+  134
+ ],
+ "props/crystal": [
+  247,
+  284
+ ],
+ "props/pine": [
+  239,
+  302
+ ],
+ "ui/btn_kick": [
+  354,
+  348
+ ],
+ "ui/btn_action": [
+  359,
+  352
+ ],
+ "ui/joy_base": [
+  363,
+  354
+ ],
+ "ui/joy_knob": [
+  252,
+  248
+ ],
+ "icons/crown": [
+  103,
+  97
+ ],
+ "icons/trophy": [
+  120,
+  116
+ ],
+ "icons/lock": [
+  86,
+  112
+ ],
+ "icons/snail": [
+  115,
+  112
+ ],
+ "icons/clock": [
+  101,
+  119
+ ],
+ "icons/pebbles": [
+  97,
+  111
+ ],
+ "icons/ice": [
+  98,
+  105
+ ],
+ "icons/swap": [
+  108,
+  108
+ ],
+ "icons/chip_red": [
+  108,
+  110
+ ],
+ "icons/chip_blue": [
+  110,
+  111
+ ],
+ "icons/wind": [
+  114,
+  98
+ ],
+ "icons/rain": [
+  107,
+  115
+ ],
+ "logo": [
+  833,
+  493
+ ],
+ "red/head": [
+  167,
+  201
+ ],
+ "blue/head": [
+  180,
+  193
+ ]
+}

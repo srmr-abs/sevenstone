@@ -1,0 +1,54 @@
+# Seven Stone - the web game
+
+Multiplayer team arena game for the browser (1 to 6 players per team, uneven teams allowed).
+Rules: [`../doc/Seven_Stone_Simple_Story.md`](../doc/Seven_Stone_Simple_Story.md). Look: [`../screens/landscape`](../screens/landscape).
+
+## Run
+
+```bash
+cd game
+npm install
+npm start            # http://localhost:3000   (PORT=8080 npm start for another port)
+```
+
+Open the page, **Create Game**, share the code (`ICE-1234`) with the other players, everybody **JOIN GAME**.
+Works on phones in landscape (touch joystick + buttons) and on desktop:
+
+| Key | Action |
+|---|---|
+| `W A S D` / arrows | move (and aim while charging a kick) |
+| `Space` / `E` | ACTION (pick up, drop, place, take off, thaw) |
+| `K` / `J` / `Shift` | KICK (hold to aim and charge, let go to kick) |
+
+Playing alone to try it: open `http://localhost:3000/?dev`, create a game and press the small **+ Bot** button
+in the lobby until both teams have at least 1 player (bots are practice players; `?dev` only shows the button).
+
+## How it is built
+
+* `server/` - Node + `ws`. The server is authoritative: it runs the whole game at 60 Hz (`room.js`) and sends snapshots at 30 Hz.
+  `index.js` = static files + rooms (create / join / switch / start / rejoin). `bots.js` = practice bots.
+* `shared/constants.js` - **every timing, speed, distance and point value in one file** (round 150 s, freeze 8 s, thaw 1.5 s,
+  shield 5 s, place 1 s, take off 0.7 s, wrong tower falls after 10 s, finished tower stands 4 s, ...). Change a number, restart.
+* `public/` - the client (plain ES modules, no build step). `js/render.js` draws the 3/4 arena on a canvas, `css/style.css`
+  + `index.html` are the menu / lobby / intro / round-end / victory-defeat screens laid out on a 1536x864 stage that scales to any screen.
+* `public/assets/` - all art. Generated with GPT Image 2.5 Sunburst from the final screens as style references
+  (`tools/gen-assets.mjs`, sprites cut out by `tools/slice.py`). Red team has one common face, Blue team has one common face.
+
+## Tests
+
+```bash
+node tools/mechanics.mjs        # 51 rule checks (freeze, thaw, shield, tower, weather, scoring ...)
+PORT=3105 node server/index.js &  node tools/nettest.mjs 3105   # lobby / join / rejoin rules over WebSockets
+node tools/selftest.mjs 3       # a whole 3-round match played by bots
+```
+`tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
+Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEBUG` - never set them in production.
+
+## Decisions where the document was silent
+
+* A frisbee kicked by a **Striker** is harmless (it only makes the Defenders run); it becomes dangerous again when a Defender kicks it.
+* A frozen Striker (ice block) is solid: a fast frisbee bounces off it. A shielded Striker too.
+* Round-complete card: Strikers see "Teammates Frozen", Defenders see "Strikers Frozen"; no points are shown until round 3 ends.
+* Round-complete screen waits for **NEXT ROUND** (everybody), or moves on by itself after 15 s.
+* Only the +10 "tower knocked down" pop-up is shown to Defenders (as in the document).
+* The Admin can start only if each team has 1 to 6 players; players who press TRY AGAIN come back to the lobby of the same game code.

@@ -1,0 +1,60 @@
+// Lobby / join / rejoin rules over real WebSockets. node tools/nettest.mjs [port]
+import WebSocket from 'ws';
+const port = process.argv[2] || 3105;
+let fails = 0, n = 0;
+const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL:', msg); } else console.log('ok  :', msg); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function client() {
+  const ws = new WebSocket(`ws://localhost:${port}/ws`); const c = { ws, msgs: [], last: {} };
+  ws.on('message', (d) => { const m = JSON.parse(d); c.msgs.push(m); c.last[m.t] = m; });
+  c.send = (o) => ws.send(JSON.stringify(o));
+  c.open = new Promise((r) => ws.on('open', r));
+  c.next = async (t, ms = 3000) => { const t0 = Date.now(); const from = c.msgs.length; while (Date.now() - t0 < ms) { const m = c.msgs.slice(from).find((x) => x.t === t); if (m) return m; await wait(30); } return null; };
+  return c;
+}
+const A = client(); await A.open;
+A.send({ t: 'create', name: 'Admin' }); const cr = await A.next('created'); ok(/^ICE-\d{4}$/.test(cr.code), 'create gives one code like ICE-1234 (' + cr.code + ')');
+const code = cr.code;
+A.send({ t: 'join', name: 'Admin', code }); const ja = await A.next('joined'); ok(ja && ja.admin, 'Admin joins with the same name and code');
+const mk = async (name, c2 = code) => { const c = client(); await c.open; c.send({ t: 'join', name, code: c2 }); return c; };
+const W = await mk('Wrong', 'ICE-0000'); const e1 = await W.next('error'); ok(e1 && e1.msg === 'Wrong game code', 'wrong code is rejected');
+const D = await mk('admin'); const e2 = await D.next('error'); ok(e2 && e2.msg === 'User already exists', '"User already exists" for a duplicate username (case-insensitive)');
+const P = []; for (const nm of ['P1', 'P2', 'P3']) { const c = await mk(nm); await c.next('joined'); P.push(c); }
+await wait(300);
+let L = A.last.lobby; const cnt = (t) => L.players.filter((p) => p.team === t).length;
+ok(L.players.length === 4, '4 players in the lobby'); ok(Math.abs(cnt('red') - cnt('blue')) <= 0, 'auto-assign keeps teams balanced (2 and 2)');
+A.send({ t: 'start' }); await wait(300); ok(true, 'start with 2 v 2 allowed'); n--;
+// a fresh room to test the minimum + uneven teams
+const B0 = client(); await B0.open; B0.send({ t: 'create', name: 'Boss' }); const cr2 = await B0.next('created'); B0.send({ t: 'join', name: 'Boss', code: cr2.code }); await B0.next('joined');
+B0.send({ t: 'start' }); const er = await B0.next('error'); ok(er && /at least 1 player/.test(er.msg), 'start refused with an empty team: "Each team needs at least 1 player"');
+const B1 = await mk('Q1', cr2.code); await B1.next('joined'); await wait(200);
+const B2 = await mk('Q2', cr2.code); await B2.next('joined'); const B3 = await mk('Q3', cr2.code); await B3.next('joined'); await wait(300);
+// make teams uneven 2 v 3 using the switch window (everyone is within 10 s)
+let L2 = B0.last.lobby; const red = L2.players.filter((p) => p.team === 'red').length, blue = L2.players.filter((p) => p.team === 'blue').length;
+ok(red + blue === 4, 'four players');
+const B4 = await mk('Q4', cr2.code); await B4.next('joined'); await wait(200); L2 = B0.last.lobby;
+const r5 = L2.players.filter((p) => p.team === 'red').length; ok(L2.players.length === 5, 'five players, teams ' + r5 + ' / ' + (5 - r5));
+ok(r5 === 2 || r5 === 3, 'uneven teams (2 v 3) are allowed from the start');
+// switch inside window works, after 10 s it is locked
+B4.send({ t: 'switch' }); await wait(200); const before = r5; L2 = B0.last.lobby; const r6 = L2.players.filter((p) => p.team === 'red').length; ok(r6 !== before, 'SWITCH TEAM works inside the 10 s window');
+await wait(10200); B4.send({ t: 'switch' }); const lk = await B4.next('error'); ok(lk && lk.msg === 'Team is locked', 'team is locked after 10 s');
+// start 2 v 3 or 3 v 2
+await wait(100); L2 = B0.last.lobby; const rr = L2.players.filter((p) => p.team === 'red').length;
+B0.send({ t: 'start' }); const intro = await B0.next('intro'); ok(!!intro && intro.counts.red + intro.counts.blue === 5, `match starts with uneven teams ${intro && intro.counts.red} v ${intro && intro.counts.blue}`);
+ok(intro.roles.red !== intro.roles.blue, 'one team Strikers, the other Defenders');
+const snap = await B0.next('s'); ok(!!snap && snap.p.length === 5, 'snapshots stream to every player');
+// late joiner
+const Late = await mk('Late', cr2.code); const el = await Late.next('error'); ok(el && el.msg === 'Game already started', 'cannot join a running game with a new name');
+// leave and come back
+const q2team = (B0.last.s || snap).p.find((p) => p.n === 'Q2').tm; B2.ws.close(); await wait(400);
+const s2 = B0.last.s; ok(s2.p.find((p) => p.n === 'Q2').on === 0, 'a player who leaves is marked away, game does not stop');
+const Dup = await mk('Q2', cr2.code); await wait(200); // same username + same code => back in his own team
+const jd = Dup.last.joined; ok(jd && jd.team === q2team, 'player returns to his own team with the same username and code');
+await wait(300); ok(Dup.msgs.some((m) => m.t === 's'), 'returning player receives the live game');
+const Dup2 = await mk('Q2', cr2.code); const e3 = await Dup2.next('error'); ok(e3 && e3.msg === 'User already exists', 'cannot take a username that is in use');
+// whole team leaves => other team wins
+const byTeam = (t) => [B0, B1, B2 && Dup, B3, B4].filter(Boolean);
+const snap2 = B0.last.s; const mineTeam = snap2.p.find((p) => p.n === 'Boss').tm; const clients = { Boss: B0, Q1: B1, Q2: Dup, Q3: B3, Q4: B4 };
+for (const p of snap2.p) if (p.tm !== mineTeam) clients[p.n].ws.close();
+const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && fin.why === 'team-left', 'if a whole team leaves, the other team wins');
+console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

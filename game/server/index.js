@@ -1,0 +1,141 @@
+// Seven Stone server: static files + WebSocket game rooms.
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { WebSocketServer } from 'ws';
+import { C } from '../shared/constants.js';
+import { Room } from './room.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = Number(process.env.PORT) || 3000;
+const SPEED = Math.max(1, Math.floor(Number(process.env.SS_SPEED) || 1));   // test only: simulate faster than real time
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
+
+const server = http.createServer((req, res) => {
+  let url = decodeURIComponent((req.url || '/').split('?')[0]);
+  if (url === '/') url = '/index.html';
+  let file = url.startsWith('/shared/') ? path.join(ROOT, url) : path.join(ROOT, 'public', url);
+  if (!file.startsWith(ROOT) || file.includes('..')) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Not found'); }
+    const ext = path.extname(file).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600' });
+    res.end(data);
+  });
+});
+
+const rooms = new Map();
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+
+const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const validName = (s) => s.length >= 1 && /^[\p{L}\p{N}_ \-.]+$/u.test(s);
+const newCode = () => { for (;;) { const c = 'ICE-' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
+const err = (ws, msg, field) => ws.send(JSON.stringify({ t: 'error', msg, field }));
+
+wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    const p = ws.player, room = ws.room;
+    switch (m.t) {
+      case 'create': {
+        const name = cleanName(m.name);
+        if (!validName(name)) return err(ws, 'Please enter a name', 'name');
+        const r = new Room(newCode()); rooms.set(r.code, r);
+        r.addPlayer(name, { admin: true });
+        ws.send(JSON.stringify({ t: 'created', code: r.code, name }));
+        break;
+      }
+      case 'join': {
+        const name = cleanName(m.name), code = String(m.code ?? '').trim().toUpperCase();
+        if (!validName(name)) return err(ws, 'Please enter a username', 'name');
+        const r = rooms.get(code);
+        if (!r) return err(ws, 'Wrong game code', 'code');
+        let pl = r.players.get(name.toLowerCase());
+        if (pl) {
+          if (pl.connected || pl.bot) return err(ws, 'User already exists', 'name');
+          if (!pl.joinedAt) pl.joinedAt = Date.now();     // the Admin's first join
+        } else {
+          if (r.phase !== 'lobby') return err(ws, 'Game already started', 'code');
+          pl = r.addPlayer(name);
+          if (!pl) return err(ws, 'Game is full', 'code');
+          pl.joinedAt = Date.now();
+        }
+        pl.ws = ws; pl.connected = true; pl.inLobby = pl.inLobby || r.phase === 'lobby';
+        ws.player = pl; ws.room = r;
+        ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: pl.admin, team: pl.team, phase: r.phase }));
+        if (r.phase === 'lobby') r.sendLobby();
+        else {                                              // coming back in the middle of a match
+          if (r.phase === 'final') ws.send(JSON.stringify(r.final));
+          else {
+            if (r.introMsg && r.phase === 'intro') ws.send(JSON.stringify(r.introMsg));
+            if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify(r.roundEndMsg));
+            if (r.w) ws.send(JSON.stringify(r.snapshot()));
+          }
+        }
+        break;
+      }
+      case 'switch': if (p) room.switchTeam(p); break;
+      case 'start': if (p) room.tryStart(p); break;
+      case 'in': if (p && room.phase === 'playing') {
+        const f = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+        p.input = { mx: f(m.mx), my: f(m.my), act: !!m.act, kick: !!m.kick };
+      } break;
+      case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
+      case 'again': if (p) room.playAgain(p); break;
+      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p); if (!rr.connectedPlayers().some((q) => !q.bot)) rooms.delete(rr.code); } } break;
+      case 'addBot': if (p && p.admin && room.phase === 'lobby') {
+        const names = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
+        const nm = names.find((n) => !room.players.has(n.toLowerCase()));
+        if (nm) { const b = room.addPlayer(nm, { bot: true }); if (!b) err(ws, 'Teams are full'); else room.sendLobby(); }
+      } break;
+      case 'dbg': if (process.env.SS_DEBUG && p && room.w) {   // test helper: stage a situation for screenshots
+        const w = room.w, byName = (nm) => room.players.get(String(nm).toLowerCase()) || p;
+        const q = byName(m.name);
+        if (m.op === 'freeze') { q.frozen = 8; }
+        else if (m.op === 'shield') { q.shield = m.v ?? 5; }
+        else if (m.op === 'pos') { q.x = m.x; q.y = m.y; }
+        else if (m.op === 'carry') { q.carry = m.n; w.stones = w.stones.filter((s2) => s2.n !== m.n); }
+        else if (m.op === 'time') { w.time = m.v; }
+        else if (m.op === 'tower') { w.tower.stones = m.stones; w.stones = w.stones.filter((s2) => !m.stones.includes(s2.n)); }
+        else if (m.op === 'frisbee') { w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, harmless: false, stuckT: 0, by: 'blue' }); }
+        else if (m.op === 'weather') { w.weather.type = m.type; if (m.ang !== undefined) w.weather.ang = m.ang; }
+        else if (m.op === 'stones') { w.stones = m.list.map((o) => ({ n: o.n, x: o.x, y: o.y, fly: 0 })); }
+      } break;
+      case 'ping': ws.send(JSON.stringify({ t: 'pong', c: m.c })); break;
+    }
+  });
+  ws.on('close', () => {
+    const p = ws.player, room = ws.room;
+    if (p && room && p.ws === ws) room.disconnect(p);
+  });
+});
+
+// heartbeat (drop dead sockets) + lobby countdown refresh + room cleanup
+setInterval(() => {
+  for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
+  for (const [code, r] of rooms) {
+    if (r.phase === 'lobby') r.sendLobby();
+    const humans = [...r.players.values()].some((q) => q.connected && !q.bot);
+    if (humans) r.lastActive = Date.now();
+    else if (Date.now() - r.lastActive > 10 * 60 * 1000) rooms.delete(code);
+  }
+}, 1000);
+
+process.on('uncaughtException', (e) => console.error('uncaught', e));
+let last = Date.now();
+setInterval(() => {
+  const now = Date.now(); const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (let i = 0; i < SPEED; i++) {
+    for (const [code, r] of rooms) {
+      try { r.tick(dt); } catch (e) {            // a bug in one room must never take the server down
+        r.errors = (r.errors || 0) + 1; if (r.errors < 5) console.error(`room ${code}:`, e);
+        if (r.errors > 100) { r.broadcast({ t: 'error', msg: 'The game crashed' }); rooms.delete(code); }
+      }
+    }
+  }
+}, 1000 / C.TICK);
+
+server.listen(PORT, '0.0.0.0', () => console.log(`Seven Stone running on http://localhost:${PORT}`));

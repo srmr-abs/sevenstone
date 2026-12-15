@@ -1,0 +1,19 @@
+{
+  "name": "seven-stone-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Seven Stone - multiplayer team arena web game",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "PORT=3000 node server/index.js",
+    "test": "node tools/selftest.mjs"
+  },
+  "dependencies": {
+    "@fontsource/baloo-2": "^5.1.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.1.0"
+  }
+}

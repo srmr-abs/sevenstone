@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#071a38">
+<title>Seven Stone</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="rotate">Please turn your phone sideways<br><small>Seven Stone is played in landscape</small></div>
+<div id="stage">
+  <canvas id="game" width="1536" height="864"></canvas>
+
+  <!-- ============ in-game HUD ============ -->
+  <div id="hud" class="layer">
+    <div id="hud-logo" class="pill logo-pill">Seven Stone</div>
+    <div id="hud-bar">
+      <div class="bar-track"><div id="bar-red"></div><div id="bar-blue"></div></div>
+      <div id="bar-clock" class="clockpill small"><span id="bar-time">2:30</span></div>
+      <div class="bar-stones"><img src="/assets/icons/pebbles.png" alt=""><span id="bar-stones">0/7</span></div>
+      <div id="bar-vs"><img src="/assets/icons/chip_red.png" alt=""><i class="person"></i><b id="vs-red">4</b><span>VS</span><img src="/assets/icons/chip_blue.png" alt=""><i class="person"></i><b id="vs-blue">4</b></div>
+    </div>
+    <div id="clock" class="clockpill"><img src="/assets/icons/clock.png" alt=""><span id="clock-time">2:30</span></div>
+    <div id="banner"></div>
+    <div id="countdown"><div id="cd-num">3</div><div id="cd-text">GET READY!</div></div>
+    <div id="endtext"></div>
+    <div id="hint"></div>
+    <div id="joystick"><img class="base" src="/assets/ui/joy_base.png" alt=""><img class="knob" id="knob" src="/assets/ui/joy_knob.png" alt=""></div>
+    <div id="btns">
+      <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span></div>
+      <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
+    </div>
+    <div id="away">Reconnecting…</div>
+  </div>
+
+  <!-- ============ menu screens ============ -->
+  <section id="s-create" class="screen">
+    <img class="logo" src="/assets/logo.png" alt="Seven Stone">
+    <div class="panel" style="left:440px;top:352px;width:656px;height:398px">
+      <div class="p-title" style="top:6px">Create Game</div>
+      <div class="p-label" style="top:90px">Your Name</div>
+      <div class="field" style="left:32px;top:132px;width:592px;height:66px"><input id="in-create-name" maxlength="16" readonly spellcheck="false" autocomplete="off"><button class="pencil" data-edit="in-create-name" aria-label="Edit name"></button></div>
+      <button id="btn-create" class="btn orange" style="left:15px;top:232px;width:342px;height:96px">CREATE GAME</button>
+      <button id="btn-havecode" class="btn blue" style="left:368px;top:232px;width:272px;height:96px">I Have a Code</button>
+      <div class="p-hint" style="top:344px">You get one code - share it with your team</div>
+      <div id="err-create" class="err" style="top:200px"></div>
+    </div>
+  </section>
+
+  <section id="s-created" class="screen">
+    <img class="logo" src="/assets/logo.png" alt="Seven Stone">
+    <div class="panel" style="left:516px;top:352px;width:504px;height:395px">
+      <div class="p-label big" style="top:16px">Username</div>
+      <div class="field" style="left:32px;top:66px;width:440px;height:68px"><input id="created-name" class="center" readonly></div>
+      <div class="p-label big" style="top:150px">Game Code</div>
+      <div class="field" style="left:32px;top:200px;width:440px;height:68px"><input id="created-code" class="center code" readonly><button class="pencil copy" id="btn-copy" aria-label="Copy code"></button></div>
+      <button id="btn-join-admin" class="btn orange" style="left:12px;top:288px;width:480px;height:92px">JOIN GAME</button>
+    </div>
+  </section>
+
+  <section id="s-join" class="screen">
+    <img class="logo" src="/assets/logo.png" alt="Seven Stone" style="top:14px;left:568px;width:400px">
+    <div class="panel frost" style="left:465px;top:262px;width:604px;height:528px">
+      <div class="p-title join" style="top:24px"><i class="flake">❄</i>JOIN GAME<i class="flake">❄</i></div>
+      <div class="p-label left" style="top:112px;left:54px">USERNAME</div>
+      <div class="field outline" style="left:48px;top:160px;width:508px;height:68px"><input id="in-join-name" maxlength="16" readonly spellcheck="false" autocomplete="off" class="left"><button class="pencil" data-edit="in-join-name" aria-label="Edit name"></button></div>
+      <div id="err-join-name" class="err left" style="top:232px;left:56px"></div>
+      <div class="p-label left" style="top:238px;left:54px">GAME CODE</div>
+      <div class="field outline" style="left:48px;top:286px;width:508px;height:68px"><input id="in-join-code" maxlength="12" placeholder="Enter game code" spellcheck="false" autocomplete="off" class="left" style="text-transform:uppercase"></div>
+      <div id="err-join-code" class="err left" style="top:358px;left:56px"></div>
+      <button id="btn-join" class="btn orange" style="left:54px;top:395px;width:496px;height:92px">JOIN GAME</button>
+      <button id="btn-join-back" class="linkback">‹ Back</button>
+    </div>
+  </section>
+
+  <!-- ============ lobby ============ -->
+  <section id="s-lobby" class="screen">
+    <div class="pill logo-pill">Seven Stone</div>
+    <div id="code-chip"><img src="/assets/icons/chip_red.png" alt=""><div class="cc"><small>CODE</small><b id="lobby-code">ICE-0000</b></div></div>
+    <div class="team-panel red" id="tp-red"><div class="th"><img src="/assets/icons/chip_red.png" class="tri" alt=""><span class="tn">RED TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-red">0 / 6</b></span></div><div class="rows" id="rows-red"></div></div>
+    <div class="team-panel blue" id="tp-blue"><div class="th"><img src="/assets/icons/chip_blue.png" class="tri" alt=""><span class="tn">BLUE TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-blue">0 / 6</b></span></div><div class="rows" id="rows-blue"></div></div>
+    <div id="sw-ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="trk"/><circle cx="50" cy="50" r="42" class="arc" id="sw-arc" pathLength="100"/></svg><div id="sw-time">10s</div></div>
+    <button id="btn-switch-ico"><img src="/assets/icons/swap.png" alt=""></button>
+    <button id="btn-switch" class="btn blue">SWITCH<br>TEAM</button>
+    <button id="btn-start" class="btn orange">START GAME</button>
+    <div id="lobby-wait">Waiting for the Admin to start…</div>
+    <button id="btn-bot" class="devbtn">+ Bot</button>
+    <div id="lobby-err" class="err"></div>
+  </section>
+
+  <!-- ============ round intro ============ -->
+  <section id="s-intro" class="screen">
+    <div id="round-pill">ROUND 1 / 3</div>
+    <div id="ribbon" class="ribbon"></div>
+    <div id="intro-mid">
+      <div id="intro-tower"></div>
+      <div id="vs"><div class="ring"></div><span>VS</span></div>
+    </div>
+    <div class="role-card red" id="rc-red"><img class="chip" src="/assets/icons/chip_red.png" alt=""><div class="rh">RED Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
+    <div class="role-card blue" id="rc-blue"><img class="chip" src="/assets/icons/chip_blue.png" alt=""><div class="rh">BLUE Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
+    <div id="intro-runners"></div>
+  </section>
+
+  <!-- ============ round complete ============ -->
+  <section id="s-roundend" class="screen">
+    <div class="pill logo-pill">Seven Stone</div>
+    <div class="panel gold" id="re-panel" style="left:491px;top:132px;width:555px;height:561px">
+      <div id="re-title" class="re-title">ROUND 1 COMPLETE</div>
+      <div class="re-row" style="top:108px"><img src="/assets/icons/pebbles.png" alt=""><span>Stones standing:</span><b id="re-stones">7/7</b></div>
+      <div class="re-row" style="top:196px"><img src="/assets/icons/clock.png" alt=""><span>Time left:</span><b id="re-time">0:34</b></div>
+      <div class="re-row" style="top:284px"><img src="/assets/icons/ice.png" alt=""><span id="re-frozen-l">Teammates Frozen:</span><b id="re-frozen">2</b></div>
+      <div class="re-lock"><img src="/assets/icons/lock.png" alt=""><span>Score is hidden until<br>Round 3 ends</span></div>
+      <div id="re-next" class="re-next"></div>
+    </div>
+    <div id="re-red" class="re-char"></div><div id="re-blue" class="re-char"></div>
+    <button id="btn-next" class="btn orange">NEXT ROUND</button>
+    <div id="re-wait">Waiting for the other players… <b id="re-auto"></b></div>
+  </section>
+
+  <!-- ============ final ============ -->
+  <section id="s-final" class="screen">
+    <div class="pill logo-pill">Seven Stone</div>
+    <img id="f-trophy" src="/assets/icons/trophy.png" alt="">
+    <div id="f-ribbon"><div class="tail l"></div><div class="tail r"></div><div class="body"><div id="f-title">DEFEAT</div></div></div>
+    <div id="f-wins">RED TEAM WINS</div>
+    <div id="f-sub">Good game! Try again</div>
+    <div class="panel gold" id="f-panel" style="left:369px;top:206px;width:798px;height:490px">
+      <div id="f-score">
+        <div class="side l"><div id="f-ico-l" class="ico"></div><div class="txt"><div class="nm" id="f-nm-l">BLUE</div><div class="pt" id="f-pt-l">100</div></div></div>
+        <div class="vs">VS</div>
+        <div class="side r"><div id="f-ico-r" class="ico"></div><div class="txt"><div class="nm" id="f-nm-r">RED</div><div class="pt" id="f-pt-r">135</div></div></div>
+      </div>
+      <table id="f-table"><thead><tr><th></th><th id="f-th-l">Blue</th><th id="f-th-r">Red</th></tr></thead><tbody id="f-body"></tbody></table>
+      <div id="f-ros"><div class="col" id="f-ros-l"></div><div class="mid"></div><div class="col" id="f-ros-r"></div></div>
+    </div>
+    <div id="f-crowd-l" class="crowd"></div><div id="f-crowd-r" class="crowd"></div>
+    <button id="btn-again" class="btn orange">TRY AGAIN</button>
+    <button id="btn-home" class="btn blue">HOME</button>
+  </section>
+
+  <div id="toast"></div>
+  <div id="conn">Connecting…</div>
+</div>
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,589 @@
+// Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
+import { C, OBSTACLES, RED, BLUE } from '../shared/constants.js';
+import { botThink } from './bots.js';
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const hyp = Math.hypot;
+const r2 = (v) => Math.round(v * 100) / 100;
+const other = (t) => (t === RED ? BLUE : RED);
+export const JOB = { none: 0, pickup: 1, drop: 2, place: 3, takeoff: 4, thaw: 5 };
+
+export class Room {
+  constructor(code) {
+    this.code = code;
+    this.players = new Map();       // lower-case name -> player
+    this.phase = 'lobby';           // lobby | intro | countdown | playing | ending | roundEnd | final
+    this.phaseT = 0;
+    this.round = 0;
+    this.firstStriker = null;
+    this.roles = { red: 'striker', blue: 'defender' };
+    this.results = [];
+    this.lastActive = Date.now();
+    this.evId = 0; this.events = [];
+    this.tickN = 0;
+    this.w = null;
+    this.final = null;
+    this.endReason = '';
+  }
+
+  // ------------------------------------------------------------------ lobby
+  list(team) { return [...this.players.values()].filter((p) => p.team === team && p.inLobby); }
+  get admin() { return [...this.players.values()].find((p) => p.admin); }
+  connectedPlayers() { return [...this.players.values()].filter((p) => p.connected); }
+  send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
+  broadcast(msg) { const s = JSON.stringify(msg); for (const p of this.players.values()) if (p.ws && p.ws.readyState === 1) p.ws.send(s); }
+
+  addPlayer(name, { admin = false, bot = false } = {}) {
+    const r = this.list(RED).length, b = this.list(BLUE).length;
+    let team = r < b ? RED : b < r ? BLUE : (Math.random() < 0.5 ? RED : BLUE);
+    if (this.list(team).length >= C.MAX_TEAM) team = other(team);
+    if (this.list(team).length >= C.MAX_TEAM) return null;
+    const p = {
+      name, team, admin, bot, ws: null, connected: bot, inLobby: true, joinedAt: bot ? Date.now() : 0, ready: false,
+      x: 0, y: 0, face: 0, moving: false, aim: 0, input: { mx: 0, my: 0, act: false, kick: false },
+      actWas: false, kickWas: false, edgeT: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
+      kickAnim: 0, stats: {}, ai: {},
+    };
+    this.players.set(name.toLowerCase(), p);
+    return p;
+  }
+
+  lobbyMsg() {
+    const now = Date.now();
+    const pl = [...this.players.values()].filter((p) => p.inLobby).map((p) => ({
+      name: p.name, team: p.team, admin: p.admin, bot: p.bot,
+      sw: p.joinedAt ? Math.max(0, C.SWITCH_WINDOW - (now - p.joinedAt) / 1000) : C.SWITCH_WINDOW,
+    }));
+    return { t: 'lobby', code: this.code, players: pl, max: C.MAX_TEAM, min: C.MIN_TEAM };
+  }
+  sendLobby() {
+    const m = JSON.stringify(this.lobbyMsg());
+    for (const p of this.players.values()) if (p.inLobby && p.ws && p.ws.readyState === 1) p.ws.send(m);
+  }
+
+  switchTeam(p) {
+    if (this.phase !== 'lobby' || !p.inLobby) return;
+    if (p.joinedAt && (Date.now() - p.joinedAt) / 1000 > C.SWITCH_WINDOW) return this.send(p, { t: 'error', msg: 'Team is locked' });
+    const to = other(p.team);
+    if (this.list(to).length >= C.MAX_TEAM) return this.send(p, { t: 'error', msg: 'That team is full' });
+    p.team = to; this.sendLobby();
+  }
+
+  removePlayer(p) {
+    this.players.delete(p.name.toLowerCase());
+    if (p.admin) { const n = [...this.players.values()].filter((q) => !q.bot && q.inLobby).sort((a, b) => a.joinedAt - b.joinedAt)[0]; if (n) n.admin = true; }
+    if (this.phase === 'lobby') this.sendLobby();
+  }
+
+  disconnect(p) {
+    p.connected = p.bot; p.ws = null; p.input = { mx: 0, my: 0, act: false, kick: false };
+    if (this.phase === 'lobby') { if (p.joinedAt) this.removePlayer(p); return; }
+    if (this.w) this.dropCarry(p);
+    p.prog = 0; p.kickHeld = false; p.charge = 0;
+    // whole team gone => the other team wins
+    if (['intro', 'countdown', 'playing', 'ending', 'roundEnd'].includes(this.phase)) {
+      const alive = (t) => [...this.players.values()].some((q) => q.team === t && q.connected);
+      const r = alive(RED), b = alive(BLUE);
+      if (!r || !b) this.finishMatch(!r && !b ? null : (r ? RED : BLUE), 'team-left');
+    }
+  }
+
+  tryStart(p) {
+    if (this.phase !== 'lobby' || !p.admin) return;
+    const r = this.list(RED).length, b = this.list(BLUE).length;
+    if (r < C.MIN_TEAM || b < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player${C.MIN_TEAM > 1 ? 's' : ''}` });
+    for (const q of [...this.players.values()]) {
+      if (!q.inLobby) { this.send(q, { t: 'left' }); this.players.delete(q.name.toLowerCase()); }
+    }
+    this.round = 0; this.results = []; this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
+    this.nextRound();
+  }
+
+  playAgain(p) {
+    if (this.phase === 'final') {
+      this.phase = 'lobby'; this.w = null; this.round = 0; this.results = []; this.final = null;
+      for (const q of [...this.players.values()]) {
+        q.inLobby = q.bot;
+        if (!q.connected && !q.bot) this.players.delete(q.name.toLowerCase());
+      }
+    }
+    if (this.phase === 'lobby') {
+      p.inLobby = true; p.joinedAt = 0; p.ready = false;
+      if (!this.admin) p.admin = true;
+      this.sendLobby();
+    }
+  }
+
+  // ------------------------------------------------------------------ rounds
+  nextRound() {
+    this.round++;
+    let striker;
+    if (this.round === 1) striker = this.firstStriker;
+    else if (this.round === 2) striker = other(this.firstStriker);
+    else striker = Math.random() < 0.5 ? RED : BLUE;
+    this.roles = { [striker]: 'striker', [other(striker)]: 'defender' };
+    this.setupWorld();
+    this.phase = 'intro'; this.phaseT = C.INTRO;
+    const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
+    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
+    this.broadcast(this.introMsg);
+  }
+
+  setupWorld() {
+    const players = [...this.players.values()];
+    const strikers = players.filter((p) => this.roles[p.team] === 'striker' && p.connected);
+    const nFr = Math.max(1, Math.floor(strikers.length / 2));
+    const w = {
+      time: C.ROUND_TIME,
+      tower: { stones: [7, 6, 5, 4, 3, 2, 1], wrongT: 0, completeT: 0, wobble: false },
+      stones: [], frisbees: [], puddles: [],
+      weather: { type: Math.random() < 0.5 ? 'wind' : 'rain', ang: Math.random() * Math.PI * 2, state: 'none', left: 0 },
+      stat: { freezes: 0, collapses: 0, totalFreeze: false, built: false, builtLeft: 0 },
+    };
+    this.w = w;
+    this.events = [];
+    // frisbees: spread around the outside of the big circle
+    const base = Math.random() * Math.PI * 2;
+    for (let i = 0; i < nFr; i++) {
+      let spot = null;
+      for (let a = 0; a < 80 && !spot; a++) {
+        const ang = base + (i / nFr) * Math.PI * 2 + rnd(-0.5, 0.5), rr = rnd(C.CIRCLE_R + 1.1, C.CIRCLE_R + 2.0);
+        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr * 0.9;
+        if (Math.abs(x) > C.AX - 0.6 || y < C.AY_MIN + 0.5 || y > C.AY_MAX - 0.5) continue;
+        if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 1.0)) continue;
+        if (w.frisbees.some((f) => hyp(f.x - x, f.y - y) < 2)) continue;
+        spot = { x, y };
+      }
+      if (!spot) spot = this.freeSpot(C.CIRCLE_R + 0.8, C.CIRCLE_R + 4, w.frisbees);
+      w.frisbees.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, harmless: false, stuckT: 0, by: null });
+    }
+    // start positions: Red on the left edge, Blue on the right edge
+    for (const t of [RED, BLUE]) {
+      const m = players.filter((p) => p.team === t);
+      m.forEach((p, i) => {
+        const sx = 8.7 - (i % 2) * 1.1;
+        p.x = t === RED ? -sx : sx; p.y = m.length === 1 ? 1.5 : -4.2 + (11.4 / m.length) * (i + 0.5);
+        p.face = t === RED ? 0 : Math.PI;
+        for (const o of OBSTACLES) { const d = hyp(p.x - o.x, p.y - o.y), mm = o.r + C.PLAYER_R + 0.3; if (d < mm) { p.x = o.x + (p.x - o.x) / (d || 1) * mm; p.y = o.y + (p.y - o.y) / (d || 1) * mm; } }
+      });
+    }
+    for (const p of players) {
+      p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.edgeT = 0; p.kickHeld = false; p.charge = 0;
+      p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
+      p.aim = p.face; p.moving = false; p.ai = {};
+    }
+  }
+
+  startPlaying() {
+    this.phase = 'playing';
+    this.breakTower('initial');
+  }
+
+  // random free spot (stones, puddles)
+  freeSpot(minR, maxR, avoid, tries = 200) {
+    for (let i = 0; i < tries; i++) {
+      const x = rnd(-C.AX + 0.7, C.AX - 0.7), y = rnd(C.AY_MIN + 0.7, C.AY_MAX - 0.7);
+      const d = hyp(x, y);
+      if (d < minR || d > maxR) continue;
+      if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 0.9)) continue;
+      if (avoid.some((a) => hyp(a.x - x, a.y - y) < 1.5)) continue;
+      return { x, y };
+    }
+    return { x: rnd(-6, 6), y: C.AY_MAX - 1 };
+  }
+
+  // mode: 'initial' (scatter over the arena) | 'frisbee' | 'wrong' (drop close to the tower)
+  breakTower(mode) {
+    const w = this.w, T = w.tower;
+    const ns = T.stones.slice(); T.stones = []; T.wrongT = 0; T.completeT = 0;
+    if (!ns.length) return;
+    const spots = [];
+    for (const n of ns) {
+      let s = null;
+      if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, 99, spots);
+      else {
+        for (let i = 0; i < 100 && !s; i++) {
+          const a = rnd(0, Math.PI * 2), d = rnd(2.1, 3.9), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9;
+          if (Math.abs(x) > C.AX - 0.6 || y < C.AY_MIN + 0.6 || y > C.AY_MAX - 0.6) continue;
+          if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 0.6)) continue;
+          if ([...spots, ...w.stones].some((a2) => hyp(a2.x - x, a2.y - y) < 0.9)) continue;
+          s = { x, y };
+        }
+        if (!s) s = { x: rnd(-3, 3), y: rnd(2.2, 3.5) };
+      }
+      spots.push(s);
+      w.stones.push({ n, x: s.x, y: s.y, fly: mode === 'initial' ? 0.9 : 0.7 });
+    }
+    this.ev('collapse', 0, 0, mode === 'initial' ? 2 : mode === 'frisbee' ? 1 : 0);
+  }
+
+  ev(k, x, y, v = 0, name = '') { this.events.push({ id: ++this.evId, k, x: r2(x), y: r2(y), v, name }); if (this.events.length > 24) this.events.shift(); }
+
+  // ------------------------------------------------------------------ main tick
+  tick(dt) {
+    this.tickN++;
+    if (this.phase === 'lobby' || this.phase === 'final') return;
+    if (this.phase === 'playing') for (const p of this.players.values()) if (p.bot) botThink(this, p, dt);
+    switch (this.phase) {
+      case 'intro': this.phaseT -= dt; if (this.phaseT <= 0) { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; } break;
+      case 'countdown': this.phaseT -= dt; if (this.phaseT <= 0) this.startPlaying(); break;
+      case 'playing': this.simulate(dt); break;
+      case 'ending': this.phaseT -= dt; if (this.phaseT <= 0) this.afterEnding(); break;
+      case 'roundEnd': this.phaseT -= dt;
+        if (this.phaseT <= 0 || this.connectedPlayers().every((p) => p.ready || p.bot)) this.nextRound();
+        break;
+    }
+    if (this.tickN % C.SEND_EVERY === 0 && this.w && this.phase !== 'final') this.broadcast(this.snapshot());
+  }
+
+  simulate(dt) {
+    const w = this.w, T = w.tower;
+    w.time -= dt;
+    this.updateWeather(dt);
+    for (const p of this.players.values()) this.updatePlayer(p, dt);
+    this.updateActions(dt);
+    this.updateStones(dt);
+    this.updateFrisbees(dt);
+    if (this.phase !== 'playing') return;
+    // tower rules
+    const wrong = this.towerWrong();
+    T.wobble = wrong;
+    if (wrong) { T.wrongT += dt; if (T.wrongT >= C.WRONG_FALL) this.breakTower('wrong'); } else T.wrongT = 0;
+    if (!wrong && T.stones.length === 7) T.completeT += dt; else T.completeT = 0;
+    // end conditions
+    const strikers = [...this.players.values()].filter((p) => this.roles[p.team] === 'striker' && p.connected);
+    if (strikers.length && strikers.every((p) => p.frozen > 0)) { w.stat.totalFreeze = true; return this.endRound('freeze'); }
+    if (T.completeT >= C.FINAL_STAND) { w.stat.built = true; w.stat.builtLeft = Math.max(0, w.time); return this.endRound('built'); }
+    if (w.time <= 0 && T.completeT === 0) { w.time = 0; return this.endRound('time'); }
+  }
+
+  towerWrong() { return this.w.tower.stones.some((n, i) => n !== 7 - i); }
+  towerStanding() { let c = 0; const s = this.w.tower.stones; while (c < s.length && s[c] === 7 - c) c++; return c; }
+
+  updateWeather(dt) {
+    const w = this.w, wx = w.weather, t = w.time;
+    if (t <= C.WARN_AT && t > C.WEATHER_START) { wx.state = 'warn'; wx.left = t - C.WEATHER_START; }
+    else if (t <= C.WEATHER_START && t > C.WEATHER_END) {
+      if (wx.state !== 'active') {
+        wx.state = 'active';
+        if (wx.type === 'rain') {
+          w.puddles = [];
+          for (let i = 0; i < C.PUDDLES; i++) { const s = this.freeSpot(0, 99, w.puddles, 80); w.puddles.push({ x: s.x, y: s.y, r: C.PUDDLE_R * rnd(0.8, 1.15) }); }
+        }
+      }
+      wx.left = t - C.WEATHER_END;
+    } else if (t <= C.WEATHER_END) {
+      if (wx.state === 'active' || wx.state === 'warn') { wx.state = 'cleared'; wx.left = C.CLEARED_SHOW; w.puddles = []; }
+      else if (wx.state === 'cleared') { wx.left -= dt; if (wx.left <= 0) wx.state = 'none'; }
+    }
+  }
+  windVec() { const wx = this.w.weather; return wx.state === 'active' && wx.type === 'wind' ? { x: Math.cos(wx.ang), y: Math.sin(wx.ang) } : null; }
+  inPuddle(x, y) { return this.w.puddles.some((q) => hyp(q.x - x, q.y - y) < q.r * 0.9); }
+
+  // ---------------------------------------------------------------- players
+  striker(p) { return this.roles[p.team] === 'striker'; }
+
+  movePlayer(p, dx, dy) {
+    p.x += dx; p.y += dy;
+    p.x = Math.max(-C.AX, Math.min(C.AX, p.x)); p.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, p.y));
+    for (const o of OBSTACLES) {
+      const d = hyp(p.x - o.x, p.y - o.y), m = o.r + C.PLAYER_R * 0.7;
+      if (d < m && d > 0.0001) { p.x = o.x + (p.x - o.x) / d * m; p.y = o.y + (p.y - o.y) / d * m; }
+    }
+    { const d = hyp(p.x, p.y), m = C.TOWER_R + C.PLAYER_R * 0.6; if (d < m && d > 0.0001) { p.x = p.x / d * m; p.y = p.y / d * m; } }
+    if (!this.striker(p)) {
+      const d = hyp(p.x, p.y), m = C.CIRCLE_R + C.PLAYER_R;
+      if (d < m) { const a = d > 0.001 ? Math.atan2(p.y, p.x) : Math.PI; p.x = Math.cos(a) * m; p.y = Math.sin(a) * m; }
+      p.x = Math.max(-C.AX, Math.min(C.AX, p.x)); p.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, p.y));
+    }
+  }
+
+  updatePlayer(p, dt) {
+    if (!p.connected) return;
+    p.kickAnim = Math.max(0, p.kickAnim - dt);
+    p.edgeT = Math.max(0, p.edgeT - dt);
+    if (p.frozen > 0) {
+      p.frozen -= dt; p.prog = 0; p.job = 0; p.charge = 0; p.moving = false;
+      if (p.frozen <= 0) { p.frozen = 0; p.shield = C.SHIELD; this.ev('unfreeze', p.x, p.y, 0, p.name); }
+      return;
+    }
+    if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
+    const inp = p.input;
+    const mag = hyp(inp.mx, inp.my), dead = mag < 0.1;
+    const ux = dead ? 0 : inp.mx / mag, uy = dead ? 0 : inp.my / mag, strength = Math.min(1, mag);
+    const isStriker = this.striker(p);
+    p.moving = false;
+    if (!isStriker && inp.kick) {                 // defender: hold = aim + charge
+      if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
+      p.charge = Math.min(1, p.charge + dt / C.CHARGE_T);
+      if (mag > 0.25) p.aim = Math.atan2(uy, ux);
+      p.face = p.aim;
+      return;
+    }
+    if (!isStriker && p.kickHeld) { this.defenderKick(p); p.kickHeld = false; p.charge = 0; }
+    if (isStriker && inp.kick && !p.kickWas) this.strikerKick(p);
+    p.kickWas = inp.kick;
+    if (!dead) {
+      const sp = (p.carry ? C.SPEED_CARRY : C.SPEED) * (this.inPuddle(p.x, p.y) ? C.STICKY_SLOW : 1) * strength;
+      this.movePlayer(p, ux * sp * dt, uy * sp * dt);
+      p.face = Math.atan2(uy, ux); p.aim = p.face; p.moving = true;
+    }
+  }
+
+  nearestFrisbee(p, maxD, maxSpeed = 2.5) {
+    let best = null, bd = maxD;
+    for (const f of this.w.frisbees) { const d = hyp(f.x - p.x, f.y - p.y); if (d < bd && hyp(f.vx, f.vy) < maxSpeed) { bd = d; best = f; } }
+    return best;
+  }
+
+  defenderKick(p) {
+    const f = this.nearestFrisbee(p, C.KICK_REACH);
+    if (!f) return;
+    const sp = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, p.charge);
+    f.vx = Math.cos(p.aim) * sp; f.vy = Math.sin(p.aim) * sp; f.harmless = false; f.by = p.team; f.stuckT = 0;
+    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 0, p.name);
+  }
+  strikerKick(p) {
+    const f = this.nearestFrisbee(p, C.KICK_REACH);
+    if (!f) return;
+    const a = p.face;
+    f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.harmless = true; f.by = p.team; f.stuckT = 0;
+    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 0, p.name);
+  }
+
+  dropCarry(p) {
+    if (!p.carry || !this.w) return;
+    const s = { n: p.carry, x: p.x, y: p.y, fly: 0 };
+    this.clampStone(s); this.w.stones.push(s);
+    p.carry = 0;
+  }
+
+  freeze(p) {
+    if (p.frozen > 0 || p.shield > 0) return false;
+    this.dropCarry(p);
+    p.frozen = C.FREEZE; p.prog = 0; p.job = 0; p.charge = 0; p.kickHeld = false; p.shield = 0;
+    this.w.stat.freezes++;
+    this.ev('freeze', p.x, p.y, C.P_FREEZE, p.name);
+    return true;
+  }
+
+  // ---------------------------------------------------------------- action button
+  jobFor(p) {
+    const w = this.w, T = w.tower;
+    let best = null, bd = C.REACH + 0.35;
+    for (const q of this.players.values()) {                    // 1. thaw a frozen friend
+      if (q === p || q.team !== p.team || q.frozen <= 0 || !q.connected) continue;
+      const d = hyp(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; }
+    }
+    if (best) return { job: JOB.thaw, target: best };
+    const inRing = hyp(p.x, p.y) <= C.RING_R + 0.25;
+    if (p.carry && inRing && T.stones.length < 7) return { job: JOB.place };        // 2. place
+    if (!p.carry && inRing && this.towerWrong()) return { job: JOB.takeoff };       // 3. take off
+    if (p.carry) return { job: JOB.drop };                                          // 4. drop
+    let bs = null; bd = C.REACH;                                                    // 5. pick up
+    for (const s of w.stones) { if (s.fly > 0) continue; const d = hyp(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; bs = s; } }
+    if (bs) return { job: JOB.pickup, stone: bs };
+    return { job: JOB.none };
+  }
+
+  updateActions(dt) {
+    const w = this.w, T = w.tower, places = [];
+    for (const p of this.players.values()) {
+      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; continue; }
+      const act = !!p.input.act;
+      if (act && !p.actWas) p.edgeT = 0.22;
+      p.actWas = act;
+      const j = this.jobFor(p); p.job = j.job;
+      if (p.progJob !== j.job) { p.prog = 0; p.progJob = j.job; }
+      if (j.job === JOB.pickup || j.job === JOB.drop) {
+        p.prog = 0;
+        if (p.edgeT > 0) {
+          p.edgeT = 0;
+          if (j.job === JOB.pickup) { w.stones.splice(w.stones.indexOf(j.stone), 1); p.carry = j.stone.n; this.ev('pickup', p.x, p.y, j.stone.n, p.name); }
+          else {
+            const a = p.face, s = { n: p.carry, x: p.x + Math.cos(a) * 0.55, y: p.y + Math.sin(a) * 0.55, fly: 0 };
+            this.clampStone(s); w.stones.push(s); p.carry = 0; this.ev('drop', s.x, s.y, s.n, p.name);
+          }
+        }
+        continue;
+      }
+      if (!act || j.job === JOB.none) { p.prog = 0; continue; }
+      if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; j.target.frozen = 0; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
+      else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
+      else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
+    }
+    places.sort((a, b) => b.carry - a.carry);   // two friends at the same moment: higher number goes first
+    for (const p of places) {
+      p.prog = 0;
+      if (T.stones.length < 7 && p.carry) { T.stones.push(p.carry); this.ev('place', 0, 0, p.carry, p.name); p.carry = 0; }
+    }
+  }
+
+  clampStone(s) {
+    s.x = Math.max(-C.AX + 0.3, Math.min(C.AX - 0.3, s.x)); s.y = Math.max(C.AY_MIN + 0.3, Math.min(C.AY_MAX - 0.3, s.y));
+    for (const o of OBSTACLES) { const d = hyp(s.x - o.x, s.y - o.y), m = o.r + 0.25; if (d < m && d > 0.001) { s.x = o.x + (s.x - o.x) / d * m; s.y = o.y + (s.y - o.y) / d * m; } }
+  }
+
+  updateStones(dt) {
+    const wv = this.windVec();
+    for (const s of this.w.stones) {
+      if (s.fly > 0) { s.fly = Math.max(0, s.fly - dt); continue; }
+      if (wv) { s.x += wv.x * C.WIND_STONE * dt; s.y += wv.y * C.WIND_STONE * dt; this.clampStone(s); }
+    }
+  }
+
+  // ---------------------------------------------------------------- frisbees
+  updateFrisbees(dt) {
+    const w = this.w, wv = this.windVec();
+    const steps = 3, h = dt / steps;
+    for (const f of w.frisbees) {
+      for (let k = 0; k < steps; k++) this.stepFrisbee(f, h, wv);
+      const sp = hyp(f.vx, f.vy);
+      if (sp === 0 && hyp(f.x, f.y) < C.CIRCLE_R + 0.2) {   // stopped inside the big circle: push it out after 3 s
+        f.stuckT += dt;
+        if (f.stuckT >= C.STUCK) {
+          f.stuckT = 0;
+          const a0 = hyp(f.x, f.y) > 0.3 ? Math.atan2(f.y, f.x) : rnd(0, 6.28);
+          for (let i = 0; i < 30; i++) {
+            const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.22, d = C.CIRCLE_R + 0.95;
+            const x = Math.cos(a) * d, y = Math.sin(a) * d;
+            if (Math.abs(x) > C.AX - 0.4 || y < C.AY_MIN + 0.4 || y > C.AY_MAX - 0.4) continue;
+            if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 0.5)) continue;
+            f.x = x; f.y = y; break;
+          }
+        }
+      } else f.stuckT = 0;
+    }
+  }
+
+  stepFrisbee(f, dt, wv) {
+    const w = this.w;
+    let sp = hyp(f.vx, f.vy);
+    if (sp > 0) {
+      const fr = C.FRICTION * (this.inPuddle(f.x, f.y) ? C.PUDDLE_FRICTION : 1);
+      const ns = Math.max(0, sp - fr * dt);
+      f.vx *= ns / sp; f.vy *= ns / sp; sp = ns;
+      if (sp < 0.12) { f.vx = 0; f.vy = 0; sp = 0; }
+    }
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    if (wv && sp < C.FAST) { f.x += wv.x * C.WIND_FRISBEE * dt; f.y += wv.y * C.WIND_FRISBEE * dt; }
+    const R = C.FR_R;
+    if (f.x < -C.AX + R) { f.x = -C.AX + R; f.vx = Math.abs(f.vx) * C.BOUNCE; }
+    if (f.x > C.AX - R) { f.x = C.AX - R; f.vx = -Math.abs(f.vx) * C.BOUNCE; }
+    if (f.y < C.AY_MIN + R) { f.y = C.AY_MIN + R; f.vy = Math.abs(f.vy) * C.BOUNCE; }
+    if (f.y > C.AY_MAX - R) { f.y = C.AY_MAX - R; f.vy = -Math.abs(f.vy) * C.BOUNCE; }
+    for (const o of OBSTACLES) {            // bushes and rocks: bounce
+      const dx = f.x - o.x, dy = f.y - o.y, d = hyp(dx, dy), m = o.r + R;
+      if (d < m && d > 0.0001) {
+        const nx = dx / d, ny = dy / d, dot = f.vx * nx + f.vy * ny;
+        if (dot < 0) { f.vx = (f.vx - 2 * dot * nx) * C.BOUNCE; f.vy = (f.vy - 2 * dot * ny) * C.BOUNCE; }
+        f.x = o.x + nx * m; f.y = o.y + ny * m;
+      }
+    }
+    sp = hyp(f.vx, f.vy);
+    const fast = sp >= C.FAST && !f.harmless;
+    {                                        // the tower
+      const dx = f.x, dy = f.y, d = hyp(dx, dy), m = C.TOWER_R + R;
+      if (d < m && d > 0.0001) {
+        if (fast) {
+          const T = w.tower;
+          if (T.stones.length > 0) { this.breakTower('frisbee'); w.stat.collapses++; this.ev('plus', 0, 0, C.P_TOWER); }
+          f.vx = 0; f.vy = 0; f.x = dx / d * m; f.y = dy / d * m; return;
+        }
+        const nx = dx / d, ny = dy / d, dot = f.vx * nx + f.vy * ny;
+        if (dot < 0) { f.vx = (f.vx - 2 * dot * nx) * C.BOUNCE; f.vy = (f.vy - 2 * dot * ny) * C.BOUNCE; }
+        f.x = nx * m; f.y = ny * m;
+      }
+    }
+    if (!fast) return;                       // slow / harmless frisbees touch nobody
+    for (const p of this.players.values()) {
+      if (!this.striker(p) || !p.connected) continue;
+      const dx = f.x - p.x, dy = f.y - p.y, d = hyp(dx, dy), m = C.PLAYER_R + R * 0.8;
+      if (d >= m) continue;
+      const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
+      if (p.frozen > 0 || p.shield > 0) {   // ice block or shield: the frisbee bounces off
+        const dot = f.vx * nx + f.vy * ny;
+        if (dot < 0) { f.vx = (f.vx - 2 * dot * nx) * C.BOUNCE; f.vy = (f.vy - 2 * dot * ny) * C.BOUNCE; }
+        f.x = p.x + nx * m; f.y = p.y + ny * m;
+        if (p.shield > 0) this.ev('block', p.x, p.y, 0, p.name);
+        return;
+      }
+      this.freeze(p);                        // it stops at the first Striker it touches
+      f.vx = 0; f.vy = 0; f.x = p.x + nx * m; f.y = p.y + ny * m;
+      return;
+    }
+  }
+
+  // ---------------------------------------------------------------- end of round
+  endRound(reason) {
+    const w = this.w;
+    this.phase = 'ending'; this.phaseT = 3.2;
+    for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.prog = 0; p.moving = false; p.kickHeld = false; p.charge = 0; }
+    const strikerTeam = this.roles.red === 'striker' ? RED : BLUE, defTeam = other(strikerTeam);
+    const standing = this.towerStanding();
+    const bonus = w.stat.built ? Math.floor(w.stat.builtLeft / C.P_TIME_PER) : 0;
+    const sPts = standing * C.P_STONE + bonus;
+    const dPts = w.stat.freezes * C.P_FREEZE + w.stat.collapses * C.P_TOWER + (w.stat.totalFreeze ? C.P_TOTAL_FREEZE : 0);
+    this.results.push({
+      round: this.round, reason, strikerTeam, defTeam, standing,
+      timeLeft: Math.max(0, Math.round(w.stat.built ? w.stat.builtLeft : w.time)),
+      frozen: w.stat.freezes, collapses: w.stat.collapses, totalFreeze: w.stat.totalFreeze, built: w.stat.built,
+      points: { [strikerTeam]: sPts, [defTeam]: dPts },
+    });
+    this.endReason = reason;
+    this.broadcast({ t: 'ending', reason, strikerTeam });
+  }
+
+  afterEnding() {
+    const res = this.results[this.results.length - 1];
+    if (this.round >= C.ROUNDS) return this.finishMatch(null, 'normal');
+    this.phase = 'roundEnd'; this.phaseT = C.NEXT_AUTO;
+    for (const p of this.players.values()) p.ready = false;
+    this.roundEndMsg = {
+      t: 'roundEnd', round: this.round, next: this.round === 1 ? 'swap' : 'chance',
+      res: { standing: res.standing, timeLeft: res.timeLeft, frozen: res.frozen, built: res.built, strikerTeam: res.strikerTeam, reason: res.reason },
+    };
+    this.broadcast(this.roundEndMsg);
+  }
+
+  finishMatch(forcedWinner, why) {
+    const tot = { red: 0, blue: 0 }, stand = { red: 0, blue: 0 }, froze = { red: 0, blue: 0 }, won = { red: 0, blue: 0 };
+    const rounds = this.results.map((r) => ({ red: r.points.red || 0, blue: r.points.blue || 0 }));
+    this.results.forEach((r) => {
+      for (const t of [RED, BLUE]) tot[t] += r.points[t] || 0;
+      stand[r.strikerTeam] += r.standing; froze[r.defTeam] += r.frozen;
+      const a = r.points.red || 0, b = r.points.blue || 0; if (a > b) won.red++; else if (b > a) won.blue++;
+    });
+    let winner = forcedWinner, tie = '';
+    if (!winner) {   // a draw never happens: stones standing, then freezes, then rounds won, then chance
+      if (tot.red !== tot.blue) winner = tot.red > tot.blue ? RED : BLUE;
+      else if (stand.red !== stand.blue) { winner = stand.red > stand.blue ? RED : BLUE; tie = 'stones'; }
+      else if (froze.red !== froze.blue) { winner = froze.red > froze.blue ? RED : BLUE; tie = 'freezes'; }
+      else if (won.red !== won.blue) { winner = won.red > won.blue ? RED : BLUE; tie = 'rounds'; }
+      else { winner = Math.random() < 0.5 ? RED : BLUE; tie = 'chance'; }
+    }
+    this.phase = 'final';
+    const roster = (t) => [...this.players.values()].filter((p) => p.team === t).map((p) => ({ name: p.name, bot: p.bot, admin: p.admin }));
+    this.final = { t: 'final', winner, totals: tot, rounds, why, tie, rosters: { red: roster(RED), blue: roster(BLUE) } };
+    this.broadcast(this.final);
+  }
+
+  // ---------------------------------------------------------------- snapshot
+  snapshot() {
+    const w = this.w, wx = w.weather, last = this.results[this.results.length - 1];
+    return {
+      t: 's', ph: this.phase, pt: r2(Math.max(0, this.phaseT)), time: r2(Math.max(0, w.time)), rn: this.round, roles: this.roles,
+      p: [...this.players.values()].map((p) => ({
+        n: p.name, tm: p.team, x: r2(p.x), y: r2(p.y), f: r2(p.face), c: p.carry, fz: r2(p.frozen), sh: r2(p.shield), pr: r2(p.prog), j: p.job,
+        ch: r2(p.charge), a: r2(p.aim), mv: p.moving ? 1 : 0, ka: p.kickAnim > 0 ? 1 : 0, on: p.connected ? 1 : 0, kh: p.kickHeld ? 1 : 0,
+      })),
+      st: w.stones.map((s) => ({ n: s.n, x: r2(s.x), y: r2(s.y), fl: r2(s.fly) })),
+      fr: w.frisbees.map((f) => ({ x: r2(f.x), y: r2(f.y), vx: r2(f.vx), vy: r2(f.vy), h: f.harmless ? 1 : 0, sk: f.stuckT > 0 ? r2(f.stuckT) : 0 })),
+      tw: { s: w.tower.stones, wb: w.tower.wobble ? 1 : 0, wt: r2(w.tower.wrongT), ct: r2(w.tower.completeT) },
+      wx: { type: wx.type, st: wx.state, left: r2(wx.left), ang: r2(wx.ang) },
+      pd: w.puddles.map((q) => ({ x: r2(q.x), y: r2(q.y), r: r2(q.r) })),
+      ev: this.events,
+      why: this.phase === 'ending' ? this.endReason : '', sc: this.phase === 'ending' && last ? last.strikerTeam : '',
+    };
+  }
+}
