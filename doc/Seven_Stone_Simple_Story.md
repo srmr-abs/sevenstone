@@ -6,16 +6,20 @@
 
 **The floor:** The arena floor is **smooth**, like a polished floor. Things **slide** on it. This is how the frisbees move.
 
+**Team signs:** Team Red has a **triangle** (on the shirts and on the badge). Team Blue has a **square**. Every player has a **name tag** over his head, red for Red and blue for Blue. Your own player has a **"YOU"** marker and a gold ring on the floor.
+
+**Snow bushes and rocks:** Snow bushes and rocks stand on the ice. A player can **crouch behind one to hide**. They **block frisbees**: a frisbee cannot go through them, it **bounces off** and goes another way. Some stones also lie or stand behind them.
+
 ---
 
 ## Before step 1: how players join the game
 
-- **The Admin creates the game.** The game gives the Admin **one code**. The Admin **plays too**, like every other player. He gets a team and the same 10 seconds to switch.
-- **The Admin shares that code** with all the players. It is **the same code for everybody**. There is no separate code for each team.
-- **A player joins with his username and the code.** A wrong code does not let him in.
-- **Every username is used by one player only.** The **first** player who enters a username gets it. If a **second** player enters the same username, the game says **"User already exists"** and does not let him in. He must pick another username.
+- **The Admin creates the game.** On the **Create Game** screen his name is already filled in with a **random name**. He can change it with the **pencil button** next to it. He presses **CREATE GAME**, and the game gives him **one code**. The next screen shows the code with a **copy button**, and he presses **JOIN GAME** to enter the lobby. The Admin **plays too**, like every other player. He gets a team and the same 10 seconds to switch.
+- **The Admin shares that code** with all the players (the copy button helps). It is **the same code for everybody**. There is no separate code for each team.
+- **A player joins with his username and the code.** On the join screen his username is already filled in with a **random name**, and a **pencil button** next to it lets him change it. He types the code and presses **JOIN GAME**. A wrong code does not let him in. A person who already has a code can also press **"I Have a Code"** on the Create Game screen, and it takes him to this join screen.
+- **Every username is used by one player only.** The **first** player who enters a username gets it. If a **second** player enters the same username, the game says **"User already exists"** and does not let him in. He must pick another username (this is true for the random name too, and he changes it with the pencil button).
 - **The game puts each player in a team by itself.** It puts him in the team that has **fewer players**. If both teams are equal, it picks Red or Blue at random.
-- **Each player gets 10 seconds to switch teams.** The 10 seconds start **the moment he joins**. If he does not like his team, he can **switch** to the other team, inside the game, like in a "bomb squad" game. After 10 seconds he is **locked** in his team.
+- **Each player gets 10 seconds to switch teams.** The 10 seconds start **the moment he joins**. If he does not like his team, he can **switch** to the other team, inside the game, like in a "bomb squad" game. After 10 seconds he is **locked** in his team. In the lobby, a ring shows his 10 seconds counting down, and the **SWITCH TEAM** button is right under it.
 - **You cannot switch to a full team.** A team can have at most 6 players (see step 1).
 - **Both teams must have the same number of players to start.** Red and Blue are **equal**: 3 and 3, 4 and 4, 5 and 5, or 6 and 6.
 - **The Admin starts the game** only when both teams are equal and each team has at least 3 players. If the teams are not equal, the game does not start, and it tells the Admin **"Teams must be equal"**.
@@ -23,7 +27,7 @@
 ## If a player leaves during the game
 
 - **The game does not stop.** A player can leave because of a network problem or any other reason. The team **keeps playing with the players who are left**. Teams are equal only at the start, so it is fine if one team is smaller later.
-- **A player who left can come back.** He enters the **same username and the same code**. He goes back to **his own team**. He can come back **any time before the game ends**.
+- **A player who left can come back.** He enters the **same username and the same code**. (The game may give him a new random name, so he changes it back to his old username with the pencil button.) He goes back to **his own team**. He can come back **any time before the game ends**.
 - **His username is kept for him** while he is away. Nobody else can take it.
 - **He can come back at once**, even in the middle of a round. This is allowed, even for a frozen player who leaves and comes back. It is fine.
 - **If a whole team leaves, the other team wins.** If every player of one team is gone, the game ends and the team that is still there is the winner.
@@ -44,28 +48,30 @@
 3. **The tower stands in the middle.**
    It is a pile of 7 stones, like in the street game. The 7 stones are all **different sizes**, and each stone has a **number** written on it. The **biggest stone is 7**, the next one is 6, then 5, 4, 3, 2, and the **smallest stone is 1**.
 
-4. **A circle is drawn around the tower. Defenders cannot go inside.**
-   This is the **building area**. You can see the circle on the ground. Strikers can walk in and out. **Defenders cannot step inside the circle.** They must kick from outside. This stops a Defender from standing next to the tower and hitting it from point-blank range.
+4. **Two circles are drawn around the tower. Defenders cannot go inside the big one.**
+   - The **tower ring** is the small glowing ring right around the tower. This is where Strikers **stack stones and take stones off**.
+   - The **big dashed circle** is drawn around the tower and the tower ring. Strikers can walk in and out. **Defenders cannot step inside the big circle.** They must kick from outside. This stops a Defender from standing next to the tower and hitting it from point-blank range.
+   These are **two separate circles**, with different jobs.
 
 5. **The game scatters the stones by itself.**
-   At the start of every round, nobody has to break the tower. The game **breaks it automatically** and **scatters the 7 stones at random places** around the arena, **outside the tower circle**. Every round starts the same way for everyone, and nobody gets an unfair first shot.
+   At the start of every round, nobody has to break the tower. The tower still stands whole during the 3, 2, 1 countdown (see step 6). When the countdown ends, the game **breaks it automatically** and **scatters the 7 stones at random places** around the arena, **outside the big dashed circle**. Every round starts the same way for everyone, and nobody gets an unfair first shot.
 
 6. **Now the Strikers have one job: build the tower again.**
-   Before every round, a **short countdown (3, 2, 1)** shows on the screen, so everybody is ready. The frisbees and the clock start only when the countdown ends. Then the Strikers have 2 minutes (120 seconds). The clock is on the screen.
+   Before every round, a **short countdown (3, 2, 1)** with **"GET READY!"** shows on the screen, so everybody is ready. The frisbees and the clock start only when the countdown ends. Then the Strikers have 2 minutes (120 seconds). The clock is on the screen.
 
 7. **Strikers run and pick up the stones.**
    Walk next to a stone and press the **Action button**. The stone is in your hands. Now you can run with it. Each Striker carries one stone at a time. Carrying a stone makes you walk a little slower.
-   **You cannot hand a stone to a friend.** But you can **drop** it on the ground (press the Action button when you are carrying a stone, and you are not in the tower circle). Drop it **near your friend**, and he picks it up from the ground.
+   **You cannot hand a stone to a friend.** But you can **drop** it on the ground (press the Action button when you are carrying a stone, and you are not in the tower ring). Drop it **near your friend**, and he picks it up from the ground.
 
 8. **Strikers stack the stones at the tower.**
-   Run into the tower circle while carrying a stone and press the **same Action button** again (hold it for 1 second). The stone is placed on the tower. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
+   Run into the tower ring while carrying a stone and press the **same Action button** again (hold it for 1 second). The stone is placed on the tower. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
 
 9. **Stack by size: biggest at the bottom, smallest on top.**
    Think of a pyramid. The **base is stone 7 (the biggest)**, then 6 on top of it, then 5, and so on, up to **1 at the very top**.
    **The game lets you place a wrong stone.** It does not say "no". For example, you put stone 3 on top of stone 7, but stone 6 should come next. The tower becomes **wobbly (imbalanced)**. It **starts to wobble (shake) at once, and keeps wobbling** until the wrong stones are taken off.
    **The red border is slow to show.** Only **20 seconds after** you place the wrong stone, a **red border** appears on the tower.
-   **When the red border shows, you can fix it.** Stand in the tower circle with **empty hands** and **hold the Action button for 1 second**. The top stone comes off the tower and into your hands. Do this again for each wrong stone, from the top down. Then stack the right stone.
-   The **Cross Wind** (see the Weather part below) knocks down a wobbly tower. A well-built tower is not hurt by wind. (A frisbee hit knocks down **any** tower. See step 13.) So Strikers must pick the right stone, not just any stone.
+   **When the red border shows, you can fix it.** Stand in the tower ring with **empty hands** and **hold the Action button for 1 second** (the button says **"HOLD 1s: TAKE OFF"**, and the screen says **"Wrong order! Take off the top stone"**). The top stone comes off the tower and into your hands. Do this again for each wrong stone, from the top down. Then stack the right stone.
+   Wind does **not** touch a tower that is already built (see the Weather part below). Only a **frisbee hit** knocks a tower down, wobbly or well built (see step 13). But only stones in the right order give points (see step 15), so Strikers must still pick the right stone, not just any stone.
 
 10. **Defenders kick ice frisbees across the floor. How many frisbees depends on the number of Strikers.**
     **More Strikers means more frisbees.** It is **half of the Strikers, rounded down**. The game counts the Strikers **at the start of each round**:
@@ -78,10 +84,10 @@
     | 6 | 3 |
 
     The frisbees lie on the floor, so nobody has to pick them up. A Defender walks next to a frisbee and uses the **Kick** button. **Hold it to charge** (the longer you hold, the stronger the kick). An **aim line** on the floor shows where the frisbee will go, **until its first bounce off a wall**. Choose the direction, let go, and the frisbee slides away.
-    A kicked frisbee goes in a straight line. It **bounces off the arena walls** and **slowly gets slower** until it stops. It **stops at the first Striker or the tower it touches**. It never hits two players with one kick.
+    A kicked frisbee goes in a straight line. It **bounces off the arena walls** and **slowly gets slower** until it stops. It **stops at the first Striker or the tower it touches**. A **snow bush or a rock blocks it**: the frisbee **bounces off** it and moves away in another direction, like it does at a wall. It never hits two players with one kick.
     **Only a fast frisbee is dangerous.** A fast frisbee freezes a Striker or knocks down the tower. A **slow or stopped frisbee is harmless**. You can stand right next to it, and it does nothing.
-    **Strikers cannot touch frisbees.** They cannot pick them up or kick them.
-    **If a frisbee stops inside the tower circle, it comes out by itself.** Defenders cannot go in, so after **3 seconds** the frisbee moves to the **edge of the circle**. Now a Defender can kick it again.
+    **Strikers cannot pick frisbees up, but they can kick one that is lying near them.** A Striker uses the **Kick** button to send a frisbee far away, so the Defenders must **run after it**.
+    **If a frisbee stops inside the big dashed circle, it comes out by itself.** Defenders cannot go in, so after **3 seconds** the frisbee is pushed out to the **edge of the circle**. Now a Defender can kick it again.
 
 11. **If a fast ice frisbee hits a Striker, that Striker freezes.**
     He turns into a block of ice. He cannot move for 5 seconds. If he was carrying a stone, the stone drops on the ground.
@@ -90,7 +96,7 @@
     A friend runs next to the frozen Striker and **holds the same Action button for 1.5 seconds**. A ring fills up around the ice, the ice cracks, and he is free again. If the friend moves away or gets frozen before the ring is full, it starts again. For 2 seconds after he is free, he is safe from the next hit.
 
 13. **If a fast frisbee hits the tower, the whole tower falls down.**
-    A slow frisbee does nothing to it. It does not matter how the tower was built. Even a perfect tower (7, 6, 5, 4, 3, 2, 1) falls at once. A wobbly tower also falls at once. All the stones fall on the ground **close to the tower**. The Strikers must pick them up and build again. So Strikers should stand in front of the tower and block the frisbee with their body.
+    A slow frisbee does nothing to it. It does not matter how the tower was built. Even a perfect tower (7, 6, 5, 4, 3, 2, 1) falls at once. A wobbly tower also falls at once. All the stones fall on the ground **close to the tower**. A **+10** pops up on the screen for the Defenders. The Strikers must pick the stones up and build again. So Strikers should stand in front of the tower and block the frisbee with their body.
 
 14. **Defenders win the round fast if all the Strikers are frozen at the same time.**
     This is called **Total Freeze**. Defenders need to work as a team to do it. Strikers must not stay close together. Total Freeze gives the Defenders a **+30 bonus**.
@@ -106,6 +112,7 @@
 
 17. **Who wins the match? There is never a draw.**
     All **3 rounds** count. Each team gets points in each round, as Strikers or as Defenders, and the **3 rounds are added together**. The team with **more points after round 3 wins**. A full match takes about 8 minutes.
+    **The final screen:** after round 3, the winning team sees **VICTORY** and the other team sees **DEFEAT**. It shows who wins, the **total score of both teams**, a table with the score of **each round**, the players of both teams, and two buttons: **TRY AGAIN** and **HOME**.
 
     | Who | For what | Points |
     |---|---|---|
@@ -129,34 +136,72 @@
 
 There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 
-- **A warning comes first.** A **5 second warning** shows which weather is coming.
-- **It lasts 30 seconds.** After 30 seconds the weather **disappears by itself**.
-- **One weather in each round.** It comes at the same time and is the same kind in all 3 rounds, so it is fair for both teams.
-- **Cross Wind:** an arrow on the screen shows the wind direction. A fast frisbee **curves sideways**, so Defenders must aim a little against the wind. A **wobbly tower falls** in the wind. A well-built tower is safe.
-- **Sticky Rain:** sticky drops fall from the clouds and leave **sticky puddles** on the floor. Anyone standing in a puddle, **Strikers and Defenders**, moves at **half speed**. The puddles go away when the rain stops.
+- **A warning comes first.** A **5 second warning** banner shows which weather is coming ("WARNING! Cross Wind in 5" or "WARNING! Sticky Rain in 5").
+- **It lasts 30 seconds.** A banner counts it down (for example "Cross Wind 15s"). After 30 seconds the weather **disappears by itself** and the screen says **"WEATHER CLEARED"**.
+- **One weather in each round, picked at random.** The game picks Cross Wind or Sticky Rain by chance for every round, so the 3 rounds can have different weather. It comes at the same time in every round: the warning shows when **50 seconds** are left on the clock, the weather starts at 45 seconds left, and it is gone at 15 seconds left.
+- **Cross Wind:** an arrow on the screen shows the wind direction. The wind **moves the stones and the frisbees that are lying on the ground**, in the direction of the arrow. It does **not** touch a tower that is already built. Only a frisbee hit knocks a tower down.
+- **Sticky Rain:** sticky drops fall from the clouds and leave **sticky puddles** on the floor. Anyone standing in a puddle, **Strikers and Defenders**, moves **slowly** (half speed). A **frisbee also moves slower** over the sticky floor. The puddles go away when the rain stops.
 
 ---
 
-## Only one Action button
+## Two buttons: Action and Kick
 
-Every Striker uses **one Action button** for everything. The game picks the right job for it:
+Every player sees **both buttons** on the screen all the time, next to the joystick: the orange **ACTION** button and the red **KICK** button.
+
+**The Action button (Strikers).** A Striker uses **one Action button** for everything with stones and friends. The game picks the right job for it:
 
 | Where you are | What the Action button does |
 |---|---|
 | Next to a frozen friend | **Thaw** him (hold 1.5 seconds) |
-| Carrying a stone, inside the tower circle | **Place** the stone on the tower (hold 1 second) |
-| Carrying a stone, outside the tower circle | **Drop** the stone on the ground |
-| Empty hands, inside the tower circle, red border showing | **Take off** the top stone (hold 1 second) |
-| Next to a stone (Striker) | **Pick up** the stone |
+| Carrying a stone, inside the tower ring | **Place** the stone on the tower (hold 1 second) |
+| Carrying a stone, outside the tower ring | **Drop** the stone on the ground |
+| Empty hands, inside the tower ring, red border showing | **Take off** the top stone (hold 1 second) |
+| Next to a stone | **Pick up** the stone |
 
-If two jobs are possible at the same time, the order is: thaw first, then place the stone, then take off, then pick up. A Defender does not use the Action button. A Defender has one job button, the **Kick** button (hold to aim and charge, let go to kick).
+If two jobs are possible at the same time, the order is: thaw first, then place the stone, then take off, then pick up. The button shows how long to hold ("HOLD 1s", "HOLD 1.5s").
+
+**The Kick button.** This is the Defender's job button: **hold it to aim and charge, let go to kick**. A **Striker can also use it** to kick a frisbee that is lying **near** him, so the Defenders must run after it.
+
+A Defender has no job for the Action button. *(To be checked and fixed in the play test.)*
+
+---
+
+## The screens, in order
+
+| Screen | What you see |
+|---|---|
+| 01 Create Game | "Create Game" panel. Your name is filled in with a random name, with a pencil button to change it. Two buttons: **CREATE GAME** and **I Have a Code**. A line says "You get one code - share it with your team". |
+| 02 Join (Admin) | The Admin's screen after creating the game: his username and the **game code with a copy button**, and **JOIN GAME**. |
+| 02 Join (player) | "JOIN GAME" panel. The username is filled in with a random name and has a pencil button. A Game Code box and **JOIN GAME**. |
+| 03 Lobby | The code on top. Red team (triangle) on the left, Blue team (square) on the right, with player counts like 4/6. The Admin has a crown. In the middle, a ring counts your 10 seconds, and **SWITCH TEAM** is under it. **START GAME** is at the bottom. |
+| 04 Round 1 intro | "ROUND 1 / 3". The Strikers card says "Build the tower, big to small". The Defenders card says "Kick frisbees, stay out of the circle". |
+| 05 Countdown | A big "3" and "GET READY!". The tower still stands whole. The clock shows 2:00, the player counts show (for example 4 VS 4), and the stones counter shows 0/7. |
+| 06 Striker play | The clock is top right. Your Striker ("YOU") carries a stone. Stones lie around. You see the big dashed circle and the snow bushes and rocks. Joystick on the left, **KICK** and **ACTION** on the right. |
+| 07 Stacking | A Striker at the tower ring places a stone. The Action button says "HOLD 1s". A frozen friend is in an ice block. |
+| 08 Wobbly tower | The tower wobbles. The message says "Wrong order! Take off the top stone". The Action button says "HOLD 1s: TAKE OFF". |
+| 09 Thaw | A friend next to an ice block, with a ring around the ice. The Action button says "HOLD 1.5s". |
+| 10 Defender kick | A Defender ("YOU") outside the big circle. Frisbees lie on the floor and a dotted aim line shows where the kick will go. |
+| 11 Weather warning | A banner: "WARNING! CROSS WIND IN 5" (clock at 0:50). |
+| 12 Cross Wind | A banner "CROSS WIND 15s" with the wind arrow. |
+| 13 Weather clears | A banner "WEATHER CLEARED" and a clear sky. |
+| 14 Tower falls | A frisbee hits the tower, the stones fly out, and "+10" pops up. |
+| 15 Final seconds | The clock turns red (0:07). |
+| 16 Time's up | "TIME'S UP!" at 0:00. The Strikers look sad and the Defenders cheer. |
+| 17 Round 1 complete | Stones standing, time left, teammates frozen. A lock says "Score is hidden until Round 3 ends". Then "Next: Round 2 - teams swap" and **NEXT ROUND**. |
+| 18 Round 2 intro | "ROUND 2 / 3" and a "TEAMS SWAP!" ribbon. |
+| 19 Sticky Rain warning | A banner: "WARNING! STICKY RAIN IN 5" (clock at 0:50). |
+| 20 Sticky Rain | A banner "STICKY RAIN 20s". Green sticky puddles on the ice. A snail sign shows over a player stuck in a puddle. |
+| 21 Round 2 complete | Same as screen 17. It says "Next: Round 3 - picked by chance". |
+| 22 Round 3 intro | "ROUND 3 / 3" and a "PICKED BY CHANCE" dice ribbon. |
+| 23 Victory | **Not drawn yet.** The winning team sees VICTORY, in the same layout as the Defeat screen. |
+| 24 Defeat | "DEFEAT", the winner ("RED TEAM WINS"), both total scores, the table of 3 rounds, the players of both teams, **TRY AGAIN** and **HOME**. |
 
 ---
 
 ## One-line summary for each team
 
-- **Strikers:** Collect stones, build the tower big to small, save your frozen friends.
-- **Defenders:** Kick frisbees, freeze the Strikers, knock the tower down. Stay out of the tower circle.
+- **Strikers:** Collect stones, build the tower big to small, save your frozen friends, and kick a frisbee away when one lies near you.
+- **Defenders:** Kick frisbees, freeze the Strikers, knock the tower down. Stay out of the big circle.
 
 ## The story in 3 sentences (for a child)
 
