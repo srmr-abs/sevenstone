@@ -25,6 +25,7 @@ export class Room {
     this.w = null;
     this.final = null;
     this.endReason = '';
+    this.practice = null;       // 'striker' | 'defender' when this is a one-player practice room (no clock, gentle bots)
   }
 
   // ------------------------------------------------------------------ lobby
@@ -42,7 +43,7 @@ export class Room {
     const p = {
       name, team, admin, bot, ws: null, connected: bot, inLobby: true, joinedAt: bot ? Date.now() : 0, ready: false,
       x: 0, y: 0, face: 0, moving: false, aim: 0, input: { mx: 0, my: 0, act: false, kick: false },
-      actWas: false, kickWas: false, edgeT: 0, actLatch: false, kickLatch: false, lock: null, needRel: false, inSeq: 0, inAt: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
+      actWas: false, kickWas: false, holdT: 0, relT: 0, edgeT: 0, actLatch: false, kickLatch: false, lock: null, needRel: false, inSeq: 0, inAt: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
       kickAnim: 0, stats: {}, ai: {},
     };
     this.players.set(name.toLowerCase(), p);
@@ -89,6 +90,16 @@ export class Room {
     }
   }
 
+  // ------------------------------------------------------------------ practice (one human + 3 gentle bots, no clock)
+  startPractice(human, role) {
+    this.practice = role;
+    human.team = RED; human.inLobby = true; human.joinedAt = Date.now();
+    const mate = this.addPlayer('Buddy Bot', { bot: true }), o1 = this.addPlayer('Bot Yeti', { bot: true }), o2 = this.addPlayer('Bot Seal', { bot: true });
+    mate.team = RED; o1.team = BLUE; o2.team = BLUE;
+    this.round = 0; this.results = []; this.firstStriker = role === 'striker' ? RED : BLUE;
+    this.nextRound();
+  }
+
   tryStart(p) {
     if (this.phase !== 'lobby' || !p.admin) return;
     const r = this.list(RED).length, b = this.list(BLUE).length;
@@ -124,6 +135,7 @@ export class Room {
     else striker = Math.random() < 0.5 ? RED : BLUE;
     this.roles = { [striker]: 'striker', [other(striker)]: 'defender' };
     this.setupWorld();
+    if (this.practice) { this.practiceWorld(); this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; this.introMsg = null; return; }   // no intro screen, no clock
     this.phase = 'intro'; this.phaseT = C.INTRO;
     const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
     this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
@@ -174,6 +186,13 @@ export class Room {
       p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
       p.aim = p.face; p.moving = false; p.ai = {};
     }
+  }
+
+  practiceWorld() {
+    const w = this.w; w.time = 99999;                       // no clock, so no weather either
+    const mine = [...this.players.values()].filter((p) => p.team === RED), foes = [...this.players.values()].filter((p) => p.team === BLUE);
+    mine.forEach((p, i) => { p.x = -12 + i * 1.5; p.y = this.practice === 'striker' ? 3 - i * 6 : 4 - i * 2; p.face = 0; p.aim = 0; });
+    if (this.practice === 'defender') foes.forEach((p, i) => { p.x = 9 + i * 2.5; p.y = i ? 6 : -4; p.face = Math.PI; p.aim = Math.PI; });   // easy targets, not far away
   }
 
   startPlaying() {
@@ -327,14 +346,14 @@ export class Room {
     if (!f) return;
     const sp = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, p.charge);
     f.vx = Math.cos(p.aim) * sp; f.vy = Math.sin(p.aim) * sp; f.harmless = false; f.by = p.team; f.stuckT = 0;
-    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 0, p.name);
+    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
   }
   strikerKick(p) {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
     if (!f) return;
     const a = p.face;
     f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.harmless = true; f.by = p.team; f.stuckT = 0;
-    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 0, p.name);
+    p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 4, p.name);
   }
 
   dropCarry(p) {
@@ -386,18 +405,27 @@ export class Room {
     const w = this.w, T = w.tower, places = [];
     for (const p of this.players.values()) {
       const act = !!p.input.act;
-      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; p.lock = null; p.needRel = act; p.actWas = act; p.actLatch = false; continue; }
+      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; p.lock = null; p.needRel = act; p.actWas = act; p.actLatch = false; p.holdT = 0; p.relT = 0; continue; }
       const edge = (act && !p.actWas) || p.actLatch;     // actLatch: a tap shorter than one tick is not lost
       p.actWas = act; p.actLatch = false;
       if (edge) { p.edgeT = 0.22; p.needRel = false; }
-      if (!act) { p.lock = null; p.needRel = false; p.prog = 0; }
+      p.holdT = act ? p.holdT + dt : 0;
+      // a finger that slips off the button for less than 0.15 s does NOT cancel a hold in progress (progress just pauses)
+      let held = act;
+      if (act) p.relT = 0;
+      else if (p.lock && p.relT < 0.15) { p.relT += dt; held = true; }
+      if (!held) { p.lock = null; p.needRel = false; p.prog = 0; p.relT = 0; }
       let j = null;
       if (p.lock) { j = this.lockJob(p); if (!j) { p.lock = null; p.prog = 0; p.needRel = true; } }     // impossible now: stop, press again
       if (!j) j = this.jobFor(p);
       p.job = j.job;
       const hold = j.job === JOB.thaw || j.job === JOB.place || j.job === JOB.takeoff;
-      if (!p.lock && act && !p.needRel && hold) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
-      if (p.lock) {
+      // carrying a stone next to a frozen friend: a quick TAP drops the stone, holding (0.22 s+) thaws
+      const tapDrop = j.job === JOB.thaw && p.carry > 0;
+      if (tapDrop && !act && p.edgeT > 0 && !p.lock) { this.doDrop(p); p.edgeT = 0; continue; }
+      if (!p.lock && act && !p.needRel && hold && !(tapDrop && p.holdT < 0.22)) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
+      if (p.lock && !act) { /* finger lifted a moment ago: wait */ }
+      else if (p.lock) {
         if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
         else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
         else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
@@ -405,11 +433,8 @@ export class Room {
         p.prog = 0;
         if ((j.job === JOB.pickup || j.job === JOB.drop) && p.edgeT > 0) {
           p.edgeT = 0; p.needRel = act;                  // one press = one pick up / drop
-          if (j.job === JOB.pickup) { w.stones.splice(w.stones.indexOf(j.stone), 1); p.carry = j.stone.n; this.ev('pickup', p.x, p.y, j.stone.n, p.name); }
-          else {
-            const a = p.face, s = { n: p.carry, x: p.x + Math.cos(a) * 0.55, y: p.y + Math.sin(a) * 0.55, fly: 0 };
-            this.clampStone(s); w.stones.push(s); p.carry = 0; this.ev('drop', s.x, s.y, s.n, p.name);
-          }
+          if (j.job === JOB.pickup) { w.stones.splice(w.stones.indexOf(j.stone), 1); p.carry = j.stone.n; p.needRel = false; this.ev('pickup', p.x, p.y, j.stone.n, p.name); }   // thumb still down? walking into the ring and holding places it
+          else this.doDrop(p);
         }
       }
     }
@@ -418,6 +443,12 @@ export class Room {
       p.prog = 0; p.lock = null; p.needRel = true;
       if (T.stones.length < 7 && p.carry) { T.stones.push(p.carry); this.ev('place', 0, 0, p.carry, p.name); p.carry = 0; }
     }
+  }
+
+  doDrop(p) {
+    const w = this.w, a = p.face, s = { n: p.carry, x: p.x + Math.cos(a) * 0.55, y: p.y + Math.sin(a) * 0.55, fly: 0 };
+    this.clampStone(s); w.stones.push(s); p.carry = 0; this.ev('drop', s.x, s.y, s.n, p.name);
+    p.needRel = !!p.input.act;
   }
 
   clampStone(s) {
@@ -499,7 +530,7 @@ export class Room {
     if (!fast) return;                       // slow / harmless frisbees touch nobody
     for (const p of this.players.values()) {
       if (!this.striker(p) || !p.connected) continue;
-      const dx = f.x - p.x, dy = f.y - p.y, d = hyp(dx, dy), m = C.PLAYER_R + R * 0.8;
+      const dx = f.x - p.x, dy = f.y - p.y, d = hyp(dx, dy), m = C.HIT_R + R * 0.8;
       if (d >= m) continue;
       const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
       if (p.frozen > 0 || p.shield > 0) {   // ice block or shield: the frisbee bounces off
@@ -537,6 +568,7 @@ export class Room {
 
   afterEnding() {
     const res = this.results[this.results.length - 1];
+    if (this.practice) return this.finishPractice();
     if (this.round >= C.ROUNDS) return this.finishMatch(null, 'normal');
     this.phase = 'roundEnd'; this.phaseT = C.NEXT_AUTO;
     for (const p of this.players.values()) p.ready = false;
@@ -545,6 +577,11 @@ export class Room {
       res: { standing: res.standing, timeLeft: res.timeLeft, frozen: res.frozen, built: res.built, strikerTeam: res.strikerTeam, reason: res.reason },
     };
     this.broadcast(this.roundEndMsg);
+  }
+
+  finishPractice() {
+    this.phase = 'final'; this.final = null;
+    this.broadcast({ t: 'practiceEnd', reason: this.endReason, role: this.practice, standing: this.towerStanding(), freezes: this.w.stat.freezes });
   }
 
   finishMatch(forcedWinner, why) {

@@ -13,14 +13,14 @@ export function botThink(room, p, dt) {
   const inp = p.input, ai = p.ai, w = room.w;
   inp.mx = 0; inp.my = 0; inp.kick = false; inp.act = false;
   if (p.frozen > 0 || !w || process.env.SS_DUMB) return;   // SS_DUMB: test only, bots stand still
-  ai.cool = Math.max(0, (ai.cool || 0) - dt);
+  ai.cool = Math.max(0, (ai.cool ?? (room.practice ? 6 : 0)) - dt);   // practice: the first kick comes after 6 s
   if (room.roles[p.team] === 'striker') striker(room, p, inp, ai, w); else defender(room, p, inp, ai, w);
 }
 
 function striker(room, p, inp, ai, w) {
   const T = w.tower;
-  // dodge fast frisbees coming my way
-  for (const f of w.frisbees) {
+  // dodge fast frisbees coming my way (not in practice: the Strikers stand still, so a Defender can learn to hit them)
+  if (!room.practice) for (const f of w.frisbees) {
     const sp = hyp(f.vx, f.vy); if (sp < C.FAST || f.harmless) continue;
     const rx = p.x - f.x, ry = p.y - f.y, t = (rx * f.vx + ry * f.vy) / (sp * sp);
     if (t > 0 && t < 1.1 && p.shield <= 0) {
@@ -33,6 +33,7 @@ function striker(room, p, inp, ai, w) {
   let fr = null, bd = 99;
   for (const q of room.players.values()) if (q !== p && q.team === p.team && q.frozen > 0 && q.connected) { const d = hyp(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; fr = q; } }
   if (fr && bd < 40) { const d = go(inp, p, fr.x, fr.y, 0.9); if (d < C.REACH + 0.3) inp.act = !p.needRel; return; }
+  if (room.practice) return;               // practice: the helper only thaws, the learner does the building
   const wrong = room.towerWrong(), needed = 7 - T.stones.length;
   if (wrong && !p.carry) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
   if (p.carry) {
@@ -47,11 +48,12 @@ function striker(room, p, inp, ai, w) {
 }
 
 function defender(room, p, inp, ai, w) {
+  if (room.practice && p.team === 'red') return;      // practice: the helper on the learner's team stays out of the way
   const strikers = [...room.players.values()].filter((q) => room.roles[q.team] === 'striker' && q.connected);
   if (p.kickHeld) {
     inp.kick = p.charge < (ai.power || 0.7);
     inp.mx = Math.cos(ai.aim); inp.my = Math.sin(ai.aim);
-    if (!inp.kick) ai.cool = rnd(0.8, 1.6);
+    if (!inp.kick) ai.cool = room.practice ? rnd(5, 8) : rnd(0.8, 1.6);
     return;
   }
   if (ai.cool > 0 || !w.frisbees.length) return;
@@ -62,8 +64,8 @@ function defender(room, p, inp, ai, w) {
     let tg = null, td = 99;
     for (const q of strikers) { if (q.shield > 0 || q.frozen > 0) continue; const d = hyp(q.x - fr.x, q.y - fr.y); if (d < td) { td = d; tg = q; } }
     const tx = tg ? tg.x : 0, ty = tg ? tg.y : 0;
-    ai.aim = Math.atan2(ty - fr.y, tx - fr.x) + rnd(-0.12, 0.12);
-    ai.power = rnd(0.55, 1);
+    ai.aim = Math.atan2(ty - fr.y, tx - fr.x) + (room.practice ? rnd(-0.3, 0.3) : rnd(-0.12, 0.12));
+    ai.power = room.practice ? rnd(0.3, 0.6) : rnd(0.55, 1);        // practice: slower kicks that can be dodged
     inp.kick = true; inp.mx = Math.cos(ai.aim); inp.my = Math.sin(ai.aim);
     return;
   }

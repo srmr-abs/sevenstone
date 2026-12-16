@@ -18,9 +18,13 @@ await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 20000 }); 
 const me = () => p.evaluate(() => { const s = window.__S, l = s.snaps.at(-1); return l.p.find((q) => q.n === s.you); });
 const dbg = (o) => p.evaluate((o) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...o })), o);
 await dbg({ op: 'pos', x: -3, y: 5 }); await wait(300);
-const m0 = await me(); const j = await rect('#joystick');
-await touch('touchStart', [j]); await touch('touchMove', [[j[0] + 40, j[1]]]); await wait(1000);
-const m1 = await me(); await touch('touchEnd', []);
+const m0 = await me(); const home = await rect('#joystick');
+const j = [home[0] + 90, home[1] - 70];                      // floating joystick: touch somewhere else on the left side, the stick must appear THERE
+await touch('touchStart', [j]); await wait(100);
+const under = await rect('#joystick'); console.log('floating joystick appears under the thumb:', Math.hypot(under[0] - j[0], under[1] - j[1]) < 6 ? 'OK' : 'FAIL', under.map(Math.round), j.map(Math.round));
+await touch('touchMove', [[j[0] + 40, j[1]]]); await wait(1000);
+const m1 = await me(); await touch('touchEnd', []); await wait(100);
+const back = await rect('#joystick'); console.log('joystick returns home:', Math.hypot(back[0] - home[0], back[1] - home[1]) < 3 ? 'OK' : 'FAIL');
 console.log('joystick moved player', (m1.x - m0.x).toFixed(2), 'units to the right', m1.x > m0.x + 2 ? 'OK' : 'FAIL');
 await p.screenshot({ path: '/tmp/work/touch.png' });
 await dbg({ op: 'stones', list: [{ n: 4, x: m1.x + 0.6, y: m1.y }] }); await wait(300);

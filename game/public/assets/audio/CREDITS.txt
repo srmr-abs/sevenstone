@@ -1,0 +1,10 @@
+Seven Stone - recorded sounds
+=============================
+These sound effects come from the free "Kenney" asset packs, released under CC0 (public domain, no credit needed):
+  - Impact Sounds   (kenney.nl/assets/impact-sounds)
+  - Interface Sounds (kenney.nl/assets/interface-sounds)
+  - Digital Audio   (kenney.nl/assets/digital-audio)
+  - Music Jingles   (kenney.nl/assets/music-jingles)
+License: https://creativecommons.org/publicdomain/zero/1.0/
+They were trimmed, converted to mono 32 kHz WAV and level-matched. The file list is in manifest.json.
+Thank you, Kenney!

@@ -1,0 +1,112 @@
+{
+ "step": [
+  "step0.wav",
+  "step1.wav",
+  "step2.wav",
+  "step3.wav",
+  "step4.wav"
+ ],
+ "thump": [
+  "thump0.wav",
+  "thump1.wav",
+  "thump2.wav"
+ ],
+ "thudHeavy": [
+  "thudHeavy0.wav",
+  "thudHeavy1.wav"
+ ],
+ "tin": [
+  "tin0.wav",
+  "tin1.wav"
+ ],
+ "punch": [
+  "punch0.wav",
+  "punch1.wav"
+ ],
+ "punchHeavy": [
+  "punchHeavy0.wav",
+  "punchHeavy1.wav"
+ ],
+ "glassHeavy": [
+  "glassHeavy0.wav",
+  "glassHeavy1.wav"
+ ],
+ "glassMed": [
+  "glassMed0.wav",
+  "glassMed1.wav"
+ ],
+ "glassLight": [
+  "glassLight0.wav",
+  "glassLight1.wav"
+ ],
+ "generic": [
+  "generic0.wav",
+  "generic1.wav",
+  "generic2.wav"
+ ],
+ "stone": [
+  "stone0.wav",
+  "stone1.wav",
+  "stone2.wav"
+ ],
+ "plank": [
+  "plank0.wav"
+ ],
+ "metalLight": [
+  "metalLight0.wav",
+  "metalLight1.wav"
+ ],
+ "plateLight": [
+  "plateLight0.wav",
+  "plateLight1.wav"
+ ],
+ "bell": [
+  "bell0.wav"
+ ],
+ "click": [
+  "click0.wav",
+  "click1.wav"
+ ],
+ "select": [
+  "select0.wav",
+  "select1.wav"
+ ],
+ "tick": [
+  "tick0.wav",
+  "tick1.wav"
+ ],
+ "bong": [
+  "bong0.wav"
+ ],
+ "confirm": [
+  "confirm0.wav",
+  "confirm1.wav"
+ ],
+ "glassUI": [
+  "glassUI0.wav",
+  "glassUI1.wav"
+ ],
+ "error": [
+  "error0.wav"
+ ],
+ "powerUp": [
+  "powerUp0.wav",
+  "powerUp1.wav"
+ ],
+ "pep": [
+  "pep0.wav",
+  "pep1.wav"
+ ],
+ "winJ": [
+  "winJ0.wav"
+ ],
+ "winJ2": [
+  "winJ20.wav"
+ ],
+ "builtJ": [
+  "builtJ0.wav"
+ ],
+ "loseJ": [
+  "loseJ0.wav"
+ ]
+}

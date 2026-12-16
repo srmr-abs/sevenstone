@@ -10,7 +10,7 @@ import { Room } from './room.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
 const SPEED = Math.max(1, Math.floor(Number(process.env.SS_SPEED) || 1));   // test only: simulate faster than real time
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webmanifest': 'application/manifest+json' };
 
 const server = http.createServer((req, res) => {
   let url; try { url = decodeURIComponent((req.url || '/').split('?')[0]); } catch { res.writeHead(400); return res.end('Bad request'); }
@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
     const ext = path.extname(file).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' ? 'no-cache' : 'public, max-age=3600' });
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || ext === '.js' || ext === '.css' || ext === '.webmanifest' ? 'no-cache' : 'public, max-age=3600' });
     res.end(data);
   });
 });
@@ -49,6 +49,19 @@ wss.on('connection', (ws, req) => {
         ws.send(JSON.stringify({ t: 'created', code: r.code, name }));
         break;
       }
+      case 'practice': {                                  // one player + bots, no code, no clock
+        if (ws.room) return;
+        const name = cleanName(m.name);
+        if (!validName(name)) return err(ws, 'Please enter a name', 'name');
+        const role = m.role === 'defender' ? 'defender' : 'striker';
+        let code; do code = 'PRACTICE-' + (1000 + Math.floor(Math.random() * 9000)); while (rooms.has(code));
+        const r = new Room(code); rooms.set(code, r);
+        const pl = r.addPlayer(name, { admin: true }); pl.ws = ws; pl.connected = true; pl.joinedAt = Date.now();
+        ws.player = pl; ws.room = r;
+        r.startPractice(pl, role);
+        ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: true, team: pl.team, phase: r.phase, practice: role }));
+        break;
+      }
       case 'join': {
         const name = cleanName(m.name), code = String(m.code ?? '').trim().toUpperCase();
         if (!validName(name)) return err(ws, 'Please enter a username', 'name');
@@ -66,7 +79,7 @@ wss.on('connection', (ws, req) => {
         }
         pl.ws = ws; pl.connected = true; pl.inLobby = pl.inLobby || r.phase === 'lobby';
         ws.player = pl; ws.room = r;
-        ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: pl.admin, team: pl.team, phase: r.phase }));
+        ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: pl.admin, team: pl.team, phase: r.phase, practice: r.practice || null }));
         if (r.phase === 'lobby') r.sendLobby();
         else {                                              // coming back in the middle of a match
           if (r.phase === 'final') ws.send(JSON.stringify(r.final));
@@ -90,7 +103,7 @@ wss.on('connection', (ws, req) => {
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;
-      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p); if (!rr.connectedPlayers().some((q) => !q.bot)) rooms.delete(rr.code); } } break;
+      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p); if (!rr.connectedPlayers().some((q) => !q.bot)) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {
         const names = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
         const nm = names.find((n) => !room.players.has(n.toLowerCase()));
@@ -125,7 +138,7 @@ setInterval(() => {
     if (r.phase === 'lobby') r.sendLobby();
     const humans = [...r.players.values()].some((q) => q.connected && !q.bot);
     if (humans) r.lastActive = Date.now();
-    else if (Date.now() - r.lastActive > 10 * 60 * 1000) rooms.delete(code);
+    else if (Date.now() - r.lastActive > (r.practice ? 60 : 600) * 1000) rooms.delete(code);
   }
 }, 1000);
 

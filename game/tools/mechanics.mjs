@@ -28,7 +28,7 @@ const press = (p, on) => { p.input.act = on; };
   ok(r.w.frisbees[0].vx === 0, 'frisbee stops at the first Striker it touches'); }
 // ---- 2. slow / harmless frisbee does nothing
 { const { r, S, D } = setup(); const s = S[0]; put(s, 5, 6);
-  r.w.frisbees.push({ x: 8, y: 6, vx: -3, vy: 0, harmless: false, stuckT: 0 }); run(r, 1);
+  r.w.frisbees.push({ x: 8, y: 6, vx: -2.5, vy: 0, harmless: false, stuckT: 0 }); run(r, 1);
   ok(s.frozen === 0, 'slow frisbee is harmless');
   r.w.frisbees[0] = { x: 8, y: 6, vx: -12, vy: 0, harmless: true, stuckT: 0 }; run(r, 0.5);
   ok(s.frozen === 0, 'frisbee kicked by a Striker is harmless'); }
@@ -119,4 +119,42 @@ ok(C.ROUND_TIME === 300 && C.WARN_AT === 100, 'round is 300 s with the weather t
 ok(Math.floor(C.ROUND_TIME / C.P_TIME_PER) < 7 * C.P_STONE + 10, 'time bonus cannot beat the stones');
 // ---- 21. inputs are reset when play starts
 { const { r, S } = setup(); ok(S.every((p) => !p.input.act && !p.lock && !p.needRel), 'fresh round: no old input / lock left'); }
+// ---- 22. fair hits: a frisbee that visibly brushes a Striker counts; a clear miss does not
+for (const [off, hit] of [[0, true], [0.7, true], [-0.7, true], [1.4, false]]) {
+  const { r, S } = setup(); const s = S[0]; put(s, 0, 13.6);   // an open spot (no bush / rock on the line)
+  r.w.frisbees.push({ x: -5, y: 13.6 + off, vx: 9, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 1);
+  ok((s.frozen > 0) === hit, `frisbee passing ${off} units beside a Striker ${hit ? 'freezes' : 'misses'} him`); }
+// ---- 23. even the softest kick is dangerous for a good distance (a light kick is no longer a dud)
+{ const dist = (C.KICK_MIN * C.KICK_MIN - C.FAST * C.FAST) / (2 * C.FRICTION); ok(dist > 3.5, `softest kick stays dangerous for ${dist.toFixed(1)} units`); }
+// ---- 24. practice room: one human + 3 gentle bots, no intro, no clock, ends with a message (not a 3-round match)
+for (const role of ['striker', 'defender']) {
+  const r = new Room('PRACTICE-1'); const msgs = []; r.broadcast = (m) => msgs.push(m);
+  const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, role);
+  ok(r.phase === 'countdown' && !msgs.some((m) => m.t === 'intro'), `practice (${role}): goes straight to the countdown`);
+  ok(r.players.size === 4 && h.team === 'red' && r.roles.red === role, `practice (${role}): 1 human + 3 bots, I am the ${role}`);
+  for (let i = 0; i < 60 * 5 && r.phase !== 'playing'; i++) r.tick(DT);
+  ok(r.phase === 'playing' && r.w.time > 9000, `practice (${role}): plays with no clock`);
+  r.w.stones = []; r.w.tower.stones = [7, 6, 5, 4, 3, 2, 1];
+  for (let i = 0; i < 60 * 12 && r.phase !== 'final'; i++) r.tick(DT);
+  ok(r.phase === 'final' && msgs.some((m) => m.t === 'practiceEnd' && m.reason === 'built'), `practice (${role}): a built tower ends it with a practiceEnd message`);
+}
+{ const r = new Room('PRACTICE-2'); r.broadcast = () => {}; const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, 'striker');
+  for (let i = 0; i < 60 * 5 && r.phase !== 'playing'; i++) r.tick(DT);
+  run(r, 4); const buddy = r.players.get('buddy bot'), mine = h.carry;
+  ok(!buddy.carry && !r.w.tower.stones.length, 'practice: the helper does not build the tower for you'); }
+// ---- 25. real-phone habits: thumb stays down after pick-up, tiny finger slips, tap next to a frozen friend
+{ const { r, S } = setup(); const a = S[0]; put(a, 5, 0); r.w.stones.push({ n: 7, x: 5.3, y: 0, fly: 0 });
+  a.input = { mx: 0, my: 0, act: true, kick: false }; run(r, 0.2); ok(a.carry === 7, 'pick up with the thumb held down');
+  a.input.mx = -1; run(r, 1.2); a.input.mx = 0; run(r, 1.6);       // keeps holding ACTION all the way into the ring
+  ok(r.w.tower.stones.length === 1 && !a.carry, 'keep holding after pick-up: walking into the ring and holding still PLACES the stone'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); a.carry = 7;
+  press(a, true); run(r, 0.6); press(a, false); run(r, 0.1); press(a, true); run(r, 0.6);
+  ok(r.w.tower.stones.length === 1, 'a finger slip of 0.1 s does not cancel the placing hold');
+  const b = setup(); const c = b.S[0]; put(c, 0, 1.6); c.carry = 7; press(c, true); run(b.r, 0.6); press(c, false); run(b.r, 0.5); press(c, true); run(b.r, 0.6);
+  ok(b.r.w.tower.stones.length === 0, 'a real release (0.5 s) does cancel it'); }
+{ const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8; a.carry = 4;
+  press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
+  ok(!a.carry && r.w.stones.length === 1 && b.frozen > 0, 'tap next to a frozen friend while carrying: drops the stone');
+  press(a, true); run(r, 0.3); ok(a.prog > 0.1 && b.frozen > 0, 'holding there still thaws'); }
+
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

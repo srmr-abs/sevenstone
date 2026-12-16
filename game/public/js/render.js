@@ -4,9 +4,9 @@ import { C, OBSTACLES } from '/shared/constants.js';
 export const W = 1536, H = 864;
 const Y0 = 292, Y1 = 872;        // screen rows of the far / near edge of the visible floor window
 const S0 = 0.62;                 // sprite scale at the far edge (1.0 at the near edge)
-const SX = 80;                   // px per world unit at the near edge
-const BASE_H = 137;              // player height (px) at the near edge (was 196: players are smaller now)
-const VD = 15.1, VP = 0.45;      // visible depth (world units) and where YOU stand in it (0 = far edge, 1 = near edge)
+const SX = 72;                   // px per world unit at the near edge (a little zoomed out: you see more of the arena)
+const BASE_H = 104;              // player height (px) at the near edge (196 -> 137 -> 104: players are small, the arena is big)
+const VD = 16.5, VP = 0.45;      // visible depth (world units) and where YOU stand in it (0 = far edge, 1 = near edge)
 const K0 = S0 + (1 - S0) / 2;
 const hyp = Math.hypot;
 
@@ -66,10 +66,9 @@ const DECOR = (() => {
 })();
 
 // what covers the game picture (px on the 1536 x 864 stage): joystick, KICK, ACTION and the mini map
-export const MINI = { x: 648, y: 688, w: 240, h: 168 };      // 240 / 40 = 168 / 28 = 6 px per world unit
-const BLOCK = [
-  { x0: 62, y0: 598, x1: 280, y1: 816 }, { x0: 1176, y0: 676, x1: 1338, y1: 838 }, { x0: 1344, y0: 676, x1: 1506, y1: 838 },
-  { x0: MINI.x - 4, y0: MINI.y - 4, x1: MINI.x + MINI.w + 4, y1: MINI.y + MINI.h + 4 },
+export const MINI = { x: 18, y: 18, w: 190, h: 133 };      // top left, in the sky (never on the playing floor). 190 / 40 = 133 / 28 = 4.75 px per world unit
+const BLOCK = [      // the controls in their home place (the joystick floats to wherever the thumb is)
+  { x0: 40, y0: 664, x1: 210, y1: 834 }, { x0: 1244, y0: 716, x1: 1356, y1: 828 }, { x0: 1370, y0: 698, x1: 1502, y1: 830 },
 ];
 const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
@@ -123,7 +122,6 @@ export class Renderer {
     V.players.forEach((p) => { if (p.on) add(p.x, p.y + 0.02, () => this.player(V, p, now), 100); });
     ents.sort((a, b) => a.y - b.y).forEach((e) => { ctx.globalAlpha = e.a; e.f(); ctx.globalAlpha = 1; });
     this.hiddenGlow(V, now);
-    this.aim(V, now);
     this.tags(V, now);
     this.weatherFx(V, now, dt);
     this.fx(dt);
@@ -240,7 +238,7 @@ export class Renderer {
     // YOU ring
     const me = V.me;
     if (me && me.on) {
-      const P = proj(me.x, me.y), rx = rad(0.62, me.y), ry = rx * 0.4;
+      const P = proj(me.x, me.y), rx = rad(0.52, me.y), ry = rx * 0.4;
       ctx.save(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, rx, ry, 0, 0, 6.3); ctx.stroke();
       ctx.globalAlpha = .35; ctx.lineWidth = 10; ctx.stroke(); ctx.restore();
@@ -296,7 +294,12 @@ export class Renderer {
 
   frisbee(f, now) {
     const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee.png'], w = rad(0.82, f.y), h = w * im.height / im.width;
-    const sp = hyp(f.vx, f.vy), fast = sp >= C.FAST;
+    const sp = hyp(f.vx, f.vy), danger = sp >= C.FAST && !f.h, fast = sp >= C.FAST;
+    if (danger) {   // RED = it freezes a Striker it touches. The red pad on the floor is the real size of the hit zone.
+      const rx = rad(C.HIT_R + 0.1, f.y), pulse = 0.75 + 0.25 * Math.sin(now * 14);
+      ctx.save(); ctx.globalAlpha = 0.8 * pulse; ctx.fillStyle = 'rgba(255,60,50,.5)'; ctx.strokeStyle = 'rgba(255,200,190,.95)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, rx * 0.42, 0, 0, 6.3); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
     if (sp > 1.5) {   // trail
       const Q = proj(f.x - f.vx * 0.05, f.y - f.vy * 0.05);
       for (let i = 1; i <= 6; i++) { const t = i / 6, X = P.x + (Q.x - P.x) * t * 3, Y = P.y + (Q.y - P.y) * t * 3; ctx.globalAlpha = 0.35 * (1 - t); ctx.drawImage(im, X - w * (1 - t * .3) / 2, Y - h * 0.8 - 8, w * (1 - t * .3), h * (1 - t * .3)); }
@@ -304,7 +307,7 @@ export class Renderer {
     }
     const lift = (fast ? 10 : 4) * P.s + Math.sin(now * 3 + f.x) * 1.5;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(P.x, P.y - lift - 4, 2, P.x, P.y - lift - 4, w * 0.95); g.addColorStop(0, fast ? 'rgba(120,230,255,.75)' : 'rgba(100,210,255,.5)'); g.addColorStop(1, 'rgba(80,190,255,0)');
+    const g = ctx.createRadialGradient(P.x, P.y - lift - 4, 2, P.x, P.y - lift - 4, w * 0.95); g.addColorStop(0, danger ? 'rgba(255,110,90,.85)' : 'rgba(100,210,255,.5)'); g.addColorStop(1, danger ? 'rgba(255,80,60,0)' : 'rgba(80,190,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(P.x, P.y - lift - 4, w * 0.95, 0, 6.3); ctx.fill(); ctx.restore();
     ctx.drawImage(im, P.x - w / 2, P.y - h * 0.85 - lift, w, h);
     if (f.sk > 0) {   // stuck in the big circle: shows a small timer ring
@@ -354,7 +357,7 @@ export class Renderer {
     if (opts.glow) return;
     // carried stone
     if (p.c) {
-      const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.7, p.y), shh = sw * sim.height / sim.width;
+      const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
       ctx.drawImage(sim, P.x - sw / 2 + (fl ? -1 : 1) * w * 0.02, P.y - h + bob - shh * 0.55 + sc * 14, sw, shh);
       p.top = P.y - h - shh * 0.4;
     } else p.top = P.y - h;
@@ -364,7 +367,7 @@ export class Renderer {
     }
     // progress ring for hold actions
     if (p.pr > 0.01 && p.pr < 1) {
-      const rx = rad(0.7, p.y), ry = rx * 0.4;
+      const rx = rad(0.58, p.y), ry = rx * 0.4;
       ctx.save(); ctx.lineWidth = 6; ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
       ctx.strokeStyle = p.j === 5 ? '#29b6f6' : '#ffe14a';
@@ -391,7 +394,7 @@ export class Renderer {
   thawRing(V, p, now) {
     const ctx = this.ctx; let prog = 0;
     for (const q of V.players) if (q.j === 5 && q.tm === p.tm && q !== p && hyp(q.x - p.x, q.y - p.y) < 2.1) prog = Math.max(prog, q.pr);
-    const P = proj(p.x, p.y), rx = rad(0.78, p.y), ry = rx * 0.4;
+    const P = proj(p.x, p.y), rx = rad(0.66, p.y), ry = rx * 0.4;
     ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(210,245,255,.55)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
     if (prog > 0) { ctx.strokeStyle = '#29b6f6'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + prog * 6.283); ctx.stroke(); }
@@ -461,46 +464,65 @@ export class Renderer {
     ctx.save(); ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(10,30,70,.45)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
     ctx.strokeStyle = col; ctx.lineWidth = lw - 2; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke(); ctx.restore();
   }
+  // dotted line from frisbee f in direction (dx,dy). sp0 = speed it will leave with. Bright dots = still dangerous (freezes a Striker), grey dots = it is only rolling.
+  trajectory(f, dx, dy, sp0, now, harmless) {
+    const ctx = this.ctx, t = this.bounceT(f, dx, dy), total = sp0 * sp0 / (2 * C.FRICTION);
+    const dang = harmless ? 0 : Math.max(0, (sp0 * sp0 - C.FAST * C.FAST) / (2 * C.FRICTION));
+    const len = Math.min(t, total), step = 0.6, off = (now * 1.6) % step, n = Math.min(60, Math.floor((len + off) / step));
+    ctx.save();
+    for (let i = 0; i <= n; i++) {
+      const d = i * step - off; if (d < 0.35 || d > len) continue;
+      const Q = proj(f.x + dx * d, f.y + dy * d); if (!seen(Q, 40)) continue;
+      const r = 8 * Q.s + 2.5, hot = d <= dang;
+      ctx.fillStyle = 'rgba(8,25,60,.6)'; ctx.beginPath(); ctx.ellipse(Q.x, Q.y - 4, r + 3.5, (r + 3.5) * 0.85, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = hot ? '#ffffff' : 'rgba(170,200,235,.95)'; ctx.beginPath(); ctx.ellipse(Q.x, Q.y - 4, r, r * 0.85, 0, 0, 6.3); ctx.fill();
+      if (hot) { ctx.strokeStyle = '#ff6a55'; ctx.lineWidth = 2.5; ctx.stroke(); }
+    }
+    const E = proj(f.x + dx * len, f.y + dy * len), s2 = 14 * E.s + 6;
+    if (len >= t - 0.01) {   // hits a wall / bush / rock / the tower here
+      ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(E.x - s2, E.y - s2 * 0.6); ctx.lineTo(E.x + s2, E.y + s2 * 0.6); ctx.moveTo(E.x + s2, E.y - s2 * 0.6); ctx.lineTo(E.x - s2, E.y + s2 * 0.6);
+      ctx.strokeStyle = 'rgba(8,25,60,.8)'; ctx.lineWidth = 9; ctx.stroke(); ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 5; ctx.stroke();
+    } else {                 // it stops rolling here
+      ctx.strokeStyle = 'rgba(8,25,60,.8)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.ellipse(E.x, E.y, s2, s2 * 0.45, 0, 0, 6.3); ctx.stroke(); ctx.strokeStyle = '#bcd6f2'; ctx.lineWidth = 4; ctx.stroke();
+    }
+    ctx.restore();
+  }
   aim(V, now) {
     const me = V.me, L = V.local, ctx = this.ctx; if (!me || !me.on || me.fz > 0 || V.ph !== 'playing') return;
     let best = null, bd = 1e9;
     for (const f of V.frisbees) { const d = hyp(f.x - me.x, f.y - me.y); if (d < bd) { bd = d; best = f; } }
     const reach = !!best && bd < C.KICK_REACH && hyp(best.vx, best.vy) < 2.5;        // same rule as the server (nearestFrisbee)
-    if (reach && !(L && L.kick)) this.ring(best, 'rgba(255,240,140,.95)', now);        // "you can kick this one"  (Defenders and Strikers)
-    if (!L || !L.kick) return;
-    const role = V.roles[me.tm]; if (role !== 'defender') return;
+    const held = !!(L && L.kick), role = V.roles[me.tm];
+    if (reach && !held) this.ring(best, 'rgba(255,240,140,.95)', now);                  // "you can kick this one"  (Defenders and Strikers)
+    if (role === 'striker') {                                                          // Striker: a kick goes the way you face (and it is harmless)
+      if (reach) this.trajectory(best, Math.cos(me.f), Math.sin(me.f), C.STRIKER_KICK, now, true);
+      return;
+    }
+    if (!held) return;
     const a = L.aim, dx = Math.cos(a), dy = Math.sin(a), ch = L.charge, col = reach ? '#ffffff' : '#ff8a8a';
     // 1. an arrow from the player's feet: always there, so you always see which way you aim
     const A = proj(me.x, me.y), len = 2.4 + 1.6 * ch;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const T = proj(me.x + dx * len, me.y + dy * len), B0 = proj(me.x + dx * 0.7, me.y + dy * 0.7);
     ctx.setLineDash([14, 11]); ctx.lineDashOffset = -now * 30;
-    ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke();
-    ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke(); ctx.setLineDash([]);
-    const ang = Math.atan2(T.y - B0.y, T.x - B0.x), hs = 24;     // arrow head
-    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(10,30,70,.6)'; ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(10,30,70,.6)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(B0.x, B0.y - 6); ctx.lineTo(T.x, T.y - 6); ctx.stroke(); ctx.setLineDash([]);
+    const ang = Math.atan2(T.y - B0.y, T.x - B0.x), hs = 30;     // arrow head
+    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(10,30,70,.7)'; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(T.x + Math.cos(ang) * hs * 0.6, T.y - 6 + Math.sin(ang) * hs * 0.6); ctx.lineTo(T.x + Math.cos(ang + 2.5) * hs, T.y - 6 + Math.sin(ang + 2.5) * hs); ctx.lineTo(T.x + Math.cos(ang - 2.5) * hs, T.y - 6 + Math.sin(ang - 2.5) * hs); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
     if (!reach) {          // not close enough to a frisbee: say so (and say which one is nearest)
-      ctx.save(); ctx.font = '800 24px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffb0b8';
+      ctx.save(); ctx.font = '800 26px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffd0d5';
       const txt = best ? (bd < C.KICK_REACH ? 'FRISBEE TOO FAST' : 'GET CLOSER TO A FRISBEE') : 'NO FRISBEE'; const y = A.y + 34;
       ctx.strokeText(txt, A.x, y); ctx.fillText(txt, A.x, y); ctx.restore();
       if (best && bd < C.KICK_REACH * 3) this.ring(best, 'rgba(255,140,140,.9)', now, 5);
       return;
     }
-    // 2. charge ring around the frisbee + dotted line up to the first bounce
+    // 2. charge ring around the frisbee + dotted line: as long as the kick will really fly with this much power
     const P = proj(best.x, best.y), rx = rad(0.8, best.y), ry = rx * 0.42;
-    ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
+    ctx.save(); ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,30,70,.55)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
     ctx.strokeStyle = `hsl(${55 - ch * 55},100%,58%)`; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.max(0.03, ch) * 6.283); ctx.stroke(); ctx.restore();
-    const t = this.bounceT(best, dx, dy), n = Math.min(60, Math.floor(t / 0.5));
-    for (let i = 1; i <= n; i++) {
-      const Q = proj(best.x + dx * i * 0.5, best.y + dy * i * 0.5); if (!seen(Q, 40)) continue; const r = 5 * Q.s + 1.5;
-      ctx.fillStyle = 'rgba(120,225,255,.35)'; ctx.beginPath(); ctx.arc(Q.x, Q.y - 4, r + 3, 0, 6.3); ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${0.95 - i / (n + 2) * 0.35})`; ctx.beginPath(); ctx.ellipse(Q.x, Q.y - 4, r, r * 0.8, 0, 0, 6.3); ctx.fill();
-    }
-    const E = proj(best.x + dx * t, best.y + dy * t), s = 14 * E.s + 6;   // bounce marker
-    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(E.x - s, E.y - s * 0.6); ctx.lineTo(E.x + s, E.y + s * 0.6); ctx.moveTo(E.x + s, E.y - s * 0.6); ctx.lineTo(E.x - s, E.y + s * 0.6); ctx.stroke();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    this.trajectory(best, dx, dy, C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, ch), now, false);
   }
 
   // =============================================================== OVERLAY (above the controls)
@@ -509,9 +531,11 @@ export class Renderer {
   overlay(V, now, dt) {
     const ctx = this.octx; ctx.setTransform(this.k, 0, 0, this.k, 0, 0); ctx.clearRect(0, 0, W, H);
     if (!V || !V.ready || !V.me) return;
-    this.minimap(V, now);                // first, so a marker for a frisbee UNDER the mini map is drawn on top of it
+    if (V.ph !== 'countdown') this.minimap(V, now);
+    { const c0 = this.ctx; this.ctx = this.octx; try { this.aim(V, now); } finally { this.ctx = c0; } }      // the kick aim is drawn ABOVE the controls: a button can never hide it
     this.pingTick(V, now, dt);
     this.hiddenMarks(V, now);
+    this.targetMark(V, now);
     this.arrows(V, now);
   }
 
@@ -542,6 +566,18 @@ export class Renderer {
     V.frisbees.forEach((f) => mark(f, '#4fe3ff', 12));
     V.stones.forEach((s) => { if (s.fl <= 0) mark(s, '#ffe14a', 8); });
   }
+  // practice: a big gold arrow over the thing the coach is talking about
+  targetMark(V, now) {
+    const t = this.tgt; if (!t) return;
+    const ctx = this.octx, P = proj(t.x, t.y); if (!seen(P, -10) || P.y > H || P.y < Y0 - 60) return;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 6), bob = 8 * Math.abs(Math.sin(now * 5)), ay = P.y - (t.lift || 70) - bob;
+    ctx.save(); ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(10,30,70,.7)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, 34 + 8 * pulse, 15 + 3 * pulse, 0, 0, 6.3); ctx.stroke();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#ffd24a'; ctx.stroke();
+    ctx.fillStyle = '#ffd24a'; ctx.strokeStyle = 'rgba(10,30,70,.85)'; ctx.lineWidth = 5; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(P.x, ay + 26); ctx.lineTo(P.x - 22, ay - 6); ctx.lineTo(P.x - 8, ay - 6); ctx.lineTo(P.x - 8, ay - 28); ctx.lineTo(P.x + 8, ay - 28); ctx.lineTo(P.x + 8, ay - 6); ctx.lineTo(P.x + 22, ay - 6); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+  setTarget(t) { this.tgt = t; }
   pingTick(V, now, dt) {      // a short ring where a frisbee has just come to rest
     const ctx = this.octx;
     V.frisbees.forEach((f, i) => { const sp = hyp(f.vx, f.vy), was = this.frPrev[i] || 0; if (was > 0.6 && sp < 0.15) this.pings.push({ x: f.x, y: f.y, t: 0 }); this.frPrev[i] = sp; });
@@ -555,16 +591,18 @@ export class Renderer {
     const ctx = this.octx, me = V.me, role = V.roles[me.tm], list = [];
     const near = (arr, n) => arr.map((o) => ({ o, d: hyp(o.x - me.x, o.y - me.y) })).sort((a, b) => a.d - b.d).slice(0, n).map((e) => e.o);
     V.frisbees.forEach((f) => list.push({ x: f.x, y: f.y, c: '#4fe3ff', t: 'frisbee' }));
+    if (this.tgt) list.push({ x: this.tgt.x, y: this.tgt.y, c: '#ffd24a', t: 'target' });
     if (role === 'striker') {
       list.push({ x: 0, y: 0, c: '#ffd24a', t: 'tower' });
       V.players.forEach((p) => { if (p.on && p.tm === me.tm && p.fz > 0) list.push({ x: p.x, y: p.y, c: '#9fe8ff', t: 'frozen' }); });
       if (!me.c) near(V.stones.filter((s) => s.fl <= 0), 2).forEach((s) => list.push({ x: s.x, y: s.y, c: '#ffffff', t: 'stone' }));
     }
+    if (role === 'defender') near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 2).forEach((p) => list.push({ x: p.x, y: p.y, c: p.tm === 'red' ? '#ff6a5c' : '#5aaeff', t: 'striker' }));
     const cx = W / 2, cy = 470, X0 = 54, X1 = W - 54, Y0a = 200, Y1a = 610;
     for (const a of list) {
       const P = proj(a.x, a.y);
       if (P.v > 0.02 && P.v < 1.02 && P.x > 20 && P.x < W - 20) continue;           // already on the screen
-      const dx = (a.x - me.x) * 80, dy = (a.y - me.y) * 42, l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      const dx = (a.x - me.x) * 72, dy = (a.y - me.y) * 36, l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
       let k = 1e9; if (ux > 0) k = Math.min(k, (X1 - cx) / ux); else if (ux < 0) k = Math.min(k, (X0 - cx) / ux);
       if (uy > 0) k = Math.min(k, (Y1a - cy) / uy); else if (uy < 0) k = Math.min(k, (Y0a - cy) / uy);
       const x = cx + ux * k, y = cy + uy * k, ang = Math.atan2(uy, ux), dist = Math.round(hyp(a.x - me.x, a.y - me.y));
@@ -600,6 +638,12 @@ export class Renderer {
       if (p.fz > 0) { ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(now * 5)); ctx.fillStyle = '#c8f2ff'; ctx.strokeStyle = '#1e90d6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = '#1e90d6'; ctx.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 1.047; ctx.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); ctx.lineTo(x - Math.cos(a) * 4, y - Math.sin(a) * 4); } ctx.stroke(); ctx.globalAlpha = 1; }
       else { ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    }
+    // Defenders also see the Strikers (the people they must hit); Strikers never see the Defenders
+    if (V.roles[me.tm] === 'defender') for (const p of V.players) {
+      if (!p.on || p.tm === me.tm) continue;
+      const x = mx(p.x), y = my(p.y), col = p.tm === 'red' ? '#ff5a4d' : '#4aa0f5';
+      ctx.fillStyle = p.fz > 0 ? '#c8f2ff' : col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5.5, y + 4); ctx.lineTo(x - 5.5, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     // me
     { const x = mx(me.x), y = my(me.y), r = 5 + 1.5 * Math.sin(now * 6); ctx.strokeStyle = 'rgba(255,225,70,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, 6.3); ctx.stroke();

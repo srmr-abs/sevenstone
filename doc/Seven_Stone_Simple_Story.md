@@ -86,9 +86,9 @@
     | 5 | 2 |
     | 6 | 3 |
 
-    The frisbees lie on the floor, so nobody has to pick them up. A Defender walks next to a frisbee and uses the **Kick** button. **Hold it to charge** (the longer you hold, the stronger the kick). An **aim line** on the floor shows where the frisbee will go, **until its first bounce off a wall**. Choose the direction, let go, and the frisbee slides away.
+    The frisbees lie on the floor, so nobody has to pick them up. A Defender walks next to a frisbee and uses the **Kick** button. **Hold it to charge** (the longer you hold, the stronger the kick). An **aim line** of dots on the floor shows where the frisbee will go, **until its first bounce** (it is drawn on top of everything, so a button can never hide it). The line is as long as the kick will really fly: **bright dots with a red edge = still dangerous**, **grey dots = it only rolls**. On a phone you can aim with the joystick **or by dragging the KICK button** in the direction you want. Choose the direction, let go, and the frisbee slides away. A Striker who stands next to a frisbee sees a (grey, harmless) preview line in the direction he faces.
     A kicked frisbee goes in a straight line. It **bounces off the arena walls** and **slowly gets slower** until it stops. It **stops at the first Striker or the tower it touches**. A **snow bush or a rock blocks it**: the frisbee **bounces off** it and moves away in another direction, like it does at a wall. It never hits two players with one kick.
-    **Only a fast frisbee is dangerous.** A fast frisbee freezes a Striker or knocks down the tower. A **slow or stopped frisbee is harmless**. You can stand right next to it, and it does nothing.
+    **Only a fast frisbee is dangerous.** A fast frisbee freezes a Striker or knocks down the tower. A dangerous frisbee has a **red glow and a red pad on the floor** (the pad is the real hit size, so what you see touching you is a hit). Even the softest kick stays dangerous for about 3.7 steps; a hard kick for about 30. A **slow or stopped frisbee is harmless** (blue glow). You can stand right next to it, and it does nothing.
     **Strikers cannot pick frisbees up, but they can kick one that is lying near them.** A Striker uses the **Kick** button to send a frisbee far away, so the Defenders must **run after it**.
     **If a frisbee stops inside the big dashed circle, it comes out by itself.** Defenders cannot go in, so after **3 seconds** the frisbee is pushed out to the **edge of the circle**. Now a Defender can kick it again.
 
@@ -171,12 +171,61 @@ There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 ## The big arena, the camera and the mini map
 
 - **The arena is big** (about 40 x 28 steps; the first version was 18 x 15). The screen shows **only the area around you**: the camera follows your player. Near a wall the camera stops, and there is snow bank, pine trees and crystals outside the wall.
-- **Players are smaller** (about 30%), so there is room to run and to hide.
+- **Players are small** (the picture is about half of the first version), so there is room to run and to hide. The camera is a little zoomed out so you see more of the arena. Only the picture is small: a frisbee that visibly touches a Striker freezes him.
 - **Walk in any direction** (360 degrees), like in Among Us. The picture only **flips left or right**: it faces the last way you walked sideways. Walking up or down keeps the facing, with a small lean.
 - **You stop exactly where you let go.** Your own player moves on your own phone at once, and the server only corrects small differences.
-- **The mini map** (bottom centre) shows **only: you (yellow dot and a box for what the camera sees), your teammates, the stones lying on the ground, and the frisbees**. It **never shows the other team**. A frozen teammate blinks. The big circle and the tower are drawn faintly so you can find your way.
-- **Arrows at the edge of the screen** point to what is off the screen: the frisbees, and for Strikers also the tower, a frozen teammate and the two nearest stones. The number is the distance. Never the other team.
+- **The mini map** (top left, in the sky, so it never covers the floor) shows **you (yellow dot and a box for what the camera sees), your teammates, the stones lying on the ground, and the frisbees**. **Defenders also see the Strikers** (small triangles) so they know where to aim; **Strikers never see the Defenders**. A frozen teammate blinks. The big circle and the tower are drawn faintly so you can find your way.
+- **Arrows at the edge of the screen** point to what is off the screen: the frisbees, and for Strikers also the tower, a frozen teammate and the two nearest stones. The number is the distance. Defenders also get arrows to the two nearest Strikers. Strikers never get arrows to Defenders.
+- **Hold and drop are forgiving (round 3).** Keep your thumb down after picking up a stone and walk into the ring: holding still places it, with no need to let go first. A finger that slips off the button for a blink (under 0.15 s) does not cancel a hold. Standing next to a frozen friend with a stone: a quick **tap drops** the stone, a **hold thaws**. Tapping where a hold is needed shows **KEEP HOLDING!** and plays a small "no" sound. If the phone loses a "finger up" (a system swipe, the notification bar), nothing stays pressed any more, and a new touch always takes over the stick.
+- **A clearer ground (round 3).** There are now **13 bushes and rocks instead of 30**, and they are smaller. The area around the big circle, where frisbees fly and Defenders stand, is open. The inside of the circle has none. They stand near the walls and in two spots at the edge of the circle, so frisbees and players are rarely blocked.
+- **Small controls in the screen corners, a floating joystick.** Touch anywhere on the left side and the joystick appears under your thumb (a faint stick shows the start spot). ACTION and KICK are in the bottom right corner. On a wide phone the controls sit in the real corners of the screen, not inside the 16:9 picture. Three buttons stacked in a column at the top right, under the mode badge: **sound on/off**, **full screen** and **leave** (it asks first). A short **hint** tells you your job at the start of every round, and on a computer the keys are shown at the bottom.
 - **Nothing hides under the buttons.** The joystick and the two buttons are see-through. A frisbee or a stone that is under a button, a bush, a rock or the tower gets a **pulsing ring and an arrow drawn on top**. A frisbee that comes to rest shows a short ring.
+
+---
+
+## Install it as an app on the phone (no APK)
+
+Seven Stone can be installed like an app, straight from the browser. It then opens **full screen with no address bar**, in landscape, with its own icon on the home screen.
+
+- **If INSTALL APP did nothing (fixed in round 4):** the ngrok link first shows a "Visit Site" warning page. Chrome was fetching the app description (the manifest) without the cookie, so it got that warning page and refused to install. The page now sends the cookie with the manifest. Tap through the warning, then reload once. If you opened the game before the fix, close the tab and open the link again.
+- **Needs a secure (https) link**, such as the ngrok link. Over a plain `http://` address a phone only makes a simple shortcut that still shows the browser bar.
+- **Android (Chrome):** open the link, tap the **INSTALL APP** button at the bottom of the first screen (or the browser menu, then "Install app"). Confirm. Open **Seven Stone** from the home screen.
+- **iPhone (Safari):** tap Share, then **Add to Home Screen**. (The INSTALL APP button shows these steps.)
+- The pictures and sounds are kept on the phone after the first visit, so the game opens faster. The game code itself always comes fresh from the server, so a new version is picked up at once.
+- It still needs the server and the internet / Wi-Fi to play, because the game is online.
+
+---
+
+## Sound and music
+
+Effects are **real recorded sounds** (free CC0 packs by Kenney, in `game/public/assets/audio`, about 0.7 MB) **layered with synthesized sound** (bells, sparkles, whooshes). Each effect picks a random recording and a slightly different pitch every time, so it never sounds the same twice. The music, the tower notes, the charge tone and the wind and rain are synthesized. The sound button (top right) mutes everything.
+
+Open **/soundboard.html** on the phone or the computer to tap and hear every sound one by one.
+
+- **Music follows the game.** Calm bells and pads in the menus and the countdown. A driving beat when play starts. A **faster, darker, tense** tune in the last 30 seconds, during wind or rain, and while the finished tower is waiting to stand. Music stops for the round-end jingle.
+- **The tower sings.** Every stone you put on the tower plays the **next note of a scale** (stone 7 is the lowest, stone 1 the highest), so you can *hear* the tower grow. The last stone plays a chord with sparkles.
+- **Effects have layers.** A kick is a leather thump, a plastic snap and a whoosh, and a **harder charge makes a punchier, longer kick**. A freeze is breaking glass, ice crystals and a low thud. A thaw is a warm glass sparkle. A collapse is a boom with many stones clattering. Steps crunch on real snow. The pick-up note depends on the stone number. The music ducks for a moment on big sounds (freeze, collapse, win).
+- **Sounds come from where they happen.** Things far away are quieter, and a kick on your left comes out of the left speaker.
+- **A lively arena (round 4).** The game is no longer silent: a faint **snow breeze and a distant crowd murmur** play all through a round (weather replaces the breeze with wind or rain). **The crowd cheers** (many short, bright kids' "yay!"s, clapping and a whistle; a party popper on the big moments. Low long voices were removed because they sounded eerie) when a Striker is **frozen**, a friend is **thawed**, and for **every stone placed**, louder as the tower grows. The last stone brings a huge cheer and applause. A cartoon "wah wah wah waaah" plays when the tower falls, and cheers at the end of a round and on the win screen. The Crowd row of `/soundboard.html` plays them.
+- **Gentle footsteps (round 4).** Steps are now a soft, muffled snow crunch, quieter and further apart (about every 0.4 s, a little random), so they never become annoying.
+- **Feedback while you act.** Steps on the ice (heavier with a stone). Little rising ticks while you hold ACTION to place or thaw. A **rising charge tone** while you hold KICK, that trembles at full power.
+- **Warnings.** A two-beep **danger sound** when a fast frisbee is about to pass close to you (Strikers). A siren when the weather warning starts, with a wind howl or a rain patter while it lasts. A tick for each of the last 10 seconds. A **coin sound** when Defenders score.
+- **Frozen = muffled.** While you are frozen, the music sounds as if it is under ice.
+- **Round end and final:** a gong for "Time's up", an ice crash for Total Freeze, a bright chime run for a built tower, a fanfare for a win and a soft falling tune for a loss.
+- The sound pauses by itself when the phone browser goes to the background.
+
+---
+
+## Practice (learn by playing)
+
+On the first screen, under the Create Game box, there are two small buttons: **BUILD THE TOWER** (you are a Striker) and **KICK FRISBEES** (you are a Defender). No code, no friends and **no clock** are needed.
+
+- You play on the Red team with **one helper bot**. The other team is **two bots**.
+- **A coach box at the top tells you the next step** (STEP 1 OF 4 ...) and a big **gold arrow** points at the thing to go to. The steps change by themselves when you do them. On a phone the text says "touch and drag" and "drag the KICK button"; on a computer it says the keys.
+  - **Striker:** walk to stone 7, press ACTION to pick it up, carry it into the gold ring and hold ACTION to place it, then do stone 6 and watch for red-glow frisbees.
+  - **Defender:** walk to a frisbee, hold KICK and aim the dotted line, let go to kick, and freeze a Striker.
+- The bots are **gentle**. The Defender bots kick **slowly, rarely (every 5-8 seconds) and not very straight**, so you can learn to dodge. The Striker bots **stand still** as targets. Your helper bot only **thaws you** if you are frozen. It never builds the tower or kicks for you.
+- When you finish the steps, a **"Well done!" box** opens: **KEEP GOING** (carry on), **TRY the other role**, or **HOME**. If the round ends (tower built, or Total Freeze) a box lets you **PRACTICE AGAIN**. Practice never times out and does not count for anything. The red **X** button leaves at any time.
 
 ---
 

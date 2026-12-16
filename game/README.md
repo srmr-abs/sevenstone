@@ -20,6 +20,12 @@ Works on phones in landscape (touch joystick + buttons) and on desktop:
 | `Space` / `E` | ACTION (pick up, drop, place, take off, thaw) |
 | `K` / `J` / `Shift` | KICK (hold to aim and charge, let go to kick) |
 
+Sound: `public/js/sfx.js` layers recorded CC0 effects (`public/assets/audio`, credits in `CREDITS.txt`) with Web Audio synthesis; the music is synthesized. Open `/soundboard.html` to hear every sound. Edit the recipes in `FX`, the music in `CHORDS` / `bar()`, the loudness in `MUSVOL`.
+
+Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows.
+
+On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; small buttons top right = sound, full screen, leave.
+
 Playing alone to try it: open `http://localhost:3000/?dev`, create a game and press the small **+ Bot** button
 in the lobby until both teams have at least 1 player (bots are practice players; `?dev` only shows the button).
 
@@ -39,13 +45,13 @@ in the lobby until both teams have at least 1 player (bots are practice players;
 ## Tests
 
 ```bash
-node tools/mechanics.mjs        # 64 rule checks (freeze, thaw, shield, tower, locked hold, quick tap, exact stop, weather, scoring ...)
+node tools/mechanics.mjs        # 78 rule checks (freeze, thaw, shield, tower, locked hold, quick tap, exact stop, weather, scoring ...)
 PORT=3105 node server/index.js &  node tools/nettest.mjs 3105   # lobby / join / rejoin rules over WebSockets
 node tools/selftest.mjs 3       # a whole 3-round match played by bots
 ```
 Browser checks (start a server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red PORT=3203 node server/index.js` first):
 `node tools/predtest.mjs 3203 120` (exact stop, with a fake 120 ms network), `holdtest.mjs` (ACTION hold / lock / quick tap), `facetest.mjs` (left / right flip),
-`fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
+`pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (practice mode, both roles, coach steps; server `SS_DEBUG=1`), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (floating joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
 `tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
 Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEBUG` - never set them in production.
 
@@ -57,3 +63,5 @@ Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEB
 * Round-complete screen waits for **NEXT ROUND** (everybody), or moves on by itself after 15 s.
 * Only the +10 "tower knocked down" pop-up is shown to Defenders (as in the document).
 * The Admin can start only if each team has 1 to 6 players; players who press TRY AGAIN come back to the lobby of the same game code.
+
+Install as an app: `public/manifest.webmanifest`, `public/sw.js` and `public/pwa/` make the game installable (fullscreen, landscape). It needs https (for example the ngrok link). The INSTALL APP button is in `main.js` (bottom).

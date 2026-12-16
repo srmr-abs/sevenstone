@@ -1,5 +1,5 @@
 // Joystick + ACTION / KICK buttons (touch, mouse) and keyboard.
-export const Input = { mx: 0, my: 0, act: false, kick: false, onChange: null };   // onChange: called at once when anything changes
+export const Input = { mx: 0, my: 0, act: false, kick: false, defender: false, onChange: null };   // onChange: called at once when anything changes
 const keys = new Set();
 let joy = { id: null, cx: 0, cy: 0, r: 70 }, scale = 1;
 export function setStageScale(k) { scale = k; }
@@ -13,36 +13,53 @@ function keyVec() {
   const l = Math.hypot(x, y); return l ? [x / l, y / l] : [0, 0];
 }
 
-export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
-  let jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false;
+export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst }) {
+  let jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
   const refresh = () => {
     const kv = keyVec();
     Input.mx = jx || kv[0]; Input.my = jy || kv[1];
+    // Defenders: drag the KICK button to aim with one thumb (no stick needed)
+    if (Input.defender && btnK && (kdx || kdy) && !jx && !jy && !kv[0] && !kv[1]) { Input.mx = kdx; Input.my = kdy; }
     Input.act = btnA || keyA; Input.kick = btnK || keyK;
     btnKick.classList.toggle('press', Input.kick); btnAction.classList.toggle('press', Input.act);
     if (Input.onChange) Input.onChange();
   };
   const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
+  // FLOATING joystick: touch anywhere on the left side and the stick appears under your thumb (the faint stick marks the starting spot).
+  const stageEl = joystick.closest('#stage');
+  const place = (e) => {
+    const sr = stageEl.getBoundingClientRect(), zr = zone.getBoundingClientRect(), half = joystick.offsetWidth / 2;
+    const px = Math.max(zr.left + half * scale, Math.min(zr.right - half * scale, e.clientX)), py = Math.max(zr.top + half * scale, Math.min(zr.bottom - half * scale, e.clientY));
+    joystick.style.left = ((px - sr.left) / scale - half) + 'px'; joystick.style.top = ((py - sr.top) / scale - half) + 'px';
+  };
   const joyMove = (e) => {
     const rect = joystick.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-    const R = rect.width * 0.34;
+    const R = rect.width * 0.36;
     let dx = e.clientX - cx, dy = e.clientY - cy; const l = Math.hypot(dx, dy);
     if (l > R) { dx = dx / l * R; dy = dy / l * R; }
     const nx = dx / R, ny = dy / R, dead = Math.hypot(nx, ny) < 0.12; jx = dead ? 0 : nx; jy = dead ? 0 : ny;
     setKnob(dx / scale, dy / scale); refresh();
   };
-  joystick.addEventListener('pointerdown', (e) => { onFirst && onFirst(); joy.id = e.pointerId; joystick.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
-  joystick.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
-  const joyEnd = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; jx = 0; jy = 0; setKnob(0, 0); refresh(); };
-  joystick.addEventListener('pointerup', joyEnd); joystick.addEventListener('pointercancel', joyEnd);
+  zone.addEventListener('pointerdown', (e) => { onFirst && onFirst(); joy.id = e.pointerId; zone.setPointerCapture(e.pointerId); place(e); joystick.classList.add('live'); joyMove(e); e.preventDefault(); });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
+  const joyEnd = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; jx = 0; jy = 0; setKnob(0, 0); joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); refresh(); };
+  zone.addEventListener('pointerup', joyEnd); zone.addEventListener('pointercancel', joyEnd);
+  for (const el of [zone, btnKick, btnAction]) el.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const hold = (el, set) => {
-    el.addEventListener('pointerdown', (e) => { onFirst && onFirst(); el.setPointerCapture(e.pointerId); set(true); refresh(); e.preventDefault(); });
-    const up = () => { set(false); refresh(); };
+  const hold = (el, set, drag) => {
+    let id = null, sx = 0, sy = 0;
+    el.addEventListener('pointerdown', (e) => { onFirst && onFirst(); try { el.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; sx = e.clientX; sy = e.clientY; set(true); refresh(); e.preventDefault(); });
+    if (drag) el.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy, l = Math.hypot(dx, dy);
+      const nx = l > 14 * scale ? dx / l : 0, ny = l > 14 * scale ? dy / l : 0;
+      if (nx !== kdx || ny !== kdy) { kdx = nx; kdy = ny; refresh(); }
+    });
+    const up = () => { id = null; kdx = kdy = 0; set(false); refresh(); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   };
   hold(btnAction, (v) => { btnA = v; });
-  hold(btnKick, (v) => { btnK = v; });
+  hold(btnKick, (v) => { btnK = v; }, true);
 
   addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT')) return;
@@ -61,5 +78,10 @@ export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
     else keys.delete(k);
     refresh();
   });
-  addEventListener('blur', () => { keys.clear(); keyA = keyK = false; jx = jy = 0; btnA = btnK = false; setKnob(0, 0); refresh(); });
+  const releaseAll = () => { joy.id = null; jx = jy = 0; kdx = kdy = 0; btnA = btnK = false; joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); setKnob(0, 0); refresh(); };
+  addEventListener('blur', () => { keys.clear(); keyA = keyK = false; releaseAll(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); keyA = keyK = false; releaseAll(); } });
+  // a phone can lose the "finger up" event (system gesture, notification shade, palm): if no finger is touching, nothing may stay pressed
+  const fingersGone = (e) => { if (e.touches && e.touches.length === 0 && (joy.id !== null || btnA || btnK)) releaseAll(); };
+  addEventListener('touchend', fingersGone, { passive: true }); addEventListener('touchcancel', fingersGone, { passive: true });
 }
