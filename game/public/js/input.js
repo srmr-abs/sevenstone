@@ -15,6 +15,7 @@ function keyVec() {
 
 export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst }) {
   let jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
+  let blocked = false;
   const refresh = () => {
     const kv = keyVec();
     Input.mx = jx || kv[0]; Input.my = jy || kv[1];
@@ -40,7 +41,7 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     const nx = dx / R, ny = dy / R, dead = Math.hypot(nx, ny) < 0.12; jx = dead ? 0 : nx; jy = dead ? 0 : ny;
     setKnob(dx / scale, dy / scale); refresh();
   };
-  zone.addEventListener('pointerdown', (e) => { onFirst && onFirst(); joy.id = e.pointerId; zone.setPointerCapture(e.pointerId); place(e); joystick.classList.add('live'); joyMove(e); e.preventDefault(); });
+  zone.addEventListener('pointerdown', (e) => { if (blocked || e.button !== 0) return; onFirst && onFirst(); joy.id = e.pointerId; zone.setPointerCapture(e.pointerId); place(e); joystick.classList.add('live'); joyMove(e); e.preventDefault(); });
   zone.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
   const joyEnd = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; jx = 0; jy = 0; setKnob(0, 0); joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); refresh(); };
   zone.addEventListener('pointerup', joyEnd); zone.addEventListener('pointercancel', joyEnd);
@@ -48,22 +49,23 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
 
   const hold = (el, set, drag) => {
     let id = null, sx = 0, sy = 0;
-    el.addEventListener('pointerdown', (e) => { onFirst && onFirst(); try { el.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; sx = e.clientX; sy = e.clientY; set(true); refresh(); e.preventDefault(); });
+    el.addEventListener('pointerdown', (e) => { if (blocked || e.button !== 0) return; onFirst && onFirst(); try { el.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; sx = e.clientX; sy = e.clientY; set(true); refresh(); e.preventDefault(); });
     if (drag) el.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== id) return;
+      if (blocked || !btnK || e.pointerId !== id) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, l = Math.hypot(dx, dy);
       const nx = l > 14 * scale ? dx / l : 0, ny = l > 14 * scale ? dy / l : 0;
       if (nx !== kdx || ny !== kdy) { kdx = nx; kdy = ny; refresh(); }
     });
-    const up = () => { id = null; kdx = kdy = 0; set(false); refresh(); };
+    const up = (e) => { if (e.pointerId !== id) return; id = null; kdx = kdy = 0; set(false); refresh(); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   };
   hold(btnAction, (v) => { btnA = v; });
   hold(btnKick, (v) => { btnK = v; }, true);
 
   addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT')) return;
+    if (blocked || e.target?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if ((k === ' ' || k === 'enter') && e.target?.tagName === 'BUTTON') return;
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
     onFirst && onFirst();
     if (k === ' ' || k === 'e' || k === 'enter') keyA = true;
@@ -79,9 +81,11 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     refresh();
   });
   const releaseAll = () => { joy.id = null; jx = jy = 0; kdx = kdy = 0; btnA = btnK = false; joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); setKnob(0, 0); refresh(); };
-  addEventListener('blur', () => { keys.clear(); keyA = keyK = false; releaseAll(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); keyA = keyK = false; releaseAll(); } });
+  const reset = () => { keys.clear(); keyA = keyK = false; releaseAll(); };
+  addEventListener('blur', reset);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
   // a phone can lose the "finger up" event (system gesture, notification shade, palm): if no finger is touching, nothing may stay pressed
   const fingersGone = (e) => { if (e.touches && e.touches.length === 0 && (joy.id !== null || btnA || btnK)) releaseAll(); };
   addEventListener('touchend', fingersGone, { passive: true }); addEventListener('touchcancel', fingersGone, { passive: true });
+  return (block) => { blocked = block; if (block) reset(); };
 }

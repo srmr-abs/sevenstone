@@ -1,0 +1,104 @@
+// Real snapshots and controls in Chrome at 568×320. Run with SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import puppeteer from 'puppeteer-core';
+
+const port = process.argv[2] || 3208, out = process.argv[3] || '/tmp/work/readability';
+await mkdir(out, { recursive: true });
+const b = await puppeteer.launch({ executablePath: '/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+const errors = [];
+const open = async (path = '/') => {
+  const p = await b.newPage(); p.setDefaultTimeout(10000);
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('console', (m) => { if (m.text().startsWith('frame error')) errors.push(m.text()); });
+  await p.setViewport({ width: 568, height: 320, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await p.goto(`http://localhost:${port}${path}`, { waitUntil: 'networkidle0' });
+  await p.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
+  return p;
+};
+const stage = (p, props) => p.evaluate((m) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...m })), props);
+const readout = (p, text) => p.waitForFunction((text) => !document.querySelector('#readout').hidden && document.querySelector('#readout-message').textContent.includes(text), { timeout: 4500 }, text);
+const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png` });
+try {
+  const s = await open('/?dev');
+  console.log('Opening a test match');
+  await s.click('#btn-create'); await s.waitForSelector('#btn-join-admin', { visible: true }); await s.click('#btn-join-admin');
+  await s.waitForSelector('#btn-start', { visible: true });
+  if (await s.evaluate(() => window.__S.team === 'blue')) {
+    await s.click('#btn-switch'); await s.waitForFunction(() => window.__S.team === 'red');
+  }
+  const code = await s.evaluate(() => window.__S.code);
+  const d = await open(`/?code=${code}`);
+  await d.click('#btn-join'); await d.waitForSelector('#code-chip', { visible: true });
+  await s.bringToFront();
+  for (let i = 0; i < 2; i++) await s.click('#btn-bot'); // one extra Striker prevents the test hit from ending the round
+  await s.waitForFunction(() => window.__S.lobby.players.length === 4);
+  await s.click('#btn-start');
+  await Promise.all([s, d].map((p) => p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000, polling: 80 })));
+  await Promise.all([s, d].map((p) => p.evaluate(async () => { const { setMuted } = await import('/js/sfx.js'); setMuted(true); document.body.classList.remove('dev'); })));
+  await s.evaluate(() => {
+    const r = window.__R, overlay = r.overlay;
+    r.overlay = function (V, ...args) { window.reviewView = V; return overlay.call(this, V, ...args); };
+  });
+  await d.evaluate(() => {
+    const r = window.__R, overlay = r.overlay;
+    r.overlay = function (V, ...args) { window.reviewView = V; return overlay.call(this, V, ...args); };
+  });
+  await stage(s, { op: 'pos', x: -16, y: 8 });
+  await stage(s, { op: 'stones', list: [{ n: 7, x: 5, y: 0 }, { n: 6, x: -15, y: 8 }] });
+  await readout(s, 'Find stone 7');
+  await s.waitForFunction(() => window.reviewView?.guide?.target?.x === 5);
+  await shot(s, 'striker-offscreen');
+  await stage(s, { op: 'stones', list: [{ n: 7, x: -13.5, y: 8 }, { n: 6, x: -15, y: 8 }] });
+  await s.waitForFunction(() => window.reviewView?.guide?.target?.x === -13.5);
+  await shot(s, 'striker-next-stone');
+  console.log('OK: Striker follows stone 7 on and off screen even with stone 6 closer');
+  await stage(s, { op: 'carry', n: 7 });
+  await readout(s, 'Carry stone 7 to the tower');
+  await stage(s, { op: 'pos', x: 0, y: 1.9 });
+  await readout(s, 'Hold ACTION to place 7');
+  await shot(s, 'striker-tower');
+  await s.keyboard.down('Space');
+  await readout(s, 'Find stone 6');
+  await s.keyboard.up('Space');
+  assert.equal(await s.evaluate(() => window.reviewView.guide.target.n), 6);
+  await stage(s, { op: 'tower', stones: [7, 4] });
+  await readout(s, 'Remove the wrong stone');
+  await s.waitForFunction(() => window.reviewView?.guide?.target?.tower);
+  console.log('OK: target switches to the tower with the right stone, advances on placement, and flags an unstable tower');
+
+  await d.bringToFront();
+  await stage(d, { op: 'pos', x: 14, y: 0 });
+  await readout(d, 'Move to a frisbee');
+  await stage(d, { op: 'frisbee', x: 14, y: 0.25, vx: -11 });
+  await readout(d, 'Wait for the frisbee to slow');
+  await stage(d, { op: 'frisbee', x: 15.45, y: 0 });
+  await readout(d, 'Hold KICK to aim');
+  assert.equal(await d.evaluate(() => window.reviewView.kick.disc.x), 15.45);
+  assert.deepEqual(await d.evaluate(async () => {
+    const { frisbeeState } = await import('/js/readability.js');
+    return [{ vx: 0 }, { vx: 2.5 }, { vx: 3 }, { vx: 9, h: true }].map((f) => frisbeeState({ vy: 0, ...f }));
+  }), ['ready', 'spent', 'danger', 'spent']);
+  await shot(d, 'defender-ready');
+  await d.keyboard.down('k'); await readout(d, 'Release to kick'); await d.keyboard.up('k');
+  console.log('OK: nearby dangerous disc does not hide a kickable disc; cue follows a real charge and release');
+
+  await s.bringToFront();
+  await stage(s, { op: 'pos', x: -10, y: 2 });
+  await stage(d, { op: 'frisbee', x: -16, y: 3.45, vx: 14 }); // passes well outside the hit circle
+  await new Promise((resolve) => setTimeout(resolve, 950));
+  assert.notEqual(await s.$eval('#readout', (e) => e.dataset.kind), 'hit');
+  await stage(d, { op: 'frisbee', x: -17, y: 2, vx: 14 });
+  await shot(s, 'striker-incoming');
+  await readout(s, 'Frisbee hit · Frozen');
+  assert.ok(await s.evaluate(() => window.__R.hit && window.__S.snaps.at(-1).ev.some((e) => e.k === 'freeze' && e.name === window.__S.you)));
+  await shot(s, 'striker-frozen-muted');
+  await s.waitForFunction(() => document.querySelector('#readout').dataset.kind === 'striker', { timeout: 10000 });
+  console.log('OK: a real server-confirmed hit shows a visible freeze cause on mute; a miss does not');
+  for (const p of [s, d]) assert.ok(await p.$eval('#readout', (el) => {
+    const r = el.getBoundingClientRect(), clock = document.querySelector('#clock').getBoundingClientRect();
+    return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right < clock.left;
+  }), 'readout fits next to the clock on a small phone');
+  assert.deepEqual(errors, []);
+  console.log('All readability checks passed');
+} finally { await b.close(); }

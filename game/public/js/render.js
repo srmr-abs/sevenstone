@@ -1,5 +1,6 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
-import { C, OBSTACLES } from '/shared/constants.js';
+import { C, OBSTACLES, FRISBEE_HIT_R } from '/shared/constants.js';
+import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
 const Y0 = 292, Y1 = 872;        // screen rows of the far / near edge of the visible floor window
@@ -30,6 +31,7 @@ export function proj(x, y) {
 const rowV = (sy) => { const g = (sy - Y0) / (Y1 - Y0) * K0; return (-S0 + Math.sqrt(S0 * S0 + 2 * (1 - S0) * g)) / (1 - S0); };   // screen row -> depth v
 const rad = (r, y) => r * proj(0, y).u;     // world radius -> horizontal px at depth y
 const seen = (P, m = 120) => P.v > -0.3 && P.v < 1.35 && P.x > -m && P.x < W + m;   // inside (or just outside) the window
+const onFloor = (P) => P.v > 0.02 && P.v < 1.02 && P.x > 20 && P.x < W - 20;
 
 export const IMG = {};
 const NAMES = ['arena-bg.jpg'];
@@ -72,6 +74,17 @@ const BLOCK = [      // the controls in their home place (the joystick floats to
 ];
 const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
+const DISC_COLOR = { ready: '#8ef2ff', danger: '#ff9772', spent: '#c1ccd8' };
+const GOLD = '#ffe082', INK = '#101d35';
+
+function groundCircle(ctx, x, y, radius) {
+  ctx.beginPath();
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, P = proj(x + radius * Math.cos(a), y + radius * Math.sin(a));
+    i ? ctx.lineTo(P.x, P.y) : ctx.moveTo(P.x, P.y);
+  }
+  ctx.closePath();
+}
 
 export class Renderer {
   constructor(canvas, over) {
@@ -93,6 +106,7 @@ export class Renderer {
   }
   dust(x, y) { for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; this.parts.push({ wx: x, wy: y, x: 0, y: 0, vx: Math.cos(a) * 60, vy: Math.sin(a) * 25 - 20, t: 0, life: 0.5, c: 'rgba(235,245,255,.8)', r: 4 + Math.random() * 4 }); } }
   doShake(v) { this.shake = v; }
+  confirmHit(x, y) { this.hit = { x, y, at: performance.now() / 1000 }; }
 
   // ---------------------------------------------------------------- main draw
   draw(V, now) {
@@ -221,7 +235,8 @@ export class Renderer {
     const pw = rad(3.0, 0); ctx.drawImage(pad, P0.x - pw / 2, P0.y - pw * pad.height / pad.width * 0.62, pw, pw * pad.height / pad.width);
     const rr = C.RING_R, prog = Math.min(1, V.tower.ct / C.FINAL_STAND);
     ctx.save(); ctx.lineCap = 'butt';
-    for (const [lw, col] of [[16, 'rgba(255,200,60,.3)'], [8, prog > 0 ? '#fff2a8' : '#ffd24a']]) {
+    const goalRing = V.guide?.target?.tower && onFloor(P0); // the highlighted placement boundary replaces the decorative ring
+    for (const [lw, col] of goalRing ? [] : [[16, 'rgba(255,200,60,.3)'], [8, prog > 0 ? '#fff2a8' : '#ffd24a']]) {
       ctx.lineWidth = lw; ctx.strokeStyle = col;
       for (let q = 0; q < 4; q++) {
         ctx.beginPath();
@@ -294,22 +309,33 @@ export class Renderer {
 
   frisbee(f, now) {
     const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee.png'], w = rad(0.82, f.y), h = w * im.height / im.width;
-    const sp = hyp(f.vx, f.vy), danger = sp >= C.FAST && !f.h, fast = sp >= C.FAST;
-    if (danger) {   // RED = it freezes a Striker it touches. The red pad on the floor is the real size of the hit zone.
-      const rx = rad(C.HIT_R + 0.1, f.y), pulse = 0.75 + 0.25 * Math.sin(now * 14);
-      ctx.save(); ctx.globalAlpha = 0.8 * pulse; ctx.fillStyle = 'rgba(255,60,50,.5)'; ctx.strokeStyle = 'rgba(255,200,190,.95)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, rx * 0.42, 0, 0, 6.3); ctx.fill(); ctx.stroke(); ctx.restore();
+    const state = frisbeeState(f), danger = state === 'danger', col = DISC_COLOR[state];
+    ctx.save(); ctx.lineJoin = 'round';
+    if (danger) {
+      // Project the actual world-space collision circle, rather than an estimated screen ellipse.
+      groundCircle(ctx, f.x, f.y, FRISBEE_HIT_R);
+      ctx.fillStyle = 'rgba(198,52,35,.45)'; ctx.fill();
+      ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = col; ctx.stroke();
+    } else {
+      const r = w * 0.63;
+      if (state === 'spent') ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.ellipse(P.x, P.y, r, r * 0.5, 0, 0, 6.3);
+      ctx.lineWidth = 4.5; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
     }
-    if (sp > 1.5) {   // trail
-      const Q = proj(f.x - f.vx * 0.05, f.y - f.vy * 0.05);
-      for (let i = 1; i <= 6; i++) { const t = i / 6, X = P.x + (Q.x - P.x) * t * 3, Y = P.y + (Q.y - P.y) * t * 3; ctx.globalAlpha = 0.35 * (1 - t); ctx.drawImage(im, X - w * (1 - t * .3) / 2, Y - h * 0.8 - 8, w * (1 - t * .3), h * (1 - t * .3)); }
-      ctx.globalAlpha = 1;
-    }
-    const lift = (fast ? 10 : 4) * P.s + Math.sin(now * 3 + f.x) * 1.5;
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(P.x, P.y - lift - 4, 2, P.x, P.y - lift - 4, w * 0.95); g.addColorStop(0, danger ? 'rgba(255,110,90,.85)' : 'rgba(100,210,255,.5)'); g.addColorStop(1, danger ? 'rgba(255,80,60,0)' : 'rgba(80,190,255,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(P.x, P.y - lift - 4, w * 0.95, 0, 6.3); ctx.fill(); ctx.restore();
+    ctx.restore();
+    const lift = (danger ? 9 : 4) * P.s + Math.sin(now * 3 + f.x) * 1.5;
     ctx.drawImage(im, P.x - w / 2, P.y - h * 0.85 - lift, w, h);
+    if (danger) {
+      // Solid double chevrons show danger and direction, even without distinguishing the colors.
+      const Q = proj(f.x + f.vx * 0.05, f.y + f.vy * 0.05);
+      ctx.save(); ctx.translate(P.x, P.y - lift - 7); ctx.rotate(Math.atan2(Q.y - P.y, Q.x - P.x));
+      ctx.beginPath();
+      for (const x of [-8, 8]) { ctx.moveTo(x - 7, -7); ctx.lineTo(x + 2, 0); ctx.lineTo(x - 7, 7); }
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.stroke();
+      ctx.strokeStyle = '#fff1da'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
+    }
     if (f.sk > 0) {   // stuck in the big circle: shows a small timer ring
       ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y - h * 0.4 - lift, w * 0.62, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f.sk / C.STUCK) * 6.283); ctx.stroke();
     }
@@ -489,11 +515,14 @@ export class Renderer {
   }
   aim(V, now) {
     const me = V.me, L = V.local, ctx = this.ctx; if (!me || !me.on || me.fz > 0 || V.ph !== 'playing') return;
-    let best = null, bd = 1e9;
-    for (const f of V.frisbees) { const d = hyp(f.x - me.x, f.y - me.y); if (d < bd) { bd = d; best = f; } }
-    const reach = !!best && bd < C.KICK_REACH && hyp(best.vx, best.vy) < 2.5;        // same rule as the server (nearestFrisbee)
+    const { disc: best, inReach: reach } = V.kick;
     const held = !!(L && L.kick), role = V.roles[me.tm];
-    if (reach && !held) this.ring(best, 'rgba(255,240,140,.95)', now);                  // "you can kick this one"  (Defenders and Strikers)
+    if (reach && !held) {
+      this.ring(best, '#8ef2ff', now, 9);
+      const P = proj(best.x, best.y), y = P.y - 38;
+      ctx.save(); ctx.strokeStyle = INK; ctx.fillStyle = '#b1f6ff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(P.x, y - 10); ctx.lineTo(P.x + 10, y); ctx.lineTo(P.x, y + 10); ctx.lineTo(P.x - 10, y); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    }
     if (role === 'striker') {                                                          // Striker: a kick goes the way you face (and it is harmless)
       if (reach) this.trajectory(best, Math.cos(me.f), Math.sin(me.f), C.STRIKER_KICK, now, true);
       return;
@@ -513,9 +542,9 @@ export class Renderer {
     ctx.restore();
     if (!reach) {          // not close enough to a frisbee: say so (and say which one is nearest)
       ctx.save(); ctx.font = '800 26px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffd0d5';
-      const txt = best ? (bd < C.KICK_REACH ? 'FRISBEE TOO FAST' : 'GET CLOSER TO A FRISBEE') : 'NO FRISBEE'; const y = A.y + 34;
+      const moving = V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH);
+      const txt = moving ? 'FRISBEE TOO FAST' : best ? 'GET CLOSER TO A FRISBEE' : 'NO FRISBEE READY'; const y = A.y + 34;
       ctx.strokeText(txt, A.x, y); ctx.fillText(txt, A.x, y); ctx.restore();
-      if (best && bd < C.KICK_REACH * 3) this.ring(best, 'rgba(255,140,140,.9)', now, 5);
       return;
     }
     // 2. charge ring around the frisbee + dotted line: as long as the kick will really fly with this much power
@@ -527,7 +556,6 @@ export class Renderer {
 
   // =============================================================== OVERLAY (above the controls)
   // Things a finger, a button or a bush can hide are marked here, plus arrows for what is off screen and the mini map.
-  // The mini map shows ONLY: you, your teammates, loose stones and frisbees. Never the other team.
   overlay(V, now, dt) {
     const ctx = this.octx; ctx.setTransform(this.k, 0, 0, this.k, 0, 0); ctx.clearRect(0, 0, W, H);
     if (!V || !V.ready || !V.me) return;
@@ -536,7 +564,11 @@ export class Renderer {
     this.pingTick(V, now, dt);
     this.hiddenMarks(V, now);
     this.targetMark(V, now);
-    this.arrows(V, now);
+    if (V.ph === 'playing') {
+      this.arrows(V);
+      this.goalMark(V);
+    }
+    this.hitMark(now);
   }
 
   hiddenBy(P, wy) {      // is the screen point P (world depth wy) under a control, the mini map, a bush / rock, or the tower?
@@ -563,8 +595,43 @@ export class Renderer {
       ctx.fillStyle = col; ctx.strokeStyle = 'rgba(10,30,70,.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(A.x, by + 12); ctx.lineTo(A.x - 11, by - 6); ctx.lineTo(A.x + 11, by - 6); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
     };
-    V.frisbees.forEach((f) => mark(f, '#4fe3ff', 12));
-    V.stones.forEach((s) => { if (s.fl <= 0) mark(s, '#ffe14a', 8); });
+    V.frisbees.forEach((f) => { if (!V.kick?.inReach || V.kick.disc !== f) mark(f, DISC_COLOR[frisbeeState(f)], 12); });
+    V.stones.forEach((s) => { if (s.fl <= 0 && s.n !== V.guide?.target?.n) mark(s, '#e1dfd4', 8); });
+  }
+  goalMark(V) {
+    const target = V.guide?.target;
+    if (!target) return;
+    const P = proj(target.x, target.y);
+    if (!onFloor(P)) return;
+    const c = this.octx;
+    c.save(); c.lineJoin = 'round';
+    groundCircle(c, target.x, target.y, target.tower ? C.RING_R + C.PLACE_SLACK : 0.74);
+    c.lineWidth = 10; c.strokeStyle = INK; c.stroke();
+    c.lineWidth = 5; c.strokeStyle = GOLD; c.stroke();
+    if (!target.tower || hyp(V.me.x, V.me.y) > C.RING_R + C.PLACE_SLACK) {
+      const top = target.tower ? this.towerGeom(V).top - 22 : P.y - 24;
+      this.goalTag(target.label, Math.min(W - 76, Math.max(76, P.x)), Math.max(84, top - 26), true);
+    }
+    c.restore();
+  }
+  goalTag(label, x, y, pointer = false) {
+    const c = this.octx;
+    c.font = '800 26px Baloo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const width = c.measureText(label).width + 24;
+    c.lineWidth = 2.5; c.fillStyle = INK; c.strokeStyle = GOLD;
+    c.beginPath(); c.roundRect(x - width / 2, y - 17, width, 34, 10); c.fill(); c.stroke();
+    c.fillStyle = GOLD; c.fillText(label, x, y + 1);
+    if (pointer) { c.beginPath(); c.moveTo(x - 8, y + 17); c.lineTo(x + 8, y + 17); c.lineTo(x, y + 27); c.closePath(); c.fill(); }
+  }
+  hitMark(now) {
+    if (!this.hit) return;
+    const t = Math.max(0, (now - this.hit.at) / 0.64);
+    if (t >= 1) { this.hit = null; return; }
+    const c = this.octx;
+    c.save(); c.globalAlpha = 1 - t;
+    groundCircle(c, this.hit.x, this.hit.y, 0.4 + t);
+    c.strokeStyle = INK; c.lineWidth = 10; c.stroke();
+    c.strokeStyle = '#c7efff'; c.lineWidth = 5; c.stroke(); c.restore();
   }
   // practice: a big gold arrow over the thing the coach is talking about
   targetMark(V, now) {
@@ -587,30 +654,46 @@ export class Renderer {
     }
     this.pings = this.pings.filter((g) => g.t < 1.1);
   }
-  arrows(V, now) {       // arrows at the edge of the screen for important things that are not on the screen
-    const ctx = this.octx, me = V.me, role = V.roles[me.tm], list = [];
+  arrows(V) {
+    const ctx = this.octx, me = V.me, role = V.roles[me.tm], list = [], used = [];
+    if (me.fz > 0) return;
     const near = (arr, n) => arr.map((o) => ({ o, d: hyp(o.x - me.x, o.y - me.y) })).sort((a, b) => a.d - b.d).slice(0, n).map((e) => e.o);
-    V.frisbees.forEach((f) => list.push({ x: f.x, y: f.y, c: '#4fe3ff', t: 'frisbee' }));
-    if (this.tgt) list.push({ x: this.tgt.x, y: this.tgt.y, c: '#ffd24a', t: 'target' });
+    if (V.panning) list.push({ x: me.x, y: me.y, label: 'YOU', c: GOLD });
+    if (V.guide?.target) list.push({ ...V.guide.target, c: GOLD });
+    else if (this.tgt) list.push({ ...this.tgt, c: GOLD });
     if (role === 'striker') {
-      list.push({ x: 0, y: 0, c: '#ffd24a', t: 'tower' });
-      V.players.forEach((p) => { if (p.on && p.tm === me.tm && p.fz > 0) list.push({ x: p.x, y: p.y, c: '#9fe8ff', t: 'frozen' }); });
-      if (!me.c) near(V.stones.filter((s) => s.fl <= 0), 2).forEach((s) => list.push({ x: s.x, y: s.y, c: '#ffffff', t: 'stone' }));
+      near(V.players.filter((p) => p.on && p.tm === me.tm && p.fz > 0), 1).forEach((p) => list.push({ ...p, c: '#bfeeff' }));
+      near(V.frisbees.filter((f) => frisbeeState(f) === 'danger'), 1).forEach((f) => list.push({ ...f, c: DISC_COLOR.danger, danger: true }));
+    } else {
+      const disc = V.kick?.disc;
+      if (disc) list.push({ ...disc, c: DISC_COLOR.ready });
+      near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 1).forEach((p) => list.push({ ...p, c: p.tm === 'red' ? '#ff9187' : '#9bd1ff' }));
     }
-    if (role === 'defender') near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 2).forEach((p) => list.push({ x: p.x, y: p.y, c: p.tm === 'red' ? '#ff6a5c' : '#5aaeff', t: 'striker' }));
-    const cx = W / 2, cy = 470, X0 = 54, X1 = W - 54, Y0a = 200, Y1a = 610;
+    const cx = W / 2, cy = 470, X0 = 54, X1 = W - 54, Y0a = V.panning ? 320 : 200, Y1a = 610;
     for (const a of list) {
       const P = proj(a.x, a.y);
-      if (P.v > 0.02 && P.v < 1.02 && P.x > 20 && P.x < W - 20) continue;           // already on the screen
-      const dx = (a.x - me.x) * 72, dy = (a.y - me.y) * 36, l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
+      if (onFloor(P)) continue;
+      const dx = V.panning ? P.x - cx : (a.x - me.x) * 72;
+      const dy = V.panning ? P.y - cy : (a.y - me.y) * 36;
+      const l = hyp(dx, dy) || 1, ux = dx / l, uy = dy / l;
       let k = 1e9; if (ux > 0) k = Math.min(k, (X1 - cx) / ux); else if (ux < 0) k = Math.min(k, (X0 - cx) / ux);
       if (uy > 0) k = Math.min(k, (Y1a - cy) / uy); else if (uy < 0) k = Math.min(k, (Y0a - cy) / uy);
       const x = cx + ux * k, y = cy + uy * k, ang = Math.atan2(uy, ux), dist = Math.round(hyp(a.x - me.x, a.y - me.y));
+      if (used.some((u) => hyp(u.x - x, u.y - y) < 100)) continue; // don't pile secondary arrows onto the primary goal
+      used.push({ x, y });
       ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.95;
-      ctx.rotate(ang); ctx.fillStyle = a.c; ctx.strokeStyle = 'rgba(10,30,70,.85)'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-10, -15); ctx.lineTo(-3, 0); ctx.lineTo(-10, 15); ctx.closePath(); ctx.stroke(); ctx.fill();
-      ctx.rotate(-ang); ctx.font = '800 20px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(10,30,70,.85)'; ctx.fillStyle = '#fff';
-      const ty = uy > 0 ? -22 : 34; ctx.strokeText(dist, -ux * 4, ty); ctx.fillText(dist, -ux * 4, ty); ctx.restore();
+      ctx.rotate(ang); ctx.fillStyle = a.c; ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+      for (const off of a.danger ? [-13, 4] : [0]) {
+        ctx.beginPath(); ctx.moveTo(20 + off, 0); ctx.lineTo(-10 + off, -15); ctx.lineTo(-3 + off, 0); ctx.lineTo(-10 + off, 15); ctx.closePath(); ctx.stroke(); ctx.fill();
+      }
+      ctx.rotate(-ang);
+      const ty = uy > 0 ? -28 : 32;
+      if (a.label) this.goalTag(a.label, Math.min(W - 74, Math.max(74, x)) - x, ty);
+      else {
+        ctx.font = '800 20px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.fillStyle = '#fff';
+        ctx.strokeText(dist, -ux * 4, ty); ctx.fillText(dist, -ux * 4, ty);
+      }
+      ctx.restore();
     }
   }
   minimap(V, now) {
@@ -622,15 +705,32 @@ export class Renderer {
     ctx.fillStyle = 'rgba(60,120,210,.35)'; ctx.fillRect(M.x, M.y, M.w, M.h);
     // faint landmarks (not players): the big circle and the tower
     ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(mx(0), my(0), C.CIRCLE_R * sc, C.CIRCLE_R * sc, 0, 0, 6.3); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(mx(0), my(0), 3.2, 0, 6.3); ctx.fill();
+    const target = V.guide?.target;
+    ctx.fillStyle = target?.tower ? GOLD : '#b7a675'; ctx.beginPath(); ctx.arc(mx(0), my(0), target?.tower ? 5.5 : 3.2, 0, 6.3); ctx.fill();
     // the area the camera shows
     const vr = viewRect(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(vr.x0), my(vr.y0), (vr.x1 - vr.x0) * sc, (vr.y1 - vr.y0) * sc);
-    // stones (the one the tower needs next has a gold ring)
-    const need = 7 - V.tower.s.length;
-    for (const s of V.stones) { if (s.fl > 0) continue; ctx.fillStyle = '#e8eef5'; ctx.strokeStyle = '#2a3a55'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), 3.2, 0, 6.3); ctx.fill(); ctx.stroke();
-      if (s.n === need && V.roles[me.tm] === 'striker') { ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), 5.6, 0, 6.3); ctx.stroke(); } }
-    // frisbees
-    for (const f of V.frisbees) { const x = mx(f.x), y = my(f.y); ctx.fillStyle = '#4fe3ff'; ctx.strokeStyle = '#06324a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    if (V.panning && V.local.kick && V.kick?.inReach) {
+      const f = V.kick.disc, dx = Math.cos(V.local.aim), dy = Math.sin(V.local.aim);
+      const speed = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, V.local.charge);
+      const len = Math.min(this.bounceT(f, dx, dy), (speed * speed - C.FAST * C.FAST) / (2 * C.FRICTION));
+      ctx.beginPath(); ctx.moveTo(mx(f.x), my(f.y)); ctx.lineTo(mx(f.x + dx * len), my(f.y + dy * len));
+      ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
+      ctx.setLineDash([4, 3]); ctx.strokeStyle = '#fff1a6'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const s of V.stones) {
+      if (s.fl > 0) continue;
+      const marked = s.n === target?.n;
+      ctx.fillStyle = marked ? GOLD : '#c4cfdb'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), marked ? 5.5 : 2.6, 0, 6.3); ctx.fill(); ctx.stroke();
+    }
+    for (const f of V.frisbees) {
+      const x = mx(f.x), y = my(f.y), state = frisbeeState(f);
+      ctx.fillStyle = DISC_COLOR[state]; ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath();
+      if (state === 'danger') { ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y + 4); ctx.lineTo(x - 6, y + 4); ctx.closePath(); }
+      else if (state === 'ready') { ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); }
+      else ctx.rect(x - 4, y - 1.5, 8, 3);
+      ctx.fill(); ctx.stroke();
+    }
     // teammates (never the other team)
     for (const p of V.players) {
       if (!p.on || p.tm !== me.tm || p.n === me.n) continue;

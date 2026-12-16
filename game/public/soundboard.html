@@ -18,9 +18,9 @@ setMuted(false);
 const at = { x: 3, y: 2 }, left = { x: -12, y: 0 };
 const groups = {
   'Menu and countdown': { click: () => sfx.click(), 'deny (needs holding)': () => sfx.deny(), '3': () => sfx.tick(3), '2': () => sfx.tick(2), '1': () => sfx.tick(1), GO: () => sfx.go() },
-  'Moving and stones': { step: () => sfx.step(false), 'step with stone': () => sfx.step(true), 'pick up (stone 7)': () => sfx.pickup(7, at), 'pick up (stone 1)': () => sfx.pickup(1, at), drop: () => sfx.drop(at), 'place 1st stone': () => sfx.place(7, at), 'place 4th stone': () => sfx.place(4, at), 'place last stone': () => sfx.place(1, at), 'take off': () => sfx.takeoff(at) },
+  'Moving and stones': { 'running step': () => sfx.step(false), 'step with stone': () => sfx.step(true), 'pick up (stone 7)': () => sfx.pickup(7, at), 'pick up (stone 1)': () => sfx.pickup(1, at), drop: () => sfx.drop(at), 'place 1st stone': () => sfx.place(7, at), 'place 4th stone': () => sfx.place(4, at), 'place last stone': () => sfx.place(1, at), 'take off': () => sfx.takeoff(at) },
   'Frisbee and ice': { 'kick (soft)': () => sfx.kick({ x: 3, y: 2, v: 2 }), 'kick (medium)': () => sfx.kick({ x: 3, y: 2, v: 6 }), 'kick (full power)': () => sfx.kick({ x: 3, y: 2, v: 10 }), 'kick far on the left': () => sfx.kick({ x: -12, y: 0, v: 8 }), freeze: () => sfx.freeze(at), thaw: () => sfx.thaw(at), 'shield block': () => sfx.block(at), 'danger beep': () => sfx.danger(), 'coin (Defenders score)': () => sfx.coin() },
-  'Crowd': { 'cheer (small)': () => sfx.cheer(0.6), 'cheer (normal)': () => sfx.cheer(1), 'cheer (huge)': () => sfx.cheer(2), applause: () => sfx.claps(0, 3, 0.11), 'oh no (wah wah)': () => sfx.aww(), 'quiet arena breeze': () => sfx.ambient('breeze') },
+  'Crowd recordings': { 'short cheer': () => sfx.cheer(1), 'big cheer and applause': () => sfx.cheer(2), 'oh no (wah wah)': () => sfx.aww(), 'quiet arena breeze': () => sfx.ambient('breeze') },
   'Tower and clock': { 'tower falls': () => sfx.collapse(false), 'stones scatter': () => sfx.collapse(true), 'siren (weather)': () => sfx.warn(), 'clock tick 9': () => sfx.clock(9), 'clock tick 3': () => sfx.clock(3) },
   'Round end': { 'tower built': () => sfx.ending('built'), 'total freeze': () => sfx.ending('freeze'), "time's up": () => sfx.ending('time'), 'you win': () => sfx.win(), 'you lose': () => sfx.lose() },
   'Music': { 'menu music': () => sfx.music('menu'), 'play music': () => sfx.music('play'), 'tense music': () => sfx.music('tense'), 'music off': () => sfx.music('off'), 'wind': () => sfx.ambient('wind'), 'rain': () => sfx.ambient('rain'), 'ambient off': () => sfx.ambient(null) },
@@ -29,6 +29,6 @@ const app = document.getElementById('app');
 for (const [title, items] of Object.entries(groups)) {
   const h = document.createElement('h2'); h.textContent = title; app.appendChild(h);
   const g = document.createElement('div'); g.className = 'g'; app.appendChild(g);
-  for (const [name, fn] of Object.entries(items)) { const b = document.createElement('button'); b.textContent = name; if (title === 'Music') b.className = 'm'; b.onclick = () => { unlock(); setTimeout(fn, 30); }; g.appendChild(b); }
+  for (const [name, fn] of Object.entries(items)) { const b = document.createElement('button'); b.textContent = name; if (title === 'Music') b.className = 'm'; b.onclick = async () => { await unlock(); fn(); }; g.appendChild(b); }
 }
 </script></body></html>

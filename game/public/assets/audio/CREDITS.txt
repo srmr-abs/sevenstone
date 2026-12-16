@@ -8,3 +8,8 @@ These sound effects come from the free "Kenney" asset packs, released under CC0 
 License: https://creativecommons.org/publicdomain/zero/1.0/
 They were trimmed, converted to mono 32 kHz WAV and level-matched. The file list is in manifest.json.
 Thank you, Kenney!
+
+The following CC0 field recordings from Freesound were cut into short, faded, level-matched clips:
+  - snowStep0–5: “Footsteps_Mountain_Boots_Snow_Walk_Mono.wav” by Nox_Sound — https://freesound.org/s/613849/
+  - crowdShort0 / crowdBig0: “Crowd Cheer 5” by Krizin — https://freesound.org/s/651646/
+  - crowdShort1 / crowdBig1: “AF Crowd Cheer Clapping Natural Ending.wav” by mglennsound — https://freesound.org/s/678543/

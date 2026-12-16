@@ -6,7 +6,7 @@ self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) =
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin || u.pathname === '/ws') return;
-  const heavy = /^\/(assets|fonts|pwa)\//.test(u.pathname);
+  const heavy = /^\/(assets|fonts|pwa)\//.test(u.pathname) && u.pathname !== '/assets/audio/manifest.json';
   if (heavy) {                                           // pictures, sounds, fonts: cache first
     e.respondWith(caches.open(CACHE).then(async (c) => { const hit = await c.match(r); if (hit) return hit; const res = await fetch(r); if (res.ok) c.put(r, res.clone()); return res; }));
   } else {                                               // code: network first, cache only as a fallback

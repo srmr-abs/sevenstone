@@ -1,5 +1,5 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
-import { C, OBSTACLES, RED, BLUE } from '../shared/constants.js';
+import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R } from '../shared/constants.js';
 import { botThink } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 
@@ -335,7 +335,7 @@ export class Room {
     p.moving = stepMove(p, inp, dt, { striker: isStriker, carry: !!p.carry, puddles: this.w.puddles });
   }
 
-  nearestFrisbee(p, maxD, maxSpeed = 2.5) {
+  nearestFrisbee(p, maxD, maxSpeed = C.KICKABLE_SPEED) {
     let best = null, bd = maxD;
     for (const f of this.w.frisbees) { const d = hyp(f.x - p.x, f.y - p.y); if (d < bd && hyp(f.vx, f.vy) < maxSpeed) { bd = d; best = f; } }
     return best;
@@ -530,7 +530,7 @@ export class Room {
     if (!fast) return;                       // slow / harmless frisbees touch nobody
     for (const p of this.players.values()) {
       if (!this.striker(p) || !p.connected) continue;
-      const dx = f.x - p.x, dy = f.y - p.y, d = hyp(dx, dy), m = C.HIT_R + R * 0.8;
+      const dx = f.x - p.x, dy = f.y - p.y, d = hyp(dx, dy), m = FRISBEE_HIT_R;
       if (d >= m) continue;
       const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
       if (p.frozen > 0 || p.shield > 0) {   // ice block or shield: the frisbee bounces off

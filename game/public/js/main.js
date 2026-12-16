@@ -1,8 +1,10 @@
 import { C } from '/shared/constants.js';
-import { Renderer, loadAssets, IMG, setCam, camFor, MISSING } from './render.js';
+import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
 import { sfx, unlock, setMuted, isMuted } from './sfx.js';
+import { kickTarget, roundGuide } from './readability.js';
+import { initCamera } from './camera.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -31,7 +33,7 @@ let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>`; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
 
 function show(id) {
-  S.screen = id; if (id === 'game') keepAwake(); else $('#leave-box').classList.remove('on');
+  S.screen = id; if (id === 'game') keepAwake(); else { camera.recenter(); if (gamePanel) setGamePanel(null); }
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   document.body.classList.toggle('ingame', id === 'game');
   if (id !== 'game') { document.body.classList.remove('cd'); sfx.music(id === 's-final' ? 'off' : 'menu'); sfx.ambient(null); sfx.charge(null); sfx.hold(null); sfx.muffle(false); A.amb = null; A.mode = ''; }
@@ -42,6 +44,7 @@ let scaleK = 1;
 function fit() {
   const sw = innerWidth, sh = innerHeight, k = Math.min(sw / 1536, sh / 864);
   stage.style.setProperty('--ex', Math.max(0, (sw / k - 1536) / 2) + 'px'); stage.style.setProperty('--ey', Math.max(0, (sh / k - 864) / 2) + 'px');   // controls sit in the real screen corners
+  stage.style.setProperty('--scale', k);
   scaleK = k; stage.style.transform = `translate(${(sw - 1536 * k) / 2}px,${(sh - 864 * k) / 2}px) scale(${k})`;
   setStageScale(k);
   R.setScale(Math.max(0.5, Math.min(1.5, k * (window.devicePixelRatio || 1))));
@@ -122,7 +125,7 @@ function syncMe(m, dtSnap) {
 
 function onPhase(ph, m) {
   if (ph === 'intro') { show('s-intro'); return; }
-  if (ph === 'countdown') { show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
+  if (ph === 'countdown') { R.hit = null; show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
   if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; if (S.practice) coachStart(m); else roleHint(m); resetPred(); syncMe(m, 0.033); lastIn = null; sendInput(true); return; }
   if (ph === 'ending') { show('game'); document.body.classList.remove('cd'); return; }
   if (ph === 'roundEnd') { if (S.roundEnd) { renderRoundEnd(); show('s-roundend'); } return; }
@@ -134,7 +137,11 @@ function onEvent(e, m) {
   if (S.practice) practiceEvent(e, m);
   switch (e.k) {
     case 'kick': sfx.kick(e); break;
-    case 'freeze': R.burst(e.x, e.y, 18); sfx.freeze(e); if (myRole(m) === 'defender') setTimeout(sfx.coin, 250); break;
+    case 'freeze':
+      R.burst(e.x, e.y, 18); sfx.freeze(e);
+      if (e.name === S.you) R.confirmHit(e.x, e.y);
+      if (myRole(m) === 'defender') setTimeout(sfx.coin, 250);
+      break;
     case 'unfreeze': R.burst(e.x, e.y, 8, ['#fff', '#9fe8ff']); sfx.unfreeze(e); break;
     case 'thaw': R.burst(e.x, e.y, 16, ['#fff', '#9fe8ff', '#29b6f6']); sfx.thaw(e); break;
     case 'pickup': sfx.pickup(e.v, e); break;
@@ -179,9 +186,13 @@ function view() {
     return { n: s.n, x: s.x, y: s.y, fl: s.fl, dur: S.flyDur[s.n] || 0.7, y2: s.y };
   });
   const me = players.find((p) => p.n === S.you) || null;
+  if (me) me.fz = last.p.find((p) => p.n === me.n)?.fz ?? me.fz; // personal hit notice follows the latest server state
   if (me && last.ph === 'playing' && P.ok && me.fz <= 0) { me.x = P.x; me.y = P.y; me.f = L.kick ? L.aim : P.face; me.mv = P.mv ? 1 : 0; me.kh = L.kick ? 1 : 0; me.ch = L.charge; }   // predicted: stops the moment you let go
   else if (me) { P.x = me.x; P.y = me.y; }
-  return { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me };
+  const kick = me && last.ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
+  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
+  V.guide = roundGuide(V);
+  return V;
 }
 
 // ------------------------------------------------------------------ HUD (DOM overlay on the game)
@@ -194,6 +205,13 @@ function buildCountdownHud(m) {
   $('#bar-red').style.width = `${Math.round(60 + 190 * c.red / tot)}px`; $('#bar-blue').style.width = `${Math.round(60 + 190 * c.blue / tot)}px`;
 }
 function updateHud(V) {
+  const readout = $('#readout'), guide = V.guide;
+  readout.hidden = !guide;
+  if (guide) {
+    readout.dataset.kind = guide.role;
+    setText('#readout-kind', { striker: 'STRIKER', defender: 'DEFENDER', hit: '✦' }[guide.role]);
+    setText('#readout-message', guide.text);
+  } else delete readout.dataset.kind;
   if (!V.ready) return;
   const critical = V.ph === 'playing' && V.time <= 10;
   setText('#clock-time', S.practice ? 'PRACTICE' : mmss(V.time)); setText('#bar-time', S.practice ? 'PRACTICE' : mmss(V.time));
@@ -236,18 +254,16 @@ function updateHud(V) {
   ab.classList.toggle('hot', !!(me && me.j > 0 && me.pr === 0 && V.ph === 'playing'));
   kb.classList.toggle('off', me && me.fz > 0);
   // KICK button: say what it does, and glow when a frisbee is close enough to kick
-  let near = null, nd = 1e9;
-  if (me && V.ph === 'playing' && me.fz <= 0) for (const f of V.frisbees) { const d = hyp(f.x - me.x, f.y - me.y); if (d < nd) { nd = d; near = f; } }
-  const canKick = !!near && nd < C.KICK_REACH && hyp(near.vx, near.vy) < 2.5;
+  const canKick = V.kick.inReach;
   let kt = '';
-  if (canKick) kt = role === 'defender' ? (Input.kick ? 'RELEASE TO KICK' : 'HOLD · AIM · RELEASE') : 'KICK IT AWAY';
+  if (canKick && (role !== 'defender' || S.practice)) kt = role === 'defender' ? (Input.kick ? 'RELEASE TO KICK' : 'HOLD · AIM · RELEASE') : 'KICK IT AWAY';
   if (S.kblLast !== kt) { S.kblLast = kt; const kl = $('#kick-label'); kl.textContent = kt; kl.classList.toggle('show', !!kt); }
   kb.classList.toggle('hot', canKick && !Input.kick);
   S.canKick = canKick;
 }
 
 // ------------------------------------------------------------------ sound that reacts to the game (music mood, steps, charge tone, danger beeps ...)
-const A = { mode: '', amb: null, step: 0, sec: -1, dang: 0 };
+const A = { mode: '', amb: null, stride: 0.85, footPos: null, sec: -1, dang: 0 };
 function audioTick(V, dt) {
   if (!V.ready || !V.me) return;
   const me = V.me, role = V.roles[me.tm], playing = V.ph === 'playing', now = performance.now() / 1000;
@@ -258,7 +274,13 @@ function audioTick(V, dt) {
   sfx.muffle(playing && me.fz > 0);                                   // frozen: the world sounds like it is under ice
   const amb = playing ? (V.wx && V.wx.st === 'active' ? V.wx.type : 'breeze') : null;   // weather replaces the quiet breeze
   if (amb !== A.amb) { A.amb = amb; sfx.ambient(amb); }
-  if (playing && me.mv && me.fz <= 0) { A.step -= dt; if (A.step <= 0) { A.step = (me.c ? 0.5 : 0.42) * (0.92 + Math.random() * 0.16); sfx.step(!!me.c); } } else A.step = 0.05;
+  if (playing && me.mv && me.fz <= 0) {
+    const d = A.footPos ? hyp(me.x - A.footPos.x, me.y - A.footPos.y) : 0;
+    A.footPos = { x: me.x, y: me.y };
+    // Count distance, not held input, so a slower player steps less and pushing into a wall stays quiet.
+    if (d <= Math.max(0.24, C.SPEED * dt * 2)) A.stride -= d;
+    if (A.stride <= 0) { A.stride += 1.75; sfx.step(!!me.c); }
+  } else { A.footPos = null; A.stride = 0.85; }
   sfx.hold(playing && me.pr > 0 ? me.pr : null);
   sfx.charge(playing && Input.kick && L.kick && S.canKick ? L.charge : null);
   if (playing && role === 'striker' && me.fz <= 0 && me.shl <= 0 && now - A.dang > 0.8) {      // a fast frisbee is about to pass close to me
@@ -279,21 +301,62 @@ document.body.classList.toggle('nottouch', !isTouch);
 $('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action &nbsp;·&nbsp; <b>K</b> kick (Defender: hold K + W A S D to aim)';
 function roleHint(m) {
   const role = myRole(m);
-  if (role === 'striker') showHint('<b>STRIKER</b> — pick up stones with ACTION and build the tower <b>7 → 1</b> inside the gold ring.<br>Dodge the fast frisbees!', 9000);
-  else if (role === 'defender') showHint(`<b>DEFENDER</b> — walk to a frisbee, <b>hold KICK</b>, aim ${isTouch ? '(drag the KICK button or use the stick)' : '(W A S D)'}, let go to kick.<br>Freeze the Strikers. You cannot enter the circle.`, 9000);
+  if (role === 'striker') showHint('Stack <b>7 → 1</b> · Dodge double-arrow frisbees', 5000);
+  else if (role === 'defender') showHint(`Aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or arrows'}</b> · Stay outside the circle`, 5000);
 }
-const soundBtn = $('#tb-sound'), paintSound = () => { soundBtn.textContent = isMuted() ? '🔇' : '🔊'; };
+const gear = $('#tb-settings'), settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
+let gamePanel = null;
+function setGamePanel(panel, focus) {
+  gamePanel?.classList.remove('on');
+  gamePanel = panel;
+  gear.setAttribute('aria-expanded', String(panel === settings));
+  blockGameInput(!!panel);
+  if (panel) camera.cancel();
+  panel?.classList.add('on');
+  focus?.focus();
+}
+const resumeGame = (e) => setGamePanel(null, e.detail === 0 ? gear : stage);
+const soundBtn = $('#tb-sound');
+function paintSound() {
+  soundBtn.setAttribute('aria-pressed', String(!isMuted()));
+  $('#tb-sound-state').textContent = isMuted() ? 'Off' : 'On';
+}
 paintSound();
+gear.onclick = () => { unlock(); sfx.click(); setGamePanel(settings, soundBtn); };
+$('#tb-close').onclick = $('#help-resume').onclick = $('#lv-stay').onclick = resumeGame;
+settings.onclick = (e) => { if (e.target === settings) resumeGame(e); };
 soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); sfx.click(); };
-const fsBtn = $('#tb-full'), canFs = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-if (!canFs) fsBtn.style.display = 'none';
-fsBtn.onclick = () => {
-  const d = document, on = d.fullscreenElement || d.webkitFullscreenElement;
-  try { if (on) (d.exitFullscreen || d.webkitExitFullscreen).call(d); else (d.documentElement.requestFullscreen || d.documentElement.webkitRequestFullscreen).call(d.documentElement); } catch { }
+$('#tb-help').onclick = () => setGamePanel(controls, $('#help-back'));
+$('#help-back').onclick = () => setGamePanel(settings, $('#tb-help'));
+const fsBtn = $('#tb-full'), d = document, root = d.documentElement;
+fsBtn.hidden = !(root.requestFullscreen || root.webkitRequestFullscreen);
+fsBtn.onclick = async (e) => {
+  resumeGame(e);
+  try {
+    if (d.fullscreenElement || d.webkitFullscreenElement) await (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+  } catch { toast('Full screen is not available'); }
 };
-$('#tb-leave').onclick = () => { $('#leave-box .mt').textContent = S.practice ? 'Stop practising?' : 'Leave this match?'; $('#leave-box .ms').textContent = S.practice ? 'You can start again any time.' : 'Your team plays on without you.'; $('#leave-box').classList.add('on'); };
-$('#lv-stay').onclick = () => { sfx.click(); $('#leave-box').classList.remove('on'); };
-$('#lv-go').onclick = () => { sfx.click(); $('#leave-box').classList.remove('on'); send({ t: 'leave' }); goHome(); };
+$('#tb-leave').onclick = () => {
+  $('#leave-title').textContent = S.practice ? 'Stop practising?' : 'Leave this match?';
+  $('#leave-box .ms').textContent = S.practice ? 'You can start again any time.' : 'Your team plays on without you.';
+  setGamePanel(leave, $('#lv-stay'));
+};
+$('#lv-go').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
+addEventListener('keydown', (e) => {
+  if (!gamePanel) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
+    else setGamePanel(null, gear);
+  } else if (e.key === 'Tab') {
+    const buttons = [...gamePanel.querySelectorAll('button:not([hidden])')], active = document.activeElement;
+    const first = buttons[0], last = buttons.at(-1);
+    if (!buttons.includes(active) || (e.shiftKey ? active === first : active === last)) {
+      e.preventDefault(); (e.shiftKey ? last : first).focus();
+    }
+  }
+});
 let wake = null;   // keep the phone screen on while playing
 async function keepAwake() { try { if (navigator.wakeLock && S.screen === 'game' && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch { } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
@@ -366,7 +429,8 @@ function practiceBox(kind, m) {
   $('#pr-title').textContent = T[0]; $('#pr-text').textContent = T[1];
   $('#pr-go').textContent = T[2]; $('#pr-go').dataset.kind = kind;
   $('#pr-other').textContent = other === 'striker' ? 'TRY STRIKER' : 'TRY DEFENDER'; $('#pr-other').dataset.role = other;
-  $('#pr-box').classList.add('on'); $('#leave-box').classList.remove('on');
+  if (gamePanel) setGamePanel(null);
+  $('#pr-box').classList.add('on');
 }
 function practiceEnd(m) { R.setTarget(null); $('#coach').classList.remove('show'); setTimeout(() => practiceBox(m.reason === 'built' ? 'built' : m.reason === 'freeze' ? 'freeze' : 'over', m), 700); }
 function startPractice(role) {
@@ -530,7 +594,9 @@ function renderFinal() {
 }
 
 // ------------------------------------------------------------------ boot + main loop
-initInput({ zone: $('#joyzone'), joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
+const blockGameInput = initInput({ zone: $('#joyzone'), joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
+const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), joyzone: $('#joyzone'), map: $('#camera-map'), home: $('#camera-home'),
+  canPan: () => S.screen === 'game' && S.ph === 'playing' && !gamePanel });
 
 // Input goes to the server AT ONCE when a button / the stick starts, stops or changes (small stick wiggles: at most every 33 ms).
 // Every message has a number (q): the server tells us the last number it got, so our prediction can be corrected exactly.
@@ -576,7 +642,7 @@ function frame(ms) {
     if (S.screen !== 'game') return;
     localStep(dt);
     const V = view();
-    if (V.ready) { const c = camFor(V.me ? V.me.x : 0, V.me ? V.me.y : 0); setCam(c.x, c.y); }
+    const c = camera.update(V); setCam(c.x, c.y);
     R.draw(V, ms / 1000); R.overlay(V, ms / 1000, dt); updateHud(V);
     if (S.practice) coachTick(V);
     audioTick(V, dt);

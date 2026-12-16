@@ -1,4 +1,14 @@
 {
+ "snowStep": [
+  "snowStep0.wav",
+  "snowStep1.wav",
+  "snowStep2.wav",
+  "snowStep3.wav",
+  "snowStep4.wav",
+  "snowStep5.wav"
+ ],
+ "crowdShort": ["crowdShort0.wav", "crowdShort1.wav"],
+ "crowdBig": ["crowdBig0.wav", "crowdBig1.wav"],
  "step": [
   "step0.wav",
   "step1.wav",

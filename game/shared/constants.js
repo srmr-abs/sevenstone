@@ -22,13 +22,15 @@ export const C = {
   SPEED: 5.2, SPEED_CARRY: 4.4, PLAYER_R: 0.3, REACH: 1.2, STICKY_SLOW: 0.5,
   // ---- frisbee ----
   FR_R: 0.3, KICK_MIN: 5.6, KICK_MAX: 14, CHARGE_T: 0.8, FRICTION: 3.0, FAST: 3.0, STRIKER_KICK: 10.5, KICK_REACH: 1.8,
-  HIT_R: 0.7,             // a dangerous frisbee freezes a Striker when its centre is closer than HIT_R + 0.8 * FR_R (bigger than the drawn feet circle: a frisbee that visibly touches you counts)
+  KICKABLE_SPEED: 2.5,   // below this speed a frisbee can be kicked again
+  HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker
   BOUNCE: 0.86,
   // ---- weather ----
   WIND_STONE: 0.55, WIND_FRISBEE: 1.0, PUDDLES: 14, PUDDLE_R: 1.7, PUDDLE_FRICTION: 2.6,
   // ---- network ----
   TICK: 60, SEND_EVERY: 2,
 };
+export const FRISBEE_HIT_R = C.HIT_R + 0.8 * C.FR_R; // world-space radius around the disc, tested against the Striker's feet
 // Static obstacles (snow bushes and rocks). kind: 'b' bush / 'r' rock, v = sprite variant
 export const OBSTACLES = [
   // Fewer and smaller than before: the area around the big circle (where the frisbees fly) is open; only two small rocks / bushes

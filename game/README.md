@@ -20,11 +20,15 @@ Works on phones in landscape (touch joystick + buttons) and on desktop:
 | `Space` / `E` | ACTION (pick up, drop, place, take off, thaw) |
 | `K` / `J` / `Shift` | KICK (hold to aim and charge, let go to kick) |
 
-Sound: `public/js/sfx.js` layers recorded CC0 effects (`public/assets/audio`, credits in `CREDITS.txt`) with Web Audio synthesis; the music is synthesized. Open `/soundboard.html` to hear every sound. Edit the recipes in `FX`, the music in `CHORDS` / `bar()`, the loudness in `MUSVOL`.
+Sound: the running steps use six real snow recordings, and celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
+
+In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
 
 Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows.
 
-On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; small buttons top right = sound, full screen, leave.
+On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens Sound on/off, Help, and Leave game. Full screen is also available in Settings on supported browsers. The match keeps running while Help is open.
+
+To look around without moving, drag empty space on the right (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge.
 
 Playing alone to try it: open `http://localhost:3000/?dev`, create a game and press the small **+ Bot** button
 in the lobby until both teams have at least 1 player (bots are practice players; `?dev` only shows the button).

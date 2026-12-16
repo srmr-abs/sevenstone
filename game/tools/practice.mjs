@@ -47,8 +47,8 @@ await tap('#pr-go'); bx = await box(); ok(!bx.on, 'KEEP GOING closes the box and
 // switch to defender through the box
 await dbg({ op: 'time', v: 1 });   // no effect in practice (clock is huge) - just make sure nothing ends the practice
 await wait(800); s = await state(); ok(s.ph === 'playing', 'practice never times out');
-// ---------------- Defender practice (via the in-game ✕ then menu)
-await tap('#tb-leave'); await tap('#lv-go'); await wait(500);
+// ---------------- Defender practice (via Settings → Leave game)
+await tap('#tb-settings'); await tap('#tb-leave'); await tap('#lv-go'); await wait(500);
 ok(await p.evaluate(() => window.__S.screen === 's-create' && !document.body.classList.contains('practice')), 'leaving practice goes home');
 await tap('#btn-prac-d');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);

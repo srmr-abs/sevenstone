@@ -16,7 +16,7 @@
 </head>
 <body>
 <div id="rotate">Please turn your phone sideways<br><small>Seven Stone is played in landscape</small></div>
-<div id="stage">
+<div id="stage" tabindex="-1">
   <canvas id="game" width="1536" height="864"></canvas>
 
   <!-- ============ in-game HUD ============ -->
@@ -32,21 +32,55 @@
     <div id="banner"></div>
     <div id="countdown"><div id="cd-num">3</div><div id="cd-text">GET READY!</div></div>
     <div id="endtext"></div>
+    <div id="readout" hidden><span id="readout-kind"></span><b id="readout-message"></b></div>
     <div id="hint"></div>
     <div id="coach"><div class="cs"></div><div class="ct"></div></div>
     <div id="keys"></div>
+    <div id="camera-zone" aria-hidden="true"></div>
+    <div id="camera-map" hidden aria-hidden="true" title="Jump camera to this spot"></div>
+    <button id="camera-home" hidden type="button" title="Recenter camera (C)">Recenter</button>
     <div id="joyzone"></div>
     <div id="joystick"><img class="base" src="/assets/ui/joy_base.png" alt=""><img class="knob" id="knob" src="/assets/ui/joy_knob.png" alt=""></div>
     <div id="btns">
       <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span><div id="kick-label"></div></div>
       <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
     </div>
-    <div id="tools">
-      <button id="tb-sound" class="tbtn" aria-label="Sound">🔊</button>
-      <button id="tb-full" class="tbtn" aria-label="Full screen">⛶</button>
-      <button id="tb-leave" class="tbtn" aria-label="Leave game">✕</button>
+    <button id="tb-settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+        <path d="m9.5 3-.7 2.7-1.6.9-2.7-.7-2 3.5 2 2v1.7l-2 2 2 3.5 2.7-.7 1.6.9.7 2.7h4l.7-2.7 1.6-.9 2.7.7 2-3.5-2-2v-1.7l2-2-2-3.5-2.7.7-1.6-.9-.7-2.7z"/>
+        <circle cx="11.5" cy="12.25" r="3"/>
+      </svg>
+    </button>
+    <div id="settings-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="box">
+        <div class="menu-heading"><h2 id="settings-title">Settings</h2><button id="tb-close" aria-label="Close settings">×</button></div>
+        <button id="tb-sound" aria-pressed="true">Sound <span id="tb-sound-state" aria-hidden="true">On</span></button>
+        <button id="tb-help">Help · Controls</button>
+        <button id="tb-leave">Leave game</button>
+        <button id="tb-full" class="secondary">Full screen</button>
+      </div>
     </div>
-    <div id="leave-box" class="modal"><div class="box"><div class="mt">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
+    <div id="controls-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="controls-title">
+      <div class="box">
+        <h2 id="controls-title">How to play</h2>
+        <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — Drag on the lower left, or use <b>WASD / arrow keys</b>.</span></div>
+        <div class="look-guide"><b>Look</b> — Drag empty space on the right (or right-drag with a mouse). Tap the minimap to jump. Move or tap Recenter to follow yourself again.</div>
+        <div class="control-guide">
+          <section><h3><img src="/assets/ui/btn_action.png" alt=""><span>ACTION <small>Space · Striker</small></span></h3>
+            <p><b>Tap</b> near a stone to pick it up. Tap away from the tower to drop it.</p>
+            <p><b>Hold</b> in the gold ring to stack stones from <b>7 down to 1</b>. Hold near a frozen teammate to thaw them.</p>
+            <p>In the gold ring, hold with empty hands to take a misplaced stone off the tower.</p>
+          </section>
+          <section><h3><img src="/assets/ui/btn_kick.png" alt=""><span>KICK <small>K · Both roles</small></span></h3>
+            <p><b>Defender:</b> Get near a frisbee. Hold KICK to charge, drag KICK or use the movement controls to aim, then release to kick.</p>
+            <p><b>Striker:</b> Tap KICK near a frisbee to nudge it out of the way. Dodge frisbees with double arrows and a solid danger ring.</p>
+          </section>
+        </div>
+        <div class="mb"><button id="help-back" class="btn blue">BACK</button><button id="help-resume" class="btn orange">RESUME</button></div>
+        <div class="help-note">The match keeps going while Help is open.</div>
+      </div>
+    </div>
+    <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
     <div id="pr-box" class="modal"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
     <div id="away">Reconnecting…</div>
   </div>
