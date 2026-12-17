@@ -16,7 +16,7 @@ Open the page and choose a mode:
 - **Single Player** starts a private 4-vs-4 match immediately. Three bots join your team and four bots play against you. No username, room code or lobby is needed, but the game still needs a connection to the server. All three rounds use the regular match rules: teams swap roles in round two, and round three is drawn by chance.
 - **Multiplayer**: choose **Create Game** and share the code (`ICE-1234`), or use **I have a code** to enter a friend's room.
 
-**Home → Settings** shows Sound, Full screen, Help and match defaults. Choose 1–6 frisbees per round (default: 2) for new solo matches and multiplayer rooms you create. Multiplayer team limits set the minimum to start and maximum seats per team (1–6); solo stays 4-vs-4. Home preferences are saved in this browser. Joining a room uses the host's settings instead.
+**Home → Settings** shows Sound, Full screen, Help and match defaults. Choose 1–6 frisbees per round (default: 2) for new solo matches and multiplayer rooms you create. Multiplayer always needs at least one player per team to start. Choose a team capacity of 2–6 seats (default: 6); solo stays 4-vs-4. Home preferences are saved in this browser. Joining a room uses the host's settings instead.
 
 The host can override these defaults in **Lobby → Settings**. Room settings apply to both teams and carry over to rematches. The host cannot lower the maximum below the size of an existing lineup. Frisbee changes made during a match apply on rematch.
 
@@ -74,6 +74,6 @@ Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB` (stationary bots in 
 * Every round ends with a tower and two freeze highlights: the player(s) with the most time on ice and the Defender(s) whose hits caused the most total time on ice. Time counts only while play is active, so thawing early reduces both durations.
 * The recap advances when everyone is ready, or automatically after 15 seconds. After Round 3, **REVEAL SCORES** opens the trophy ceremony with both teams' points by round and the winner. Early forfeits are labelled separately, with no points or score-based poses. Once Round 3 is complete, the points decide the winner even if someone leaves before the reveal.
 * A Defender who knocks down the tower gets an impact cue, not a points pop-up.
-* Both teams must meet the lobby's configured minimum before the host can start. TRY AGAIN returns players to the same room, subject to the room's team capacity.
+* Both teams need at least one player before the host can start. TRY AGAIN returns players to the same room, subject to the room's team capacity.
 
 Install as an app: `public/manifest.webmanifest`, `public/sw.js` and `public/pwa/` make the game installable (fullscreen, landscape). It needs https (for example the ngrok link). The INSTALL APP button is in `main.js` (bottom).

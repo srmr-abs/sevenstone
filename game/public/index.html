@@ -78,15 +78,14 @@
             <h3 id="team-setting-title">Players per team</h3>
             <div class="team-limit-grid">
               <div class="team-limit" role="group" aria-labelledby="team-min-label">
-                <span id="team-min-label">Needed to start</span>
-                <div class="team-stepper">
-                  <button type="button" data-limit="min" data-step="-1" aria-label="Decrease minimum players">−</button>
-                  <b id="team-min" aria-live="polite"></b>
-                  <button type="button" data-limit="min" data-step="1" aria-label="Increase minimum players">+</button>
+                <span id="team-min-label">Minimum to start</span>
+                <div class="team-fixed">
+                  <img src="/assets/icons/lock.png" alt="">
+                  <b id="team-min"></b>
                 </div>
               </div>
               <div class="team-limit" role="group" aria-labelledby="team-max-label">
-                <span id="team-max-label">Team capacity</span>
+                <span id="team-max-label">Maximum</span>
                 <div class="team-stepper">
                   <button type="button" data-limit="max" data-step="-1" aria-label="Decrease maximum players">−</button>
                   <b id="team-max" aria-live="polite"></b>

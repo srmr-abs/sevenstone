@@ -497,7 +497,9 @@ body.ingame #game,#camera-zone{cursor:grab}
 #match-disc-choices button[aria-pressed=true]{background:linear-gradient(#ffedaa,#ffc45e);color:#392207;border-color:#fff4cb}
 .team-limit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .team-limit{display:grid;justify-items:center;gap:4px;padding:4px 6px 7px;background:#0b203944;border-radius:12px;font-size:26px;line-height:1.05}
-.team-stepper{display:flex;align-items:center;gap:8px}
+.team-stepper,.team-fixed{display:flex;align-items:center;gap:8px;min-height:max(66px,calc(38px / var(--scale,1)))}
+.team-fixed{color:#b5e9ff;font-size:39px}
+.team-fixed img{width:26px;height:26px;object-fit:contain}
 .team-stepper b{min-width:32px;text-align:center}
 .team-stepper button{width:max(70px,calc(38px / var(--scale,1)));font-size:38px}
 #match-disc-note,#match-settings-error,#team-limit-note{margin:10px 0 0;font-size:25px;line-height:1.13;color:#d5eeff}

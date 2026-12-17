@@ -1,5 +1,5 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
-import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamLimits } from '../shared/constants.js';
+import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity } from '../shared/constants.js';
 import { botThink, planSoloBots } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 
@@ -12,7 +12,7 @@ const BOT_NAMES = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal'
 const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
 
 export class Room {
-  constructor(code, { frisbeeCount, min, max } = {}) {
+  constructor(code, { frisbeeCount, max } = {}) {
     this.code = code;
     this.players = new Map();       // lower-case name -> player
     this.phase = 'lobby';           // lobby | intro | countdown | playing | ending | roundEnd | final
@@ -20,9 +20,7 @@ export class Room {
     this.round = 0;
     this.firstStriker = null;
     this.frisbeeCount = this.matchFrisbees = validFrisbeeCount(frisbeeCount) ? frisbeeCount : C.FRISBEES_DEFAULT;
-    const validLimits = validTeamLimits(min, max);
-    this.minTeam = validLimits ? min : C.MIN_TEAM;
-    this.maxTeam = validLimits ? max : C.MAX_TEAM;
+    this.maxTeam = validTeamCapacity(max) ? max : C.MAX_TEAM;
     this.roles = { red: 'striker', blue: 'defender' };
     this.results = [];
     this.lastActive = Date.now();
@@ -78,7 +76,7 @@ export class Room {
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
       sw: p.joinedAt ? Math.max(0, C.SWITCH_WINDOW - (now - p.joinedAt) / 1000) : C.SWITCH_WINDOW,
     }));
-    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: this.minTeam, frisbeeCount: this.frisbeeCount };
+    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount };
   }
   sendLobby() {
     const m = JSON.stringify(this.lobbyMsg());
@@ -101,12 +99,11 @@ export class Room {
   setTeamLimits(p, min, max) {
     const error = (msg) => this.send(p, { t: 'error', field: 'teamLimits', msg });
     if (this.phase !== 'lobby' || !p.inLobby || !p.admin || this.practice) return error('Only the host can change team limits in the lobby.');
-    if (!validTeamLimits(min, max)) {
-      return error(`Choose a minimum and maximum from ${C.MIN_TEAM} to ${C.MAX_TEAM}. The minimum cannot exceed the maximum.`);
-    }
+    if (min !== C.MIN_TEAM) return error(`The minimum is fixed at ${C.MIN_TEAM} player per team.`);
+    if (!validTeamCapacity(max)) return error(`Choose a maximum of ${C.MIN_TEAM_CAPACITY} to ${C.MAX_TEAM} players per team.`);
     const largest = Math.max(this.list(RED).length, this.list(BLUE).length);
     if (max < largest) return error(`A team already has ${largest} players. The maximum cannot be lower.`);
-    this.minTeam = min; this.maxTeam = max;
+    this.maxTeam = max;
     this.sendLobby();
   }
 
@@ -168,7 +165,7 @@ export class Room {
   tryStart(p) {
     if (this.phase !== 'lobby' || !p.admin) return;
     const r = this.list(RED).length, b = this.list(BLUE).length;
-    if (r < this.minTeam || b < this.minTeam) return this.send(p, { t: 'error', msg: `Each team needs at least ${this.minTeam} player${this.minTeam > 1 ? 's' : ''}` });
+    if (Math.min(r, b) < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player` });
     for (const q of [...this.players.values()]) {
       if (!q.inLobby) { this.send(q, { t: 'left' }); this.players.delete(q.name.toLowerCase()); }
     }

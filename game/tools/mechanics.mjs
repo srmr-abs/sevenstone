@@ -136,39 +136,49 @@ for (const ns of [1, 2, 6]) {
   ok(r.w.frisbees.length === 6 && r.settingsMsg().frisbeeCount === 1, 'in-game changes are queued, not applied to the current match');
   r.finishMatch('red', 'team-left'); r.playAgain(R[0]);
   ok(r.lobbyMsg().frisbeeCount === 1, 'the queued count carries into the rematch lobby'); }
-// ---- lobby team limits and rematch capacity
+// ---- fixed start minimum, configurable team capacity and rematches
+{
+  const r = new Room('DUEL', { min: 3, max: 2 }), host = r.addPlayer('Host', { admin: true });
+  r.tryStart(host);
+  ok(r.phase === 'lobby', 'an empty team prevents starting');
+  r.addPlayer('Guest'); r.tryStart(host);
+  ok(r.phase === 'intro' && r.lobbyMsg().min === 1 && r.lobbyMsg().max === 2, 'creation uses the chosen capacity but always allows a 1v1');
+  ok(new Room('INVALID', { max: 1 }).lobbyMsg().max === 6, 'creation falls back to the default for a one-seat capacity');
+}
 {
   const r = new Room('LIMITS'), host = r.addPlayer('Host', { admin: true }), guest = r.addPlayer('Guest');
   host.connected = guest.connected = true;
   const limits = () => [r.lobbyMsg().min, r.lobbyMsg().max].join('/');
-  ok(limits() === '1/6', 'room defaults to one to six players per team');
-  r.setTeamLimits(guest, 2, 3);
-  for (const [min, max] of [[0, 2], [1, 7], [3, 2], [1.5, 3], [1, '3']]) r.setTeamLimits(host, min, max);
-  ok(limits() === '1/6', 'non-host and invalid team-limit values are rejected');
-  r.setTeamLimits(host, 2, 2);
-  r.tryStart(host);
-  ok(limits() === '2/2' && r.phase === 'lobby', 'new minimum prevents starting with only one per team');
-  const third = r.addPlayer('Third'); third.connected = true;
-  const smaller = [host, guest].find((p) => p.team !== third.team);
+  ok(limits() === '1/6', 'room defaults to a fixed minimum of one and a capacity of six');
+  r.setTeamLimits(guest, 1, 3);
+  ok(limits() === '1/6', 'a guest cannot change capacity');
+  for (const [min, max] of [[0, 2], [2, 4], [1, 1], [1, 7], [1, 2.5], [1, '3']]) {
+    r.setTeamLimits(host, min, max);
+    ok(limits() === '1/6', `invalid team limit is rejected (${min}/${max})`);
+  }
+  r.setTeamLimits(host, 1, 3);
+  const extra = ['Third', 'Fourth', 'Fifth'].map((name) => r.addPlayer(name));
+  const smaller = [host, guest].find((p) => p.team !== extra.at(-1).team);
   const original = smaller.team;
   r.switchTeam(smaller);
   ok(smaller.team === original, 'switching into a team at its configured capacity is rejected');
-  r.setTeamLimits(host, 1, 1);
-  ok(limits() === '2/2', 'cannot lower the maximum below existing team size');
-  const fourth = r.addPlayer('Fourth'); fourth.connected = true;
+  r.setTeamLimits(host, 1, 2);
+  ok(limits() === '1/3', 'cannot lower the maximum below existing team size');
+  extra.push(r.addPlayer('Sixth')); extra.forEach((p) => { p.connected = true; });
   ok(r.addPlayer('Extra') === null && r.addPlayer('Extra Bot', { bot: true }) === null, 'configured maximum applies to joins and bots');
   r.tryStart(host);
-  r.setTeamLimits(host, 1, 3);
-  ok(r.phase === 'intro' && limits() === '2/2', 'match starts once the minimum is met, and limits are locked while playing');
+  r.setTeamLimits(host, 1, 4);
+  ok(r.phase === 'intro' && limits() === '1/3', 'capacity is locked while playing');
 
   r.finishMatch('red', 'team-left'); r.playAgain(host);
-  ok(limits() === '2/2', 'both limits persist into a rematch');
-  r.setTeamLimits(host, 1, 1);
-  const pastTeam = [third, fourth].find((p) => p.team === host.team);
-  r.playAgain(pastTeam);
-  ok(pastTeam.inLobby && pastTeam.team !== host.team, 'a returning player can take a seat on the other team');
-  r.playAgain(guest);
-  ok(!guest.inLobby && r.list('red').length === 1 && r.list('blue').length === 1, 'returning players cannot exceed the new rematch cap');
+  ok(limits() === '1/3', 'the configured capacity persists into a rematch');
+  r.setTeamLimits(host, 1, 2);
+  const [stays, switches] = extra.filter((p) => p.team === host.team);
+  r.playAgain(stays); r.playAgain(switches);
+  ok(switches.inLobby && switches.team !== host.team, 'a returning player can take a seat on the other team');
+  const another = extra.find((p) => !p.inLobby);
+  r.playAgain(guest); r.playAgain(another);
+  ok(!another.inLobby && r.list('red').length === 2 && r.list('blue').length === 2, 'returning players cannot exceed the new rematch cap');
 }
 // ---- 16. scoring, score secrecy, freeze highlights and match flow
 { const { r } = setup();

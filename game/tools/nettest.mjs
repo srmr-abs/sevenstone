@@ -32,8 +32,12 @@ ok([A, ...P].every((c) => c.last.lobby?.frisbeeCount === 4), 'host frisbee setti
 P[0].send({ t: 'teamLimits', min: 1, max: 4 });
 const limitsForbidden = await P[0].next('error');
 ok(limitsForbidden?.field === 'teamLimits', 'guests cannot set team limits over WebSockets');
-A.send({ t: 'teamLimits', min: 2, max: 2 }); await A.next('lobby');
-ok([A, ...P].every((c) => c.last.lobby?.min === 2 && c.last.lobby?.max === 2), 'both team limits propagate to every lobby client');
+for (const [min, max] of [[2, 5], [1, 1], [1, 7]]) {
+  A.send({ t: 'teamLimits', min, max }); const rejected = await A.next('error');
+  ok(rejected?.field === 'teamLimits' && A.last.lobby?.max === 6, `invalid limits ${min}/${max} are rejected by the server`);
+}
+A.send({ t: 'teamLimits', min: 1, max: 2 }); await A.next('lobby');
+ok([A, ...P].every((c) => c.last.lobby?.min === 1 && c.last.lobby?.max === 2), 'the updated capacity propagates without changing the fixed minimum');
 const Extra = await mk('Extra');
 const full = await Extra.next('error');
 ok(full?.field === 'code' && full.msg === 'Game is full', 'joining a lobby at its configured cap is rejected');

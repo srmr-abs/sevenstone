@@ -1,4 +1,4 @@
-import { C, validFrisbeeCount, validTeamLimits } from '/shared/constants.js';
+import { C, validFrisbeeCount, validTeamCapacity } from '/shared/constants.js';
 import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
@@ -22,11 +22,12 @@ const S = {
 const R = new Renderer(cv, $('#over'));
 const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
 
-const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, min: C.MIN_TEAM, max: C.MAX_TEAM };
+const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, max: C.MAX_TEAM };
 try {
   const saved = JSON.parse(localStorage.getItem('ss_match_defaults'));
   if (validFrisbeeCount(saved?.frisbeeCount)) homeSettings.frisbeeCount = saved.frisbeeCount;
-  if (validTeamLimits(saved?.min, saved?.max)) { homeSettings.min = saved.min; homeSettings.max = saved.max; }
+  const max = saved?.max === C.MIN_TEAM ? C.MIN_TEAM_CAPACITY : saved?.max; // migrate an old one-seat capacity
+  if (validTeamCapacity(max)) homeSettings.max = max;
 } catch { /* Keep valid defaults if storage is unavailable. */ }
 function saveHomeSettings(changes) {
   Object.assign(homeSettings, changes);
@@ -400,15 +401,14 @@ function paintSettings() {
   teamSetting.hidden = !L;
   settings.classList.toggle('team-settings', !!L);
   if (!L) return;
-  setText('#team-min', L.min); setText('#team-max', L.max);
+  setText('#team-min', C.MIN_TEAM); setText('#team-max', L.max);
   setText('#team-limit-note', home ? `Multiplayer rooms you host · Solo stays ${C.SOLO_TEAM_SIZE} vs ${C.SOLO_TEAM_SIZE}`
-    : S.admin ? 'Limits apply to both teams.' : 'Team limits are set by the host.');
+    : S.admin ? `Choose ${C.MIN_TEAM_CAPACITY}–${C.MAX_TEAM} seats per team.` : 'The host sets the maximum.');
   const largest = home ? 0 : Math.max(...['red', 'blue'].map((t) => L.players.filter((p) => p.team === t).length));
   for (const btn of teamSteppers) {
-    const { limit, step } = btn.dataset;
-    const value = L[limit] + Number(step);
+    const max = L.max + Number(btn.dataset.step);
     btn.hidden = !(home || S.admin);
-    btn.disabled = limit === 'min' ? !validTeamLimits(value, L.max) : !validTeamLimits(L.min, value) || value < largest;
+    btn.disabled = !validTeamCapacity(max) || max < largest;
   }
 }
 for (const btn of teamSteppers) {
@@ -416,12 +416,11 @@ for (const btn of teamSteppers) {
     const home = S.screen === 's-home', L = home ? homeSettings : S.lobby;
     if (!home && (S.screen !== 's-lobby' || !S.admin || !L)) return;
     $('#match-settings-error').hidden = true;
-    const limits = { min: L.min, max: L.max };
-    limits[btn.dataset.limit] += Number(btn.dataset.step);
+    const max = L.max + Number(btn.dataset.step);
     sfx.click();
-    if (home) return saveHomeSettings(limits);
+    if (home) return saveHomeSettings({ max });
     if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'teamLimits', msg: 'Reconnecting. Please try again.' });
-    send({ t: 'teamLimits', ...limits });
+    send({ t: 'teamLimits', min: C.MIN_TEAM, max });
   };
 }
 for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
@@ -633,7 +632,7 @@ $('#btn-solo').onclick = () => {
 };
 $('#btn-multi').onclick = () => { unlock(); sfx.click(); finishSoloStart(); show('s-create'); };
 $('#btn-mode-back').onclick = () => { sfx.click(); show('s-home'); };
-$('#btn-create').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; send({ t: 'create', name: $('#in-create-name').value, ...homeSettings }); };
+$('#btn-create').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; send({ t: 'create', name: $('#in-create-name').value, min: C.MIN_TEAM, ...homeSettings }); };
 $('#btn-havecode').onclick = () => { unlock(); sfx.click(); show('s-join'); };
 $('#btn-join-back').onclick = () => { sfx.click(); show('s-create'); };
 async function copyCode(code, input) {

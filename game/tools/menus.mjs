@@ -82,19 +82,18 @@ try {
   await host.bringToFront(); await host.setViewport({ width: phone.width, height: phone.height });
   await host.click('#btn-match-settings');
   assert.ok(await fits(host, ['#settings-box .box']), 'lobby Settings fits on a small landscape screen');
-  const step = async (field, delta, value) => {
-    await host.click(`#team-setting [data-limit="${field}"][data-step="${delta}"]`);
-    await host.waitForFunction((field, value) => document.querySelector(`#team-${field}`).textContent === String(value), {}, field, value);
+  const step = async (delta, value) => {
+    await host.click(`#team-setting [data-limit="max"][data-step="${delta}"]`);
+    await host.waitForFunction((value) => document.querySelector('#team-max').textContent === String(value), {}, value);
   };
-  await step('min', 1, 2); await step('max', -1, 5);
-  await guest.waitForFunction(() => document.querySelector('#team-min').textContent === '2' && document.querySelector('#team-max').textContent === '5', { polling: 50 });
+  assert.equal((await host.$$('#team-setting [data-limit="min"]')).length, 0);
+  await step(-1, 5);
+  await guest.waitForFunction(() => document.querySelector('#team-min').textContent === '1' && document.querySelector('#team-max').textContent === '5', { polling: 50 });
   await snapshot(host, 'settings-phone');
   await host.keyboard.press('Escape');
-  assert.equal(await host.$eval('#lobby-min', (e) => e.textContent), 'At least 2 players per team to start');
+  assert.equal(await host.$eval('#lobby-min', (e) => e.textContent), 'At least 1 player per team to start');
   assert.equal((await host.$$('.lineup-slot')).length, 10);
-  await host.click('#btn-start');
-  await host.waitForFunction(() => /at least 2 players/.test(document.querySelector('#lobby-err').textContent));
-  await host.click('#btn-match-settings'); await step('max', 1, 6); await host.keyboard.press('Escape');
+  await host.click('#btn-match-settings'); await step(1, 6); await host.keyboard.press('Escape');
   await guest.bringToFront(); await guest.keyboard.press('Escape');
 
   await host.bringToFront(); await host.setViewport(desktop);
@@ -110,6 +109,9 @@ try {
   await host.waitForFunction(() => document.querySelector('#btn-switch').disabled);
   assert.equal(await host.$eval('#sw-label', (e) => e.textContent), 'Teams locked');
   await snapshot(host, 'full-lobby-desktop');
+  await host.click('#btn-match-settings');
+  assert.equal(await host.$eval('#team-setting [data-step="-1"]', (e) => e.disabled), true, 'cannot reduce capacity below the current lineup');
+  await host.keyboard.press('Escape');
   await host.click('#btn-start');
   await Promise.all([host, guest].map((page) => page.waitForSelector('#s-intro.on')));
   assert.deepEqual(errors, []);
