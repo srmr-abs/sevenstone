@@ -138,7 +138,10 @@ wss.on('connection', (ws, req) => {
         else if (m.op === 'time') { w.time = m.v; }
         else if (m.op === 'tower') { w.tower.stones = m.stones; w.stones = w.stones.filter((s2) => !m.stones.includes(s2.n)); }
         else if (m.op === 'frisbee') { w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, harmless: false, stuckT: 0, kicker: m.name ? byName(m.name) : null }); }
-        else if (m.op === 'weather') { w.weather.type = m.type; if (m.ang !== undefined) w.weather.ang = m.ang; }
+        else if (m.op === 'weather') {
+          if (m.type === 'wind' || m.type === 'rain') w.weather.first = m.type;
+          if (Number.isFinite(m.ang)) w.weather.ang = m.ang;
+        }
         else if (m.op === 'stones') { w.stones = m.list.map((o) => ({ n: o.n, x: o.x, y: o.y, fly: 0 })); }
       } break;
       case 'ping': ws.send(JSON.stringify({ t: 'pong', c: m.c })); break;

@@ -7,6 +7,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const hyp = Math.hypot;
 const r2 = (v) => Math.round(v * 100) / 100;
 const other = (t) => (t === RED ? BLUE : RED);
+const otherWeather = (type) => type === 'wind' ? 'rain' : 'wind';
 const BOT_NAMES = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
 // Defender lesson: keep the fetch-and-build routes on the same open side as the learner.
 const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
@@ -214,11 +215,14 @@ export class Room {
 
   setupWorld() {
     const players = [...this.players.values()];
+    // Alternate the opening type across rounds, so short rounds still show both types over a match.
+    const previous = this.round > 1 && this.w?.weather.first;
+    const first = previous ? otherWeather(previous) : Math.random() < 0.5 ? 'wind' : 'rain';
     const w = {
       time: C.ROUND_TIME,
       tower: { stones: [7, 6, 5, 4, 3, 2, 1], wrongT: 0, completeT: 0, wobble: false },
       stones: [], frisbees: [], puddles: [],
-      weather: { type: Math.random() < 0.5 ? 'wind' : 'rain', ang: Math.random() * Math.PI * 2, state: 'none', left: 0 },
+      weather: { first, type: first, ang: Math.random() * Math.PI * 2, state: 'none', left: 0 },
       stat: { freezes: 0, collapses: 0, totalFreeze: false, built: false, builtLeft: 0 },
     };
     this.w = w;
@@ -351,7 +355,7 @@ export class Room {
   simulate(dt) {
     const w = this.w, T = w.tower;
     w.time -= dt;
-    this.updateWeather(dt);
+    this.updateWeather();
     for (const p of this.players.values()) this.updatePlayer(p, dt);
     this.updateActions(dt);
     this.updateStones(dt);
@@ -372,22 +376,28 @@ export class Room {
   towerWrong() { return this.w.tower.stones.some((n, i) => n !== 7 - i); }
   towerStanding() { let c = 0; const s = this.w.tower.stones; while (c < s.length && s[c] === 7 - c) c++; return c; }
 
-  updateWeather(dt) {
-    const w = this.w, wx = w.weather, t = w.time;
-    if (t <= C.WARN_AT && t > C.WEATHER_START) { wx.state = 'warn'; wx.left = t - C.WEATHER_START; }
-    else if (t <= C.WEATHER_START && t > C.WEATHER_END) {
-      if (wx.state !== 'active') {
-        wx.state = 'active';
-        if (wx.type === 'rain') {
-          w.puddles = [];
-          for (let i = 0; i < C.PUDDLES; i++) { const s = this.freeSpot(C.RING_R + 1.5, 99, w.puddles, 80); w.puddles.push({ x: s.x, y: s.y, r: C.PUDDLE_R * rnd(0.8, 1.15) }); }
+  updateWeather() {
+    if (this.practice) return;
+    const w = this.w, wx = w.weather, elapsed = C.ROUND_TIME - w.time;
+    const index = C.WEATHER_WINDOWS.findIndex(({ end }) => elapsed < end + C.CLEARED_SHOW);
+    const wave = C.WEATHER_WINDOWS[index];
+    const type = !wave ? wx.type : index === 0 ? wx.first : otherWeather(wx.first);
+    let state = 'none', left = 0;
+    if (wave && elapsed >= wave.start - C.WARN_LEN) {
+      if (elapsed < wave.start) { state = 'warn'; left = wave.start - elapsed; }
+      else if (elapsed < wave.end) { state = 'active'; left = wave.end - elapsed; }
+      else { state = 'cleared'; left = wave.end + C.CLEARED_SHOW - elapsed; }
+    }
+    if (state !== wx.state || type !== wx.type) {
+      w.puddles = [];
+      if (state === 'active' && type === 'rain') {
+        for (let i = 0; i < C.PUDDLES; i++) {
+          const s = this.freeSpot(C.RING_R + 1.5, 99, w.puddles, 80);
+          w.puddles.push({ x: s.x, y: s.y, r: C.PUDDLE_R * rnd(0.8, 1.15) });
         }
       }
-      wx.left = t - C.WEATHER_END;
-    } else if (t <= C.WEATHER_END) {
-      if (wx.state === 'active' || wx.state === 'warn') { wx.state = 'cleared'; wx.left = C.CLEARED_SHOW; w.puddles = []; }
-      else if (wx.state === 'cleared') { wx.left -= dt; if (wx.left <= 0) wx.state = 'none'; }
     }
+    wx.type = type; wx.state = state; wx.left = left;
   }
   windVec() { const wx = this.w.weather; return wx.state === 'active' && wx.type === 'wind' ? { x: Math.cos(wx.ang), y: Math.sin(wx.ang) } : null; }
   inPuddle(x, y) { return inPuddle(this.w.puddles, x, y); }
@@ -647,6 +657,7 @@ export class Room {
   endRound(reason) {
     const w = this.w;
     this.phase = 'ending'; this.phaseT = 3.2;
+    w.weather.state = 'none'; w.weather.left = 0; w.puddles = [];
     for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.prog = 0; p.lock = null; p.needRel = false; p.actLatch = false; p.kickLatch = false; p.moving = false; p.kickHeld = false; p.charge = 0; }
     const strikerTeam = this.roles.red === 'striker' ? RED : BLUE, defTeam = other(strikerTeam);
     const standing = this.towerStanding();

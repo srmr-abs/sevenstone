@@ -12,7 +12,6 @@ export const C = {
   // ---- timings from doc ----
   FREEZE: 8, THAW: 1.5, SHIELD: 5, SHIELD_FLICKER: 1,
   PLACE: 1.0, TAKEOFF: 0.7, WRONG_FALL: 10, FINAL_STAND: 4, STUCK: 3,
-  WARN_AT: 100, WEATHER_START: 90, WEATHER_END: 30, WARN_LEN: 5, CLEARED_SHOW: 3,
   // ---- points ----
   P_STONE: 10, P_TIME_PER: 4 /* +1 per 4s left */, P_FREEZE: 5, P_TOWER: 10, P_TOTAL_FREEZE: 30,
   // ---- world (centre of tower = 0,0; +y is towards the camera) ----
@@ -28,6 +27,8 @@ export const C = {
   HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker
   BOUNCE: 0.86,
   // ---- weather ----
+  WEATHER_WINDOWS: [{ start: 12, end: 24 }, { start: 36, end: 56 }], // seconds since play began
+  WARN_LEN: 5, CLEARED_SHOW: 3,
   WIND_STONE: 0.55, WIND_FRISBEE: 1.0, PUDDLES: 14, PUDDLE_R: 1.7, PUDDLE_FRICTION: 2.6,
   // ---- network ----
   TICK: 60, SEND_EVERY: 2,

@@ -152,7 +152,7 @@
 | Wrong tower falls by itself | 10 seconds after it became wrong (no Defender points) |
 | **Final tower must stand** | **4 seconds** |
 | Frisbee stuck in the big circle comes out | 3 seconds |
-| Weather warning / weather lasts | 5 seconds / 30 seconds (warning at 50 s left, gone at 15 s left) |
+| Weather warning / weather lasts | 5-second warning; first event lasts 12 seconds, second lasts 20 seconds |
 
 ---
 
@@ -161,8 +161,8 @@
 There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 
 - **A warning comes first.** A **5 second warning** banner shows which weather is coming ("WARNING! Cross Wind in 5" or "WARNING! Sticky Rain in 5").
-- **It lasts 60 seconds.** A banner counts it down (for example "Cross Wind 30s"). After 60 seconds the weather **disappears by itself** and the screen says **"WEATHER CLEARED"**.
-- **One weather in each round, picked at random.** The game picks Cross Wind or Sticky Rain by chance for every round, so the 3 rounds can have different weather. It comes at the same time in every round: the warning shows when **100 seconds** are left on the clock, the weather starts at 90 seconds left, and it is gone at 30 seconds left.
+- **Two short weather events, with clear ice between them.** The first runs **12–24 seconds after play begins**. The other type runs **36–56 seconds after play begins**, if the round is still going. A banner counts down each event and then says **"WEATHER CLEARED"**.
+- **Both types get a turn.** The opening type is picked randomly for the first round and alternates each round after that, so even short rounds can show both weather types across a match. Single Player and Multiplayer use the same schedule; the legacy practice lesson has no weather.
 - **Cross Wind:** an arrow on the screen shows the wind direction. The wind **moves the stones and the frisbees that are lying on the ground**, in the direction of the arrow. It does **not** touch a tower that is already built. Only a frisbee hit knocks a tower down.
 - **Sticky Rain:** sticky drops fall from the clouds and leave **sticky puddles** on the floor. Anyone standing in a puddle, **Strikers and Defenders**, moves **slowly** (half speed). A **frisbee also moves slower** over the sticky floor. The puddles go away when the rain stops.
 
@@ -269,7 +269,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 08 Wobbly tower | The tower wobbles (no red border and no message). The Action button says "HOLD 0.7s: TAKE OFF". |
 | 09 Thaw | A friend next to an ice block, with a ring around the ice. The Action button says "HOLD 1.5s". |
 | 10 Defender kick | A Defender ("YOU") outside the big circle. Frisbees lie on the floor and a dotted aim line shows where the kick will go. |
-| 11 Weather warning | A banner: "WARNING! CROSS WIND IN 5" (clock at 1:40). |
+| 11 Weather warning | A banner: "WARNING! CROSS WIND IN 5" (clock at about 4:53 if Cross Wind comes first). |
 | 12 Cross Wind | A banner "CROSS WIND 15s" with the wind arrow. |
 | 13 Weather clears | A banner "WEATHER CLEARED" and a clear sky. |
 | 14 Tower falls | A frisbee hits the tower, the stones fly out, and "+10" pops up. |
@@ -277,7 +277,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 16 Time's up | "TIME'S UP!" at 0:00. The Strikers look sad and the Defenders cheer. |
 | 17 Round 1 complete | Stones standing, time left, teammates frozen. A lock says "Score is hidden until Round 3 ends". Then "Next: Round 2 - teams swap" and **NEXT ROUND**. |
 | 18 Round 2 intro | "ROUND 2 / 3" and a "TEAMS SWAP!" ribbon. |
-| 19 Sticky Rain warning | A banner: "WARNING! STICKY RAIN IN 5" (clock at 1:40). |
+| 19 Sticky Rain warning | A banner: "WARNING! STICKY RAIN IN 5" (clock at about 4:29 if Sticky Rain comes second). |
 | 20 Sticky Rain | A banner "STICKY RAIN 20s". Green sticky puddles on the ice. A snail sign shows over a player stuck in a puddle. |
 | 21 Round 2 complete | Same as screen 17. It says "Next: Round 3 - picked by chance". |
 | 22 Round 3 intro | "ROUND 3 / 3" and a "PICKED BY CHANCE" dice ribbon. |

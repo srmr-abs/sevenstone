@@ -107,14 +107,44 @@ const press = (p, on) => { p.input.act = on; };
 { const { r, D } = setup(); const d = D[0]; put(d, 7.5, 6); r.w.frisbees.push({ x: 8.2, y: 6, vx: 0, vy: 0, harmless: false, stuckT: 0 });
   d.input = { mx: -1, my: 0, act: false, kick: true }; run(r, 0.9); ok(d.charge >= 0.99, 'KICK held charges to full in 0.8s'); d.input.kick = false; run(r, 0.05);
   const f = r.w.frisbees[0]; ok(f.vx < -10 && f.kicker === d, 'release kicks the frisbee hard and records which Defender kicked it'); }
-// ---- 13. weather timeline
-{ const { r } = setup(); r.w.weather.type = 'wind'; r.w.time = C.WARN_AT + 1; run(r, 0.5); ok(r.w.weather.state === 'none', `no weather before ${C.WARN_AT}s left`); run(r, 1.2);
-  ok(r.w.weather.state === 'warn', `warning at ${C.WARN_AT}s left`); r.w.time = C.WEATHER_START + 0.2; run(r, 0.5); ok(r.w.weather.state === 'active', `weather starts at ${C.WEATHER_START}s left`); r.w.time = C.WEATHER_END + 0.2; run(r, 0.5); ok(r.w.weather.state === 'cleared', `weather cleared at ${C.WEATHER_END}s left`); }
-{ const { r } = setup(); r.w.weather = { type: 'wind', ang: 0, state: 'none', left: 0 }; r.w.stones.push({ n: 2, x: 0, y: 6, fly: 0 }); r.w.frisbees.push({ x: -5, y: 7, vx: 0, vy: 0, harmless: false, stuckT: 0 });
-  r.w.time = C.WEATHER_START - 5; run(r, 3); ok(r.w.stones[0].x > 3 * C.WIND_STONE * 0.8 && r.w.frisbees[0].x > -5 + 3 * C.WIND_FRISBEE * 0.8, 'Cross Wind moves loose stones and frisbees'); r.w.tower.stones = [7, 6]; run(r, 1); ok(r.w.tower.stones.length === 2, 'wind does not touch a built tower'); }
-{ const { r, S } = setup(); r.w.weather = { type: 'rain', ang: 0, state: 'none', left: 0 }; r.w.time = C.WEATHER_START - 0.1; const a = S[0]; run(r, 0.1);
-  ok(r.w.puddles.length > 0, 'Sticky Rain makes puddles'); r.w.puddles = [{ x: 2, y: 6, r: 9 }]; put(a, 1, 6); a.input = { mx: 1, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 1); const slow = a.x - x0;
-  r.w.puddles = []; put(a, -1, 4.5); const x1 = a.x; run(r, 1); ok(slow < (a.x - x1) * 0.6, 'puddle slows a player to about half speed'); }
+// ---- 13. two separate weather windows early enough for a quick round
+{
+  const [early, later] = C.WEATHER_WINDOWS;
+  for (const first of ['wind', 'rain']) {
+    const { r } = setup(); r.w.weather.first = first;
+    const second = first === 'wind' ? 'rain' : 'wind';
+    const at = (elapsed) => {
+      r.w.time = C.ROUND_TIME - elapsed; r.tick(DT);
+      return r.snapshot();
+    };
+    ok(at(early.start - C.WARN_LEN - 1).wx.st === 'none', `${first}: clear at the opening`);
+    for (const [wave, type] of [[early, first], [later, second]]) {
+      const notice = at(wave.start - C.WARN_LEN);
+      ok(notice.wx.st === 'warn' && notice.wx.type === type && notice.wx.left > C.WARN_LEN - 0.1 && !notice.pd.length,
+         `${type}: a five-second warning with no active effects`);
+      const active = at(wave.start);
+      ok(active.wx.st === 'active' && active.wx.type === type && active.wx.left > wave.end - wave.start - 0.1 &&
+         active.pd.length === (type === 'rain' ? C.PUDDLES : 0) && !!r.windVec() === (type === 'wind'),
+         `${type}: timed effects begin at ${wave.start}s of play`);
+      ok(JSON.stringify(at(wave.start + 1).pd) === JSON.stringify(active.pd), `${type}: puddle positions stay stable while active`);
+      const cleared = at(wave.end);
+      ok(cleared.wx.st === 'cleared' && !cleared.pd.length && !r.windVec(), `${type}: effects stop and the cleared banner appears`);
+      ok(at(wave.end + C.CLEARED_SHOW).wx.st === 'none', `${type}: clear ice after the banner`);
+    }
+    ok(at(C.ROUND_TIME - 10).wx.st === 'none', 'no third weather event in a long round');
+    r.nextRound();
+    ok(r.w.weather.first === second && r.w.weather.state === 'none' && !r.w.puddles.length, 'the next round starts clear and swaps the opening weather');
+  }
+}
+{ const { r } = setup(); r.w.weather.first = 'wind'; r.w.weather.ang = 0; r.w.stones.push({ n: 2, x: 0, y: 6, fly: 0 }); r.w.frisbees.push({ x: -5, y: 7, vx: 0, vy: 0, harmless: false, stuckT: 0 });
+  r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; run(r, 3); ok(r.w.stones[0].x > 3 * C.WIND_STONE * 0.8 && r.w.frisbees[0].x > -5 + 3 * C.WIND_FRISBEE * 0.8, 'Cross Wind moves loose stones and frisbees'); r.w.tower.stones = [7, 6]; run(r, 1); ok(r.w.tower.stones.length === 2, 'wind does not touch a built tower'); }
+{ const { r, S } = setup(); r.w.weather.first = 'rain'; r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; const a = S[0]; run(r, 0.1);
+  r.w.puddles = [{ x: 2, y: 6, r: 9 }]; put(a, 1, 6); a.input = { mx: 1, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 1); const slow = a.x - x0;
+  put(a, 1, 6); r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].end; run(r, 1);
+  ok(slow < (a.x - 1) * 0.6, 'puddle slows a player to about half speed'); }
+{ const { r } = setup(); r.w.weather.first = 'rain'; r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; run(r, 0.1);
+  r.endRound('freeze');
+  ok(r.snapshot().wx.st === 'none' && !r.snapshot().pd.length, 'an early round finish clears active weather'); }
 // ---- 14. two Strikers placing at the same moment: higher number first
 { const { r, S } = setup(); const a = S[0], b = S[1]; r.w.tower.stones = []; put(a, 0, 1.6); put(b, 0.6, -1.6); a.carry = 5; b.carry = 7; press(a, true); press(b, true); run(r, 1.2);
   ok(r.w.tower.stones.join() === '7,5', 'simultaneous stacking: 7 first, then 5'); }
@@ -248,7 +278,7 @@ for (const ns of [1, 2, 6]) {
 { const { r, S } = setup(); const a = S[0]; put(a, 0, 9); a.input = { mx: 1, my: 0, act: false, kick: false }; run(r, 1); ok(Math.abs(a.x - C.SPEED) < 0.15, `walks ${C.SPEED} units in 1s (${a.x.toFixed(2)})`);
   a.input = { mx: 0, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 0.5); ok(a.x === x0, 'stops on the same tick the stick is released (no sliding)'); }
 // ---- 20. round time is 5 minutes and the time bonus stays smaller than the stones
-ok(C.ROUND_TIME === 300 && C.WARN_AT === 100, 'round is 300 s with the weather timeline scaled');
+ok(C.ROUND_TIME === 300, 'weather scheduling does not change the five-minute round clock');
 ok(Math.floor(C.ROUND_TIME / C.P_TIME_PER) < 7 * C.P_STONE + 10, 'time bonus cannot beat the stones');
 // ---- 21. inputs are reset when play starts
 { const { r, S } = setup(); ok(S.every((p) => !p.input.act && !p.lock && !p.needRel), 'fresh round: no old input / lock left'); }
