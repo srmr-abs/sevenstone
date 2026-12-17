@@ -3,7 +3,7 @@
 Usage: python3 -I tools/slice.py   (run from game/)"""
 import json, os, sys
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps
 from scipy import ndimage as ndi
 
 RAW = 'art-raw'; OUT = 'public/assets'
@@ -50,6 +50,22 @@ cells(f'{RAW}/red-sheet.png', 3, 3, POSES, 'red', 0.62)
 cells(f'{RAW}/blue-sheet.png', 3, 3, POSES, 'blue', 0.62)
 cells(f'{RAW}/stones-sheet.png', 4, 2, ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 'pad'], 'stones', 0.5)
 cells(f'{RAW}/props-sheet.png', 3, 3, ['bush1', 'bush2', 'bush3', 'rock1', 'rock2', 'rock3', 'frisbee', 'crystal', 'pine'], 'props', 0.5)
+# Recolor the ice disc for readability on blue ice; retain shading and add a dark rim.
+def gold_frisbee():
+    src = ImageOps.expand(Image.open(f'{OUT}/props/frisbee.png').convert('RGBA'), border=4)
+    light = np.asarray(src.convert('L'))
+    stops = [0, 45, 90, 145, 200, 247, 255]
+    palette = [(32, 19, 11), (91, 40, 11), (195, 89, 13), (249, 155, 23),
+               (255, 210, 59), (255, 241, 163), (255, 249, 220)]
+    rgb = np.stack([np.interp(light, stops, channel) for channel in zip(*palette)], axis=-1).astype(np.uint8)
+    alpha = src.getchannel('A')
+    gold = Image.fromarray(rgb); gold.putalpha(alpha)
+    rim = Image.new('RGBA', src.size, '#291b24'); rim.putalpha(alpha.filter(ImageFilter.MaxFilter(9)))
+    rim.alpha_composite(gold)
+    rim.save(f'{OUT}/props/frisbee-gold.png', optimize=True)
+    manifest['props/frisbee-gold'] = list(rim.size)
+
+gold_frisbee()
 cells(f'{RAW}/ui-sheet.png', 2, 2, ['btn_kick', 'btn_action', 'joy_base', 'joy_knob'], 'ui', 0.4)
 cells(f'{RAW}/icons-sheet.png', 4, 3, ['crown', 'trophy', 'lock', 'snail', 'clock', 'pebbles', 'ice', 'swap', 'chip_red', 'chip_blue', 'wind', 'rain'], 'icons', 0.25)
 # logo: single sprite

@@ -23,7 +23,14 @@ const P = []; for (const nm of ['P1', 'P2', 'P3']) { const c = await mk(nm); awa
 await wait(300);
 let L = A.last.lobby; const cnt = (t) => L.players.filter((p) => p.team === t).length;
 ok(L.players.length === 4, '4 players in the lobby'); ok(Math.abs(cnt('red') - cnt('blue')) <= 0, 'auto-assign keeps teams balanced (2 and 2)');
-A.send({ t: 'start' }); await wait(300); ok(true, 'start with 2 v 2 allowed'); n--;
+ok(L.frisbeeCount === 2, 'new room announces the default of two frisbees');
+P[0].send({ t: 'frisbeeCount', count: 5 });
+const forbidden = await P[0].next('error');
+ok(forbidden?.field === 'frisbeeCount' && A.last.lobby.frisbeeCount === 2, 'a guest cannot change the count over WebSockets');
+A.send({ t: 'frisbeeCount', count: 4 }); await A.next('lobby');
+ok([A, ...P].every((c) => c.last.lobby?.frisbeeCount === 4), 'host frisbee settings propagate to all lobby clients');
+A.send({ t: 'start' }); const custom = await A.next('s');
+ok(custom?.fr.length === 4, 'the configured count appears in the match snapshot');
 // a fresh room to test the minimum + uneven teams
 const B0 = client(); await B0.open; B0.send({ t: 'create', name: 'Boss' }); const cr2 = await B0.next('created'); B0.send({ t: 'join', name: 'Boss', code: cr2.code }); await B0.next('joined');
 B0.send({ t: 'start' }); const er = await B0.next('error'); ok(er && /at least 1 player/.test(er.msg), 'start refused with an empty team: "Each team needs at least 1 player"');
@@ -43,6 +50,7 @@ await wait(100); L2 = B0.last.lobby; const rr = L2.players.filter((p) => p.team 
 B0.send({ t: 'start' }); const intro = await B0.next('intro'); ok(!!intro && intro.counts.red + intro.counts.blue === 5, `match starts with uneven teams ${intro && intro.counts.red} v ${intro && intro.counts.blue}`);
 ok(intro.roles.red !== intro.roles.blue, 'one team Strikers, the other Defenders');
 const snap = await B0.next('s'); ok(!!snap && snap.p.length === 5, 'snapshots stream to every player');
+ok(snap?.fr.length === 2, 'another room still starts with the default count');
 // late joiner
 const Late = await mk('Late', cr2.code); const el = await Late.next('error'); ok(el && el.msg === 'Game already started', 'cannot join a running game with a new name');
 // leave and come back
@@ -55,6 +63,6 @@ const Dup2 = await mk('Q2', cr2.code); const e3 = await Dup2.next('error'); ok(e
 // whole team leaves => other team wins
 const byTeam = (t) => [B0, B1, B2 && Dup, B3, B4].filter(Boolean);
 const snap2 = B0.last.s; const mineTeam = snap2.p.find((p) => p.n === 'Boss').tm; const clients = { Boss: B0, Q1: B1, Q2: Dup, Q3: B3, Q4: B4 };
-for (const p of snap2.p) if (p.tm !== mineTeam) clients[p.n].ws.close();
-const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && fin.why === 'team-left', 'if a whole team leaves, the other team wins');
+for (const p of snap2.p) if (p.tm !== mineTeam) clients[p.n].send({ t: 'leave' });
+const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && fin.why === 'team-left' && fin.totals === null && fin.rounds.length === 0, 'if a whole team leaves, the other team wins by forfeit without scores');
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

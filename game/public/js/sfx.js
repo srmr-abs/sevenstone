@@ -196,8 +196,8 @@ const FX = {
   danger: () => { voice(here, { type: 'square', f: 520, to: 780, d: 0.09, v: 0.2, lp: 2000 }); voice(here, { type: 'square', f: 520, to: 780, t: 0.11, d: 0.09, v: 0.2, lp: 2000 }); },
   clock: (n) => { if (has('tick')) smp(here, 'tick', { v: n <= 3 ? 1 : 0.7, rate: n <= 3 ? 1.25 : 1 }); else voice(here, { type: 'triangle', f: n <= 3 ? 1400 : 1000, d: 0.09, v: 0.3 }); if (n <= 3) voice(here, { type: 'triangle', f: 1400, d: 0.08, v: 0.2 }); },
   step: (carry) => {
-    if (has('snowStep')) smp(here, 'snowStep', { v: carry ? 0.15 : 0.13, rate: carry ? 0.95 : 1.12, jit: 0.045 });
-    else nz(here, { type: 'lowpass', f: 1150, q: 0.7, d: 0.09, a: 0.012, v: 0.15 });
+    nz(here, { f: rnd(850, 1350), to: 540, q: 0.7, d: 0.12, a: 0.009, v: 0.21 });
+    thump(here, 0, carry ? 0.12 : 0.085, 113, 65, 0.09);
   },
   win: () => {                                        // victory: recorded fanfare + synth chord and sparkles
     duck(0.25, 2.5); smp(here, 'winJ', { v: 0.85, jit: 0 }); smp(here, 'winJ2', { v: 0.45, jit: 0, t: 0.02 });
@@ -207,7 +207,7 @@ const FX = {
     arenaCheer(2, 0.2);
   },
   lose: () => { duck(0.3, 2); smp(here, 'loseJ', { v: 0.8, jit: 0 }); voice(here, { type: 'sawtooth', f: mtof(43), t: 0.6, d: 1.4, v: 0.05, lp: 500 }); },
-  cheer: (n) => cheer(n), aww: () => aww(), bed: () => ambient('breeze'),   // (crowd and arena bed, also used by the tests)
+  cheer: (n) => cheer(n), aww: () => aww(), bed: () => ambient('meadow'),   // (crowd and arena bed, also used by the tests)
   gong: () => { smp(here, 'bell', { v: 0.9, rate: 0.8, jit: 0.02 }); bell(here, 110, { d: 2.6, v: 0.26, ratio: 1.41, rev: 0.5 }); bell(here, 165, { d: 2, v: 0.12, ratio: 2.76 }); voice(here, { f: 55, d: 1.8, v: 0.3 }); },
   ending: (reason) => {
     duck(0.25, 1.8);
@@ -244,21 +244,26 @@ function holdSet(p) {                                 // place / thaw / take-off
 function ambient(kind) {
   if (!ctx) { return; }
   const t = ctx.currentTime;
-  if (amb) { const a = amb; amb = null; a.g.gain.setTargetAtTime(0, t, 0.6); setTimeout(() => { try { a.s.stop(); a.l && a.l.stop(); a.extra.forEach((x) => x.stop()); } catch { } }, 2500); }
+  if (amb) { const a = amb; amb = null; clearInterval(a.birds); a.g.gain.setTargetAtTime(0, t, 0.6); setTimeout(() => { try { a.s.stop(); a.l?.stop(); } catch { } }, 2500); }
   ambKind = kind; if (!kind) return;
   const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true; g.gain.value = 0;
-  let l = null, extra = [];
+  let l = null, birds = null;
   if (kind === 'wind') {                              // howling: a band that drifts up and down
     fl.type = 'bandpass'; fl.Q.value = 1.4; fl.frequency.value = 520; l = ctx.createOscillator(); l.frequency.value = 0.22; const lg = ctx.createGain(); lg.gain.value = 320; l.connect(lg); lg.connect(fl.frequency); l.start();
     g.gain.setTargetAtTime(0.2, t, 0.8);
-  } else if (kind === 'breeze') {                     // the always-on bed of a snowy arena: a faint breeze + a distant crowd murmur
-    fl.type = 'bandpass'; fl.Q.value = 0.7; fl.frequency.value = 420; l = ctx.createOscillator(); l.frequency.value = 0.11; const lg = ctx.createGain(); lg.gain.value = 180; l.connect(lg); lg.connect(fl.frequency); l.start();
-    g.gain.setTargetAtTime(0.11, t, 1.5);
-    const m = ctx.createBufferSource(), mf = ctx.createBiquadFilter(), mg = ctx.createGain(), ml = ctx.createOscillator(), mlg = ctx.createGain(); m.buffer = noiseBuf; m.loop = true; mf.type = 'bandpass'; mf.frequency.value = 650; mf.Q.value = 1.1;
-    mg.gain.value = 0.03; ml.frequency.value = 0.35; mlg.gain.value = 0.02; ml.connect(mlg); mlg.connect(mg.gain); ml.start(); m.connect(mf); mf.connect(mg); mg.connect(g); m.start();
-    extra = [m, ml];
+  } else if (kind === 'meadow') {                     // soft grass rustle and occasional distant birds
+    fl.type = 'bandpass'; fl.Q.value = 0.58; fl.frequency.value = 980;
+    l = ctx.createOscillator(); l.frequency.value = 0.13; const lg = ctx.createGain(); lg.gain.value = 320; l.connect(lg); lg.connect(fl.frequency); l.start();
+    g.gain.setTargetAtTime(0.12, t, 1.5);
+    const birdsong = (delay) => {
+      const o = { v: 1, pan: rnd(-0.65, 0.65) }, f = rnd(1550, 2100);
+      voice(o, { f, to: f * 1.24, t: delay, d: 0.17, a: 0.026, v: 0.5, bus: g });
+      voice(o, { f: f * 1.24, to: f * 0.9, t: delay + 0.22, d: 0.20, a: 0.021, v: 0.34, bus: g });
+    };
+    birdsong(2.4);
+    if (typeof ctx.startRendering !== 'function') birds = setInterval(() => birdsong(rnd(0.2, 2.2)), 11000);
   } else { fl.type = 'highpass'; fl.frequency.value = 3200; g.gain.setTargetAtTime(0.1, t, 0.8); }   // rain: a soft patter
-  s.connect(fl); fl.connect(g); g.connect(sfxBus); s.start(); amb = { s, g, l, extra };
+  s.connect(fl); fl.connect(g); g.connect(sfxBus); s.start(); amb = { s, g, l, birds };
 }
 
 // ---------------------------------------------------------------- music
@@ -336,4 +341,4 @@ export const sfx = {
 };
 
 // test hooks (tools/soundtest.mjs renders every sound offline and checks the levels)
-export const _test = { ready: () => samplesReady, state: () => ({ samples: Object.keys(SMP).length, ctx: ctx && ctx.state, mode: M.mode, next: M.next, gain: musBus && +musBus.gain.value.toFixed(3), lp: musLP && Math.round(musLP.frequency.value), amb: ambKind, charging: !!charge, timer: !!M.timer }), reset: () => { pendingMusic = null; M.mode = 'off'; M.next = 'off'; ctx = null; charge = null; amb = null; samplesReady = null; cheerUntil = majorCheerUntil = 0; for (const k in SMP) delete SMP[k]; M.timer && clearInterval(M.timer); M.timer = null; }, bar, FX, mus: () => musBus, sampleCount: (key) => SMP[key]?.length || 0, scoreSteps: SCORE.length * 16, MUSVOL, BPM };
+export const _test = { ready: () => samplesReady, state: () => ({ samples: Object.keys(SMP).length, ctx: ctx && ctx.state, mode: M.mode, next: M.next, gain: musBus && +musBus.gain.value.toFixed(3), lp: musLP && Math.round(musLP.frequency.value), amb: ambKind, charging: !!charge, timer: !!M.timer }), reset: () => { pendingMusic = null; M.mode = 'off'; M.next = 'off'; ctx = null; charge = null; clearInterval(amb?.birds); amb = null; samplesReady = null; cheerUntil = majorCheerUntil = 0; for (const k in SMP) delete SMP[k]; M.timer && clearInterval(M.timer); M.timer = null; }, bar, FX, mus: () => musBus, sampleCount: (key) => SMP[key]?.length || 0, scoreSteps: SCORE.length * 16, MUSVOL, BPM };

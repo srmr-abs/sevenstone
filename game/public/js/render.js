@@ -3,7 +3,7 @@ import { C, OBSTACLES, FRISBEE_HIT_R } from '/shared/constants.js';
 import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
-const Y0 = 292, Y1 = 872;        // screen rows of the far / near edge of the visible floor window
+const Y0 = 292, Y1 = 872;        // reference rows for the perspective projection, not a clip boundary
 const S0 = 0.62;                 // sprite scale at the far edge (1.0 at the near edge)
 const SX = 72;                   // px per world unit at the near edge (a little zoomed out: you see more of the arena)
 const BASE_H = 104;              // player height (px) at the near edge (196 -> 137 -> 104: players are small, the arena is big)
@@ -12,14 +12,19 @@ const K0 = S0 + (1 - S0) / 2;
 const hyp = Math.hypot;
 
 // ---- camera: the screen shows only the area around the player
-let camX = 0, camY = 0;
-export function setCam(x, y) { camX = x; camY = y; }
+let camX = 0, camY = 0, horizon, floorTop;
+export function setCam(x, y) {
+  camX = x; camY = y;
+  // The backdrop stays behind the actual far wall. Looking toward the near end reveals more ground, not sky over the arena.
+  horizon = Math.min(Y0, proj(0, C.AY_MIN).y - 24);
+  floorTop = Math.max(0, horizon);
+}
 export function camFor(x, y) {   // where the camera stands when you are at (x, y): near the walls it stops, with extra room below you so controls never cover you
   return { x: Math.max(-C.AX + 5, Math.min(C.AX - 5, x)), y: Math.max(C.AY_MIN + 1, Math.min(C.AY_MAX - 2.5, y)) };
 }
 export function viewRect() {     // visible part of the world (for the mini map)
   const hw = W / 2 / (SX * (0.85 + 0.15 * VP));
-  return { x0: camX - hw, x1: camX + hw, y0: camY - VP * VD, y1: camY + (1 - VP) * VD };
+  return { x0: camX - hw, x1: camX + hw, y0: camY + (rowV(floorTop) - VP) * VD, y1: camY + (rowV(H) - VP) * VD };
 }
 
 export function proj(x, y) {
@@ -30,15 +35,16 @@ export function proj(x, y) {
 }
 const rowV = (sy) => { const g = (sy - Y0) / (Y1 - Y0) * K0; return (-S0 + Math.sqrt(S0 * S0 + 2 * (1 - S0) * g)) / (1 - S0); };   // screen row -> depth v
 const rad = (r, y) => r * proj(0, y).u;     // world radius -> horizontal px at depth y
-const seen = (P, m = 120) => P.v > -0.3 && P.v < 1.35 && P.x > -m && P.x < W + m;   // inside (or just outside) the window
-const onFloor = (P) => P.v > 0.02 && P.v < 1.02 && P.x > 20 && P.x < W - 20;
+const seen = (P, m = 120) => P.y > horizon - 28 && P.y < H + 140 && P.x > -m && P.x < W + m;
+const onFloor = (P) => P.y > floorTop && P.y < H && P.x > 20 && P.x < W - 20;
+setCam(0, 0);
 
 export const IMG = {};
-const NAMES = ['arena-bg.jpg'];
+const NAMES = ['meadow-bg.svg'];
 ['red', 'blue'].forEach((t) => ['run1', 'run2', 'carry1', 'carry2', 'idle', 'kick', 'cheer', 'sad', 'crouch', 'head'].forEach((p) => NAMES.push(`${t}/${p}.png`)));
 for (let i = 1; i <= 7; i++) NAMES.push(`stones/s${i}.png`);
-NAMES.push('stones/pad.png', 'props/bush1.png', 'props/bush2.png', 'props/bush3.png', 'props/rock1.png', 'props/rock2.png', 'props/rock3.png', 'props/frisbee.png', 'props/crystal.png', 'props/pine.png');
-NAMES.push('ui/btn_kick.png', 'ui/btn_action.png', 'ui/joy_base.png', 'ui/joy_knob.png', 'logo.png', 'menu-bg.jpg');
+NAMES.push('stones/pad.png', 'props/meadow-bush.svg', 'props/meadow-rock.svg', 'props/meadow-tree.svg', 'props/frisbee-gold.png');
+NAMES.push('ui/btn_kick.png', 'ui/btn_action.png', 'ui/joy_base.png', 'ui/joy_knob.png', 'logo.png');
 ['crown', 'trophy', 'lock', 'snail', 'clock', 'pebbles', 'ice', 'swap', 'chip_red', 'chip_blue', 'wind', 'rain'].forEach((n) => NAMES.push(`icons/${n}.png`));
 export const MISSING = [];
 export function loadAssets(onProgress) {      // a picture that fails to load becomes an empty one (the game must never freeze for it)
@@ -57,13 +63,13 @@ export function loadAssets(onProgress) {      // a picture that fails to load be
   return Promise.all(NAMES.map(one));
 }
 
-// ---- scenery outside the world (pines and crystals on the snow bank), the same every game
+// ---- scenery outside the playing field, the same every game
 const DECOR = (() => {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const out = [], kind = () => (rnd() < 0.14 ? 'crystal' : 'pine');
+  const out = [], kind = () => (rnd() < 0.32 ? 'bush' : 'tree');
   for (let x = -C.AX - 9; x <= C.AX + 9; x += 3 + rnd() * 1.8) out.push({ x, y: C.AY_MIN - 1.3 - rnd() * 2.4, k: kind(), w: 2.2 + rnd() * 1.1 });
   for (const sg of [-1, 1]) for (let y = C.AY_MIN - 5; y <= C.AY_MAX + 1; y += 3.2 + rnd() * 1.8) out.push({ x: sg * (C.AX + 1.4 + rnd() * 2.6), y, k: kind(), w: 2.2 + rnd() * 1.1 });
-  for (let x = -C.AX - 6; x <= C.AX + 6; x += 9 + rnd() * 5) out.push({ x, y: C.AY_MAX + 1.4 + rnd(), k: 'crystal', w: 1.6 + rnd() * 0.5 });
+  for (let x = -C.AX - 6; x <= C.AX + 6; x += 9 + rnd() * 5) out.push({ x, y: C.AY_MAX + 1.4 + rnd(), k: 'bush', w: 1.6 + rnd() * 0.5 });
   return out;
 })();
 
@@ -74,7 +80,7 @@ const BLOCK = [      // the controls in their home place (the joystick floats to
 ];
 const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
-const DISC_COLOR = { ready: '#8ef2ff', danger: '#ff9772', spent: '#c1ccd8' };
+const DISC_COLOR = { ready: '#ffde82', danger: '#ff9772', spent: '#c1ccd8' };
 const GOLD = '#ffe082', INK = '#101d35';
 
 function groundCircle(ctx, x, y, radius) {
@@ -91,8 +97,8 @@ export class Renderer {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.ov = over; this.octx = over.getContext('2d');          // second canvas ABOVE the controls (markers, arrows, mini map)
     this.dir = {}; this.pings = []; this.frPrev = []; this.pat = null;
-    this.parts = []; this.pops = []; this.flakes = [];
-    for (let i = 0; i < 28; i++) this.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
+    this.parts = []; this.pops = []; this.motes = [];
+    for (let i = 0; i < 28; i++) this.motes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
     this.wind = []; this.rain = [];
     this.shake = 0; this.flip = {}; this.lastNow = 0; this.cloud = 0;
   }
@@ -116,17 +122,18 @@ export class Renderer {
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); ctx.translate((Math.random() - .5) * 14 * this.shake, (Math.random() - .5) * 14 * this.shake); }
     // sky + far mountains: moves slowly with the camera (parallax)
     const px = -0.05 * W - Math.max(-30, Math.min(30, camX)) * 2.2;
-    ctx.drawImage(IMG['arena-bg.jpg'], px, 0, W * 1.1, H);
+    ctx.drawImage(IMG['meadow-bg.svg'], px, V?.ready ? horizon - Y0 : 0, W * 1.1, H);
     this.sky(V, now);
-    if (!V || !V.ready) return;
-    this.ground(V, now);
-    ctx.save(); ctx.beginPath(); ctx.rect(0, Y0 - 2, W, H - Y0 + 2); ctx.clip();      // floor marks stay below the horizon
+    if (!V?.ready) return;
+    this.ground();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, floorTop, W, H - floorTop); ctx.clip();
     this.floor(V, now);
     ctx.restore();
-    // ---- depth-sorted entities. Only what is on the screen; things near the horizon fade out instead of floating in the sky.
+    this.tg = null;
+    // Depth-sort scenery and actors; cull against the same horizon as the ice, not the old fixed projection row.
     const ents = [], add = (wx, wy, f, m = 140) => {
-      const P = proj(wx, wy); if (P.v < -0.03 || P.v > 1.35 || P.x < -m || P.x > W + m) return;
-      ents.push({ y: wy, f, a: Math.max(0, Math.min(1, (P.v + 0.03) / 0.1)) });
+      const P = proj(wx, wy); if (!seen(P, m)) return;
+      ents.push({ y: wy, f, a: Math.max(0, Math.min(1, (P.y - horizon + 28) / 40)) });
     };
     DECOR.forEach((d) => add(d.x, d.y, () => this.decor(d), 260));
     OBSTACLES.forEach((o) => add(o.x, o.y + 0.01, () => this.obstacle(o), 200));
@@ -142,16 +149,32 @@ export class Renderer {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
   }
 
-  // ---- the ground: snow bank everywhere, the ice floor (mirror-tiled picture of the lake) inside the world walls
+  // ---- a seamless meadow tile projected row by row onto the playing field
   makeTile() {
-    const T = 1024, h = T / 2, bg = IMG['arena-bg.jpg'], c = document.createElement('canvas'); c.width = c.height = T;
+    const T = 1024, c = document.createElement('canvas'); c.width = c.height = T;
     const g = c.getContext('2d');
-    for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {      // 4 mirrored copies => no seams when it repeats
-      g.save(); g.translate(qx ? T : 0, qy ? T : 0); g.scale(qx ? -1 : 1, qy ? -1 : 1);
-      try { g.drawImage(bg, 480, 620, 1100, 500, 0, 0, h, h); } catch { g.fillStyle = '#4a96e8'; g.fillRect(0, 0, h, h); }
-      g.restore();
+    let seed = 7023;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    g.fillStyle = '#73975d'; g.fillRect(0, 0, T, T);
+    for (let i = 0; i < 54; i++) {
+      const x = rnd() * T, y = rnd() * T, r = 32 + rnd() * 120;
+      const color = i % 2 ? '219,211,131' : '40,83,60';
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+        const a = x + dx * T, b = y + dy * T;
+        if (a + r < 0 || b + r < 0 || a - r > T || b - r > T) continue;
+        const spot = g.createRadialGradient(a, b, 0, a, b, r);
+        spot.addColorStop(0, `rgba(${color},.19)`); spot.addColorStop(1, `rgba(${color},0)`);
+        g.fillStyle = spot; g.fillRect(a - r, b - r, 2 * r, 2 * r);
+      }
     }
-    this.tile = c; this.pat = this.ctx.createPattern(c, 'repeat');
+    for (let i = 0; i < 850; i++) {
+      const x = 14 + rnd() * 996, y = 14 + rnd() * 996, h = 3 + rnd() * 8;
+      g.strokeStyle = i % 3 ? '#d8e5a23d' : '#2c603d45'; g.lineWidth = 1.25;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, y - h * .72, x + h * .45, y - h);
+      g.moveTo(x, y); g.lineTo(x - h * .45, y - h * .6); g.stroke();
+      if (i % 19 === 0) { g.fillStyle = '#fff0bdab'; g.fillRect(x + 2, y - h - 2, 3, 3); }
+    }
+    this.pat = this.ctx.createPattern(c, 'repeat');
   }
   worldPath(ctx) {
     const N = 20, L = -C.AX, Rr = C.AX, T = C.AY_MIN, B = C.AY_MAX;
@@ -161,36 +184,34 @@ export class Renderer {
     for (let i = N - 1; i >= 0; i--) { P = proj(L, T + (B - T) * i / N); ctx.lineTo(P.x, P.y); }
     ctx.closePath();
   }
-  ground(V, now) {
+  ground() {
     const ctx = this.ctx; if (!this.pat) this.makeTile();
-    let g = ctx.createLinearGradient(0, Y0 - 6, 0, H);
-    g.addColorStop(0, 'rgba(200,226,246,0)'); g.addColorStop(0.05, '#c6e1f6'); g.addColorStop(1, '#eef8ff');
-    ctx.fillStyle = g; ctx.fillRect(0, Y0 - 6, W, H - Y0 + 6);
-    // the ice texture is soft, so it is drawn at HALF size into a small canvas and stretched (4x less work for the phone)
-    if (!this.fc) { this.fc = document.createElement('canvas'); this.fc.width = W / 2; this.fc.height = Math.ceil((H - Y0) / 2); this.fx2 = this.fc.getContext('2d'); }
-    const fx = this.fx2; fx.setTransform(0.5, 0, 0, 0.5, 0, -Y0 / 2); fx.clearRect(0, Y0, W, H - Y0);
+    const bank = ctx.createLinearGradient(0, horizon - 6, 0, H);
+    bank.addColorStop(0, '#92a76800'); bank.addColorStop(0.06, '#91a768'); bank.addColorStop(1, '#55774d');
+    ctx.fillStyle = bank; ctx.fillRect(0, floorTop - 6, W, H - floorTop + 6);
+    // Draw only the visible rows of turf, at half resolution for phones.
+    if (!this.fc) { this.fc = document.createElement('canvas'); this.fc.width = W / 2; this.fc.height = H / 2; this.fx2 = this.fc.getContext('2d'); }
+    const fx = this.fx2, top = Math.floor(floorTop / 4) * 4;
+    fx.setTransform(0.5, 0, 0, 0.5, 0, 0);
     const step = 4, m = new DOMMatrix(), TPU = 64;                      // tile = 16 x 16 world units
     fx.fillStyle = this.pat;
-    for (let sy = Y0; sy < H; sy += step) {                              // one thin strip per few screen rows, scaled for its depth
+    for (let sy = top; sy < H; sy += step) {
       const v0 = rowV(sy), v1 = rowV(sy + step), wy0 = camY + (v0 - VP) * VD, wh = (v1 - v0) * VD, u = SX * (0.85 + 0.15 * (v0 + v1) / 2);
       const d = step / (wh * TPU);
       m.a = u / TPU; m.d = d; m.e = W / 2 - camX * u; m.f = sy - d * wy0 * TPU; this.pat.setTransform(m);
-      fx.globalAlpha = Math.min(1, (sy - Y0) / 30);
-      fx.fillRect(0, sy, W, step + 1);
+      fx.fillRect(0, sy, W, step);
     }
-    ctx.save(); this.worldPath(ctx); ctx.clip();                         // only inside the walls
-    ctx.drawImage(this.fc, 0, Y0, W, H - Y0); ctx.restore();
-    // soft snow rim along the wall
-    ctx.save(); ctx.beginPath(); ctx.rect(0, Y0, W, H - Y0); ctx.clip(); this.worldPath(ctx);
-    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 26; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 9; ctx.stroke();
-    ctx.strokeStyle = 'rgba(120,200,255,.7)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
-    // mist at the horizon
-    g = ctx.createLinearGradient(0, Y0 - 4, 0, Y0 + 110); g.addColorStop(0, 'rgba(176,214,244,.55)'); g.addColorStop(1, 'rgba(176,214,244,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, Y0 - 4, W, 114);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, floorTop, W, H - floorTop); ctx.clip();
+    this.worldPath(ctx);
+    ctx.save(); ctx.clip();
+    ctx.drawImage(this.fc, 0, top / 2, W / 2, (H - top) / 2, 0, top, W, H - top);
+    ctx.restore();
+    // Chalk boundary sits behind the gameplay objects, aligned to the actual walls.
+    ctx.lineJoin = 'round'; ctx.strokeStyle = '#37533b55'; ctx.lineWidth = 17; ctx.stroke();
+    ctx.strokeStyle = '#fff2cddd'; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
   }
   decor(d) {
-    const ctx = this.ctx, P = proj(d.x, d.y), im = IMG[`props/${d.k}.png`], w = rad(d.w, d.y), h = w * im.height / im.width;
+    const ctx = this.ctx, P = proj(d.x, d.y), im = IMG[`props/meadow-${d.k}.svg`], w = rad(d.w, d.y), h = w * im.height / im.width;
     ctx.fillStyle = 'rgba(5,25,70,.18)'; ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, w * 0.4, w * 0.1, 0, 0, 6.3); ctx.fill();
     ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.06, w, h);
   }
@@ -266,7 +287,7 @@ export class Renderer {
   }
 
   obstacle(o) {
-    const ctx = this.ctx, P = proj(o.x, o.y), im = IMG[`props/${o.k === 'b' ? 'bush' : 'rock'}${o.v}.png`];
+    const ctx = this.ctx, P = proj(o.x, o.y), im = IMG[`props/meadow-${o.k === 'b' ? 'bush' : 'rock'}.svg`];
     const w = rad(o.r * 2.35, o.y), h = w * im.height / im.width;
     ctx.fillStyle = 'rgba(5,25,70,.22)'; ctx.beginPath(); ctx.ellipse(P.x, P.y - 4, w * 0.45, w * 0.13, 0, 0, 6.3); ctx.fill();
     ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.12, w, h);
@@ -308,7 +329,7 @@ export class Renderer {
   }
 
   frisbee(f, now) {
-    const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee.png'], w = rad(0.82, f.y), h = w * im.height / im.width;
+    const ctx = this.ctx, P = proj(f.x, f.y), im = IMG['props/frisbee-gold.png'], w = rad(0.82, f.y), h = w * im.height / im.width;
     const state = frisbeeState(f), danger = state === 'danger', col = DISC_COLOR[state];
     ctx.save(); ctx.lineJoin = 'round';
     if (danger) {
@@ -343,7 +364,10 @@ export class Renderer {
 
   poseFor(V, p, now) {
     if (p.fz > 0) return 'idle';
-    if (V.ph === 'ending') { const sTeam = V.sc, won = V.why === 'built'; const strikerSide = p.tm === sTeam; return (strikerSide ? won : !won) ? 'cheer' : 'sad'; }
+    if (V.ph === 'ending') {
+      if (!V.practice || V.why === 'time') return 'idle';   // no score verdict before the three-round reveal
+      return (p.tm === V.sc ? V.why === 'built' : V.why === 'freeze') ? 'cheer' : 'idle';
+    }
     if (p.ka) return 'kick';
     if (p.kh) return 'kick';
     const bob = Math.floor(now * 7 + (p.n.length)) % 2;
@@ -585,7 +609,7 @@ export class Renderer {
   hiddenMarks(V, now) {
     const ctx = this.octx;
     const mark = (f, col, lift) => {
-      const P = proj(f.x, f.y); if (!seen(P, -10) || P.y > H + 20 || P.y < Y0 - 40) return;
+      const P = proj(f.x, f.y); if (!seen(P, -10) || P.y > H + 20) return;
       const A = { x: P.x, y: P.y - lift };
       if (!this.hiddenBy(A, f.y)) return;
       const r = 22 + 5 * Math.sin(now * 7);
@@ -636,7 +660,7 @@ export class Renderer {
   // practice: a big gold arrow over the thing the coach is talking about
   targetMark(V, now) {
     const t = this.tgt; if (!t) return;
-    const ctx = this.octx, P = proj(t.x, t.y); if (!seen(P, -10) || P.y > H || P.y < Y0 - 60) return;
+    const ctx = this.octx, P = proj(t.x, t.y); if (!seen(P, -10) || P.y > H) return;
     const pulse = 0.5 + 0.5 * Math.sin(now * 6), bob = 8 * Math.abs(Math.sin(now * 5)), ay = P.y - (t.lift || 70) - bob;
     ctx.save(); ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(10,30,70,.7)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, 34 + 8 * pulse, 15 + 3 * pulse, 0, 0, 6.3); ctx.stroke();
     ctx.lineWidth = 5; ctx.strokeStyle = '#ffd24a'; ctx.stroke();
@@ -771,9 +795,9 @@ export class Renderer {
       for (const r of this.rain) { r.y += r.v * dt; r.x -= 60 * dt; if (r.y > H) { r.y = -20; r.x = Math.random() * W; } ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 5, r.y - 22); ctx.stroke(); }
       ctx.restore();
     } else this.rain.length = 0;
-    // ambient snow
-    ctx.fillStyle = 'rgba(255,255,255,.75)';
-    for (const f of this.flakes) { f.y += f.s * dt; f.x += Math.sin(now + f.p) * 10 * dt; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.3); ctx.fill(); }
+    // A few sunlit pollen motes drift up rather than falling like snow.
+    ctx.fillStyle = '#fff6c599';
+    for (const f of this.motes) { f.y -= f.s * dt * .38; f.x += Math.sin(now + f.p) * 10 * dt; if (f.y < -5) { f.y = H + 5; f.x = Math.random() * W; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.3); ctx.fill(); }
   }
 
   fx(dt) {

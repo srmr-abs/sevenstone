@@ -81,7 +81,26 @@ try {
   const map = await p.$eval('#camera-map', (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width * 0.96, r.top + r.height * 0.51]; });
   await tap(...map); await visibleHome(true);
   assert.equal((await state()).opponentVisible, true, 'tapping the minimap jumps directly to the far side');
+  // Reproduce the screenshot: look toward the near bank so the tower's far ring sits above the old sky cutoff.
+  await tap(...await p.$eval('#camera-map', (e) => {
+    const r = e.getBoundingClientRect(); return [r.left + r.width * 0.67, r.top + r.height * 0.88];
+  }));
+  await painted();
+  const towerPixels = await p.evaluate(async () => {
+    const { proj, viewRect } = await import('/js/render.js');
+    const { C } = await import('/shared/constants.js');
+    const t = Math.PI * 1.24;
+    const x = Math.cos(t) * C.RING_R, y = Math.sin(t) * C.RING_R * 0.92;
+    const point = proj(x, y), { ctx, k } = window.__R;
+    const data = ctx.getImageData(Math.floor((point.x - 9) * k), Math.floor((point.y - 9) * k), Math.ceil(18 * k), Math.ceil(18 * k)).data;
+    let gold = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 210 && data[i + 1] > 140 && data[i + 2] < 120) gold++;
+    return { gold, height: point.y, withinView: viewRect().y0 < y };
+  });
+  assert.ok(towerPixels.height < 292 && towerPixels.withinView, 'the camera window includes the upper tower ring above the old horizon');
+  assert.ok(towerPixels.gold > 2, 'the physical upper ring is actually painted, not cut off by scenery');
   if (process.env.SS_CAMERA_SHOT) await p.screenshot({ path: process.env.SS_CAMERA_SHOT });
+  console.log('OK: panning toward the near bank keeps the full tower ring on the playing field');
   // Check that a normal movement gesture resumes follow instead of opening the camera.
   await touch('touchStart', [[146, 268, 1]]);
   await touch('touchMove', [[202, 268, 1]]);

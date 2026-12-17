@@ -21,11 +21,12 @@ const press = (p, on) => { p.input.act = on; };
 
 // ---- 1. fast frisbee freezes a Striker, drops its stone, defenders +5
 { const { r, S, D } = setup(); const s = S[0]; put(s, 5, 6); s.carry = 3;
-  r.w.frisbees.push({ x: 8, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, by: D[0].team });
+  r.w.frisbees.push({ x: 8, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, kicker: D[0] });
   run(r, 0.5);
   ok(s.frozen > 7 && s.frozen <= C.FREEZE, 'fast frisbee freezes a Striker for 8s'); ok(!s.carry && r.w.stones.some((q) => q.n === 3), 'frozen Striker drops the stone');
   ok(r.w.stat.freezes === 1, 'freeze counted (+5 for Defenders)');
-  ok(r.w.frisbees[0].vx === 0, 'frisbee stops at the first Striker it touches'); }
+  ok(r.w.frisbees[0].vx === 0, 'frisbee stops at the first Striker it touches');
+  ok(s.stats.frozenFor > 0 && s.stats.frozenFor === D[0].stats.frozeFor, 'actual frozen time is credited to the player who kicked the disc'); }
 // ---- 2. slow / harmless frisbee does nothing
 { const { r, S, D } = setup(); const s = S[0]; put(s, 5, 6);
   r.w.frisbees.push({ x: 8, y: 6, vx: -2.5, vy: 0, harmless: false, stuckT: 0 }); run(r, 1);
@@ -40,7 +41,7 @@ const press = (p, on) => { p.input.act = on; };
   press(b, true); run(r, 1.2); ok(a.frozen > 0, 'thaw needs the full 1.5s'); run(r, 0.5);
   ok(a.frozen === 0 && a.shield > 4.5, 'thaw frees the friend and gives a 5s shield');
   press(b, false); put(b, 6.8, 2);
-  r.w.frisbees.push({ x: 7.5, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 0.15);
+  r.w.frisbees.push({ x: 7.5, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0 }); run(r, 0.15);
   ok(a.frozen === 0 && r.w.frisbees[0].vx > 0, 'frisbee bounces off a shielded Striker');
   run(r, 5.2); ok(a.shield === 0, 'shield ends after 5s'); }
 { const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); a.frozen = 8; press(b, true); run(r, 1);
@@ -61,7 +62,7 @@ const press = (p, on) => { p.input.act = on; };
   const col0 = r.w.stat.collapses; run(r, 9.5); ok(r.w.tower.stones.length === 2, 'still wrong at 9.5s'); run(r, 1);
   ok(r.w.tower.stones.length === 0 && r.w.stones.length >= 2, 'wrong tower falls by itself after 10s'); ok(r.w.stat.collapses === col0, 'no Defender points for the self-collapse'); }
 // ---- 8. frisbee hit knocks the tower down (+10 for Defenders)
-{ const { r } = setup(); r.w.tower.stones = [7, 6, 5]; r.w.frisbees.push({ x: 4, y: 0, vx: -12, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 0.6);
+{ const { r } = setup(); r.w.tower.stones = [7, 6, 5]; r.w.frisbees.push({ x: 4, y: 0, vx: -12, vy: 0, harmless: false, stuckT: 0 }); run(r, 0.6);
   ok(r.w.tower.stones.length === 0 && r.w.stat.collapses === 1 && r.w.stones.length === 3, 'fast frisbee knocks the whole tower down, stones land near it');
   ok(r.w.stones.every((s) => Math.hypot(s.x, s.y) < 4.3), 'stones fall close to the tower'); }
 { const { r } = setup(); r.w.tower.stones = []; r.w.frisbees.push({ x: 4, y: 0, vx: -12, vy: 0, harmless: false, stuckT: 0 }); run(r, 0.6); ok(r.w.stat.collapses === 0, 'no points if no stone was standing'); }
@@ -80,7 +81,7 @@ const press = (p, on) => { p.input.act = on; };
 // ---- 12. defender kick: charge + release
 { const { r, D } = setup(); const d = D[0]; put(d, 7.5, 6); r.w.frisbees.push({ x: 8.2, y: 6, vx: 0, vy: 0, harmless: false, stuckT: 0 });
   d.input = { mx: -1, my: 0, act: false, kick: true }; run(r, 0.9); ok(d.charge >= 0.99, 'KICK held charges to full in 0.8s'); d.input.kick = false; run(r, 0.05);
-  const f = r.w.frisbees[0]; ok(f.vx < -10, 'release kicks the frisbee hard in the aimed direction'); }
+  const f = r.w.frisbees[0]; ok(f.vx < -10 && f.kicker === d, 'release kicks the frisbee hard and records which Defender kicked it'); }
 // ---- 13. weather timeline
 { const { r } = setup(); r.w.weather.type = 'wind'; r.w.time = C.WARN_AT + 1; run(r, 0.5); ok(r.w.weather.state === 'none', `no weather before ${C.WARN_AT}s left`); run(r, 1.2);
   ok(r.w.weather.state === 'warn', `warning at ${C.WARN_AT}s left`); r.w.time = C.WEATHER_START + 0.2; run(r, 0.5); ok(r.w.weather.state === 'active', `weather starts at ${C.WEATHER_START}s left`); r.w.time = C.WEATHER_END + 0.2; run(r, 0.5); ok(r.w.weather.state === 'cleared', `weather cleared at ${C.WEATHER_END}s left`); }
@@ -93,11 +94,74 @@ const press = (p, on) => { p.input.act = on; };
 { const { r, S } = setup(); const a = S[0], b = S[1]; r.w.tower.stones = []; put(a, 0, 1.6); put(b, 0.6, -1.6); a.carry = 5; b.carry = 7; press(a, true); press(b, true); run(r, 1.2);
   ok(r.w.tower.stones.join() === '7,5', 'simultaneous stacking: 7 first, then 5'); }
 // ---- 15. frisbee count
-for (const [ns, want] of [[2, 1], [3, 1], [4, 2], [5, 2], [6, 3]]) { const { r } = setup(ns, 3); const w2 = r; ok(true, ''); n--; const q = new Room('x'); q.broadcast = () => {}; for (let i = 0; i < ns; i++) { const p = q.addPlayer('s' + i); p.team = 'red'; p.connected = true; } for (let i = 0; i < 3; i++) { const p = q.addPlayer('d' + i); p.team = 'blue'; p.connected = true; } q.firstStriker = 'red'; q.nextRound(); ok(q.w.frisbees.length === want, `${ns} Strikers -> ${want} frisbee(s)`); }
-// ---- 16. scoring + tie-break + match flow
-{ const { r } = setup(); r.results = [{ strikerTeam: 'red', defTeam: 'blue', standing: 3, frozen: 0, points: { red: 30, blue: 20 } }, { strikerTeam: 'blue', defTeam: 'red', standing: 2, frozen: 4, points: { blue: 20, red: 30 } }]; r.finishMatch(null, 'normal');
-  ok(r.final.totals.red === 60 && r.final.totals.blue === 40 && r.final.winner === 'red', 'totals of 3 rounds decide the winner');
-  r.results[1].points = { blue: 20, red: 30 }; r.results[0].points = { red: 20, blue: 30 }; r.finishMatch(null, 'normal'); ok(['red', 'blue'].includes(r.final.winner) && r.final.tie !== '', 'a draw never happens (tie-break used: ' + r.final.tie + ')'); }
+for (const ns of [1, 2, 6]) {
+  const { r } = setup(ns, 3);
+  r.setupWorld();
+  ok(r.w.frisbees.length === 2, `default is two frisbees with ${ns} Strikers`);
+}
+{ const { r, R, B } = setup();
+  r.phase = 'lobby'; R[0].admin = true;
+  r.setFrisbeeCount(B[0], 4);
+  ok(r.frisbeeCount === 2, 'guest cannot change the room frisbee count');
+  for (const invalid of [0, 7, 1.5, '4', null]) r.setFrisbeeCount(R[0], invalid);
+  ok(r.frisbeeCount === 2, 'invalid frisbee counts are rejected');
+  r.setFrisbeeCount(R[0], 6); r.tryStart(R[0]);
+  ok(r.w.frisbees.length === 6 && r.lobbyMsg().frisbeeCount === 6, 'admin can set six frisbees before starting');
+  r.setFrisbeeCount(R[0], 1); r.nextRound();
+  ok(r.w.frisbees.length === 6 && r.settingsMsg().frisbeeCount === 1, 'in-game changes are queued, not applied to the current match');
+  r.finishMatch('red', 'team-left'); r.playAgain(R[0]);
+  ok(r.lobbyMsg().frisbeeCount === 1, 'the queued count carries into the rematch lobby'); }
+// ---- 16. scoring, score secrecy, freeze highlights and match flow
+{ const { r } = setup();
+  r.results = [
+    { strikerTeam: 'red', defTeam: 'blue', standing: 3, frozen: 0, points: { red: 30, blue: 20 } },
+    { strikerTeam: 'blue', defTeam: 'red', standing: 2, frozen: 4, points: { red: 30, blue: 20 } },
+    { strikerTeam: 'red', defTeam: 'blue', standing: 0, frozen: 0, points: { red: 0, blue: 0 } },
+  ];
+  r.finishMatch('blue', 'team-left');
+  ok(r.final.totals.red === 60 && r.final.totals.blue === 40 && r.final.winner === 'red' && r.final.why === 'normal',
+     'leaving after the third round cannot override the score winner');
+  r.results[0].points = { red: 20, blue: 30 }; r.finishMatch(null, 'normal');
+  ok(r.final.winner === 'red' && r.final.tie === 'stones', 'a draw never happens (tie-break used: ' + r.final.tie + ')');
+  r.results.pop(); r.finishMatch('blue', 'team-left');
+  ok(r.final.winner === 'blue' && r.final.totals === null && r.final.rounds.length === 0, 'early forfeit never reveals points'); }
+{ const { r, S, D } = setup();
+  put(S[0], 6, 6); put(S[1], 6.8, 6); put(S[2], 16, 6);
+  r.freeze(S[0], D[1]); press(S[1], true); run(r, 2);
+  ok(S[0].stats.frozenFor >= C.THAW && S[0].stats.frozenFor < 2 &&
+     S[0].stats.frozenFor === D[1].stats.frozeFor, 'early thaw stops both timers at the actual time spent frozen');
+  r.freeze(S[2], D[0]); run(r, 3);
+  r.endRound('time'); r.tick(4);
+  const recap = r.roundEndMsg.res;
+  ok(recap.longestFrozen.names[0] === S[2].name && recap.longestFrozen.seconds === 3 &&
+     recap.mostFreezeTime.names[0] === D[0].name && recap.mostFreezeTime.seconds === 3,
+     'recap correctly names both leaders without counting the ending animation');
+  ok(!('points' in recap) && !('totals' in r.snapshot()), 'recaps and snapshots never publish score fields');
+  r.nextRound();
+  ok(r.freezeLeaders('frozenFor') === null && r.freezeLeaders('frozeFor') === null, 'next round resets both highlights'); }
+{ const { r, S, D } = setup();
+  r.freeze(S[0], D[0]); r.freeze(S[1], D[0]); run(r, 1);
+  ok(r.freezeLeaders('frozenFor').names.length === 2 && r.freezeLeaders('frozeFor').seconds === 2,
+     'recap keeps ties and sums overlapping time caused across opponents');
+  r.endRound('time'); r.nextRound();
+  r.endRound('time'); r.nextRound();
+  r.endRound('time'); r.tick(4);
+  ok(r.phase === 'roundEnd' && r.roundEndMsg.next === 'reveal' && !r.final, 'round 3 gets a score-free recap before the ceremony');
+  r.tick(C.NEXT_AUTO);
+  ok(r.phase === 'final' && r.final.winner, 'final recap auto-advances to the ceremony without a fourth round'); }
+{ const { r, S, D } = setup(1, 1);
+  put(S[0], 5, 6);
+  r.w.frisbees.push({ x: 5.7, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, kicker: D[0] });
+  r.tick(DT); r.tick(4);
+  const recap = r.roundEndMsg.res;
+  ok(recap.reason === 'freeze' && recap.longestFrozen.seconds === 0 && recap.mostFreezeTime.names[0] === D[0].name,
+     'an instant total freeze credits the hit without inventing frozen time'); }
+{ const { r, R, B } = setup(1, 1);
+  r.disconnect(B[0]); r.tick(DT);
+  ok(r.phase === 'playing', 'a brief disconnect is not a forfeit');
+  B[0].awayUntil = Date.now() - 1;
+  r.tick(DT);
+  ok(r.final.winner === R[0].team && r.final.totals === null, 'an expired disconnect grace is a score-free forfeit'); }
 // ---- 17. Hold ACTION is LOCKED: it never turns into another job, and a finished job needs a new press
 { const { r, S } = setup(); const a = S[0]; r.w.tower.stones = [7, 6]; put(a, 0, C.RING_R + 0.3); a.carry = 3; press(a, true); run(r, 0.5);
   ok(a.lock && a.lock.job === JOB.place && a.prog > 0.4, 'place hold starts and is locked');
@@ -122,7 +186,7 @@ ok(Math.floor(C.ROUND_TIME / C.P_TIME_PER) < 7 * C.P_STONE + 10, 'time bonus can
 // ---- 22. fair hits: a frisbee that visibly brushes a Striker counts; a clear miss does not
 for (const [off, hit] of [[0, true], [0.7, true], [-0.7, true], [1.4, false]]) {
   const { r, S } = setup(); const s = S[0]; put(s, 0, 13.6);   // an open spot (no bush / rock on the line)
-  r.w.frisbees.push({ x: -5, y: 13.6 + off, vx: 9, vy: 0, harmless: false, stuckT: 0, by: 'blue' }); run(r, 1);
+  r.w.frisbees.push({ x: -5, y: 13.6 + off, vx: 9, vy: 0, harmless: false, stuckT: 0 }); run(r, 1);
   ok((s.frozen > 0) === hit, `frisbee passing ${off} units beside a Striker ${hit ? 'freezes' : 'misses'} him`); }
 // ---- 23. even the softest kick is dangerous for a good distance (a light kick is no longer a dud)
 { const dist = (C.KICK_MIN * C.KICK_MIN - C.FAST * C.FAST) / (2 * C.FRICTION); ok(dist > 3.5, `softest kick stays dangerous for ${dist.toFixed(1)} units`); }

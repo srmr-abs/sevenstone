@@ -16,7 +16,7 @@ if (params.has('dev')) document.body.classList.add('dev');
 // ------------------------------------------------------------------ state
 const S = {
   ws: null, you: null, code: null, admin: false, team: null, lobby: null, lobbyAt: 0,
-  snaps: [], ph: '', intro: null, roundEnd: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
+  snaps: [], ph: '', intro: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
   prevCount: 0, pendingName: '', reconnect: 0, practice: null, cf: {}, coachI: -1, coachDone: false,
 };
 const R = new Renderer(cv, $('#over'));
@@ -33,7 +33,9 @@ let toastT = 0;
 function toast(msg) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>`; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
 
 function show(id) {
-  S.screen = id; if (id === 'game') keepAwake(); else { camera.recenter(); if (gamePanel) setGamePanel(null); }
+  if (id !== S.screen && gamePanel) setGamePanel(null);
+  S.screen = id;
+  if (id === 'game') keepAwake(); else camera.recenter();
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   document.body.classList.toggle('ingame', id === 'game');
   if (id !== 'game') { document.body.classList.remove('cd'); sfx.music(id === 's-final' ? 'off' : 'menu'); sfx.ambient(null); sfx.charge(null); sfx.hold(null); sfx.muffle(false); A.amb = null; A.mode = ''; }
@@ -79,14 +81,23 @@ function onMsg(m) {
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
       else sessionStorage.setItem('ss_sess', JSON.stringify({ name: m.you, code: m.code }));
       break;
-    case 'lobby': S.lobby = m; S.lobbyAt = performance.now(); S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
+    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.lobbyAt = performance.now(); S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
     case 'error': onError(m); break;
-    case 'intro': S.intro = m; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; renderIntro(); show('s-intro'); sfx.click(); break;
+    case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; if (gamePanel === settings) paintSettings(); break;
+    case 'intro': S.intro = m; S.matchFrisbees = m.matchFrisbees; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; renderIntro(); show('s-intro'); sfx.click(); break;
     case 's': onSnap(m); break;
     case 'ending': onEnding(m); break;
-    case 'roundEnd': S.roundEnd = m; if (S.ph === 'roundEnd' || true) { S.ph = 'roundEnd'; renderRoundEnd(); show('s-roundend'); } break;
-    case 'final': S.final = m; S.ph = 'final'; renderFinal(); show('s-final'); (m.winner === S.team ? sfx.win : sfx.lose)(); clearTimeout(S.musT); S.musT = setTimeout(() => { if (S.screen === 's-final') sfx.music('menu'); }, 6500); break;
+    case 'roundEnd': S.ph = 'roundEnd'; renderRoundEnd(m); show('s-roundend'); break;
+    case 'final': {
+      S.final = m; S.ph = 'final';
+      const result = renderFinal(); show('s-final');
+      const stillFinal = () => S.screen === 's-final' && S.final === m;
+      const delay = result.scored && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 850 : 0;
+      setTimeout(() => { if (stillFinal() && result.scored) (result.winner === S.team ? sfx.win : sfx.lose)(); }, delay);
+      setTimeout(() => { if (stillFinal()) sfx.music('menu'); }, delay + 6500);
+      break;
+    }
     case 'practiceEnd': S.ph = 'final'; practiceEnd(m); break;
     case 'left': goHome(); toast('The game started without you'); break;
   }
@@ -94,7 +105,9 @@ function onMsg(m) {
 
 function onError(m) {
   if (S.resuming) { S.resuming = false; sessionStorage.removeItem('ss_sess'); S.you = null; if (S.screen === '') show('s-create'); return; }
-  if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
+  if (m.field === 'frisbeeCount' && gamePanel === settings) {
+    const status = $('#match-settings-error'); status.textContent = m.msg; status.hidden = false;
+  } else if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
   else if (m.field === 'code') { $('#err-join-code').textContent = m.msg; $('#in-join-code').parentElement.classList.add('err'); }
   else if (S.screen === 's-lobby') { const e = $('#lobby-err'); e.textContent = m.msg; clearTimeout(e._t); e._t = setTimeout(() => (e.textContent = ''), 3000); }
   else toast(m.msg);
@@ -111,6 +124,7 @@ function onSnap(m) {
   if (S.lastEv < 0) S.lastEv = (m.ev.length ? m.ev[m.ev.length - 1].id : 0);
   if (m.ph !== S.ph) onPhase(m.ph, m);
   S.ph = m.ph;
+  if (m.ph === 'roundEnd' && S.screen === 's-roundend') updateRecapClock(m.pt);
   for (const e of m.ev) if (e.id > S.lastEv) { S.lastEv = e.id; onEvent(e, m); }
 }
 
@@ -128,7 +142,6 @@ function onPhase(ph, m) {
   if (ph === 'countdown') { R.hit = null; show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
   if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; if (S.practice) coachStart(m); else roleHint(m); resetPred(); syncMe(m, 0.033); lastIn = null; sendInput(true); return; }
   if (ph === 'ending') { show('game'); document.body.classList.remove('cd'); return; }
-  if (ph === 'roundEnd') { if (S.roundEnd) { renderRoundEnd(); show('s-roundend'); } return; }
 }
 
 function myRole(m) { return m && S.team ? m.roles[S.team] : null; }
@@ -149,8 +162,10 @@ function onEvent(e, m) {
     case 'place': sfx.place(e.v, e); R.dust(0, 0.3); break;
     case 'takeoff': sfx.takeoff(e); break;
     case 'block': R.burst(e.x, e.y - 0.5, 6, ['#fff', '#bff4ff']); sfx.block(e); break;
-    case 'collapse': sfx.collapse(e.v === 2); R.dust(0, 0); R.dust(0.5, 0); if (e.v !== 2) R.doShake(1); R.burst(0, 0, 24, ['#d8d2c4', '#a39b8c', '#fff']); break;
-    case 'plus': if (myRole(m) === 'defender') { R.addPop('+' + e.v, 0, 0); sfx.coin(); } break;
+    case 'collapse':
+      sfx.collapse(e.v === 2); R.dust(0, 0); R.dust(0.5, 0); if (e.v !== 2) R.doShake(1); R.burst(0, 0, 24, ['#d8d2c4', '#a39b8c', '#fff']);
+      if (e.v === 1 && myRole(m) === 'defender') { R.addPop('TOWER DOWN!', 0, 0); sfx.coin(); }
+      break;
   }
 }
 
@@ -272,7 +287,7 @@ function audioTick(V, dt) {
   if (playing && ((!S.practice && V.time <= 30) || (V.wx && V.wx.st === 'active') || (V.tower && V.tower.ct > 0))) mode = 'tense';   // last 30 s, weather, tower about to stand
   if (mode !== A.mode) { A.mode = mode; sfx.music(mode); }
   sfx.muffle(playing && me.fz > 0);                                   // frozen: the world sounds like it is under ice
-  const amb = playing ? (V.wx && V.wx.st === 'active' ? V.wx.type : 'breeze') : null;   // weather replaces the quiet breeze
+  const amb = playing ? (V.wx && V.wx.st === 'active' ? V.wx.type : 'meadow') : null;   // weather replaces the quiet breeze
   if (amb !== A.amb) { A.amb = amb; sfx.ambient(amb); }
   if (playing && me.mv && me.fz <= 0) {
     const d = A.footPos ? hyp(me.x - A.footPos.x, me.y - A.footPos.y) : 0;
@@ -304,42 +319,83 @@ function roleHint(m) {
   if (role === 'striker') showHint('Stack <b>7 → 1</b> · Dodge double-arrow frisbees', 5000);
   else if (role === 'defender') showHint(`Aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or arrows'}</b> · Stay outside the circle`, 5000);
 }
-const gear = $('#tb-settings'), settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
-let gamePanel = null;
+const gear = $('#tb-settings'), lobbyGear = $('#btn-match-settings');
+const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
+const discChoices = $('#match-disc-choices'), discOptions = [];
+let gamePanel = null, settingsTrigger = gear;
 function setGamePanel(panel, focus) {
   gamePanel?.classList.remove('on');
   gamePanel = panel;
-  gear.setAttribute('aria-expanded', String(panel === settings));
+  for (const btn of [gear, lobbyGear]) btn.setAttribute('aria-expanded', String(panel === settings && btn === settingsTrigger));
+  $('#hud').inert = $('#lobby-content').inert = !!panel;
   blockGameInput(!!panel);
   if (panel) camera.cancel();
   panel?.classList.add('on');
+  if (panel === settings) paintSettings();
   focus?.focus();
 }
-const resumeGame = (e) => setGamePanel(null, e.detail === 0 ? gear : stage);
+const resumeGame = () => setGamePanel(null, settingsTrigger);
 const soundBtn = $('#tb-sound');
 function paintSound() {
   soundBtn.setAttribute('aria-pressed', String(!isMuted()));
   $('#tb-sound-state').textContent = isMuted() ? 'Off' : 'On';
 }
 paintSound();
-gear.onclick = () => { unlock(); sfx.click(); setGamePanel(settings, soundBtn); };
+function paintSettings() {
+  const lobby = S.screen === 's-lobby';
+  const active = S.matchFrisbees ?? S.snaps.at(-1)?.fr.length ?? C.FRISBEES_DEFAULT;
+  const next = S.frisbeeCount ?? C.FRISBEES_DEFAULT;
+  setText('#match-disc-count', lobby ? next : active);
+  discChoices.hidden = !S.admin || !!S.practice;
+  discOptions.forEach((option, i) => option.setAttribute('aria-pressed', String(i + C.FRISBEES_MIN === next)));
+  setText('#match-disc-note', S.practice ? 'Practice uses its own fixed count.' : lobby
+    ? (S.admin ? `Applies to all three rounds · default ${C.FRISBEES_DEFAULT}` : 'The Admin can change this before starting.')
+    : `Next match: ${next} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+}
+for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
+  const option = el('button', '', count);
+  option.type = 'button';
+  option.onclick = () => {
+    $('#match-settings-error').hidden = true;
+    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'frisbeeCount', msg: 'Reconnecting. Please try again.' });
+    sfx.click(); send({ t: 'frisbeeCount', count });
+  };
+  discOptions.push(option); discChoices.appendChild(option);
+}
+gear.onclick = lobbyGear.onclick = (e) => {
+  unlock(); sfx.click();
+  settingsTrigger = e.currentTarget;
+  $('#match-settings-error').hidden = true;
+  setGamePanel(settings, soundBtn);
+};
 $('#tb-close').onclick = $('#help-resume').onclick = $('#lv-stay').onclick = resumeGame;
 settings.onclick = (e) => { if (e.target === settings) resumeGame(e); };
 soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); sfx.click(); };
-$('#tb-help').onclick = () => setGamePanel(controls, $('#help-back'));
+$('#tb-help').onclick = () => {
+  setText('#help-note', S.screen === 's-lobby' ? 'Read the controls before starting.' : 'The game keeps going while Help is open.');
+  setGamePanel(controls, $('#help-back'));
+};
 $('#help-back').onclick = () => setGamePanel(settings, $('#tb-help'));
 const fsBtn = $('#tb-full'), d = document, root = d.documentElement;
-fsBtn.hidden = !(root.requestFullscreen || root.webkitRequestFullscreen);
-fsBtn.onclick = async (e) => {
-  resumeGame(e);
+const fullscreen = () => d.fullscreenElement || d.webkitFullscreenElement;
+function paintFullscreen() {
+  const supported = d.fullscreenEnabled || d.webkitFullscreenEnabled;
+  fsBtn.disabled = !supported;
+  fsBtn.textContent = !supported ? 'Full screen unavailable' : fullscreen() ? 'Exit full screen' : 'Full screen';
+}
+d.addEventListener('fullscreenchange', paintFullscreen);
+d.addEventListener('webkitfullscreenchange', paintFullscreen);
+paintFullscreen();
+fsBtn.onclick = async () => {
   try {
-    if (d.fullscreenElement || d.webkitFullscreenElement) await (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    if (fullscreen()) await (d.exitFullscreen || d.webkitExitFullscreen).call(d);
     else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
   } catch { toast('Full screen is not available'); }
 };
 $('#tb-leave').onclick = () => {
-  $('#leave-title').textContent = S.practice ? 'Stop practising?' : 'Leave this match?';
-  $('#leave-box .ms').textContent = S.practice ? 'You can start again any time.' : 'Your team plays on without you.';
+  const lobby = S.screen === 's-lobby';
+  $('#leave-title').textContent = S.practice ? 'Stop practising?' : lobby ? 'Leave this lobby?' : 'Leave this match?';
+  $('#leave-box .ms').textContent = S.practice ? 'You can start again any time.' : lobby ? 'You will return to the home screen.' : 'Your team plays on without you.';
   setGamePanel(leave, $('#lv-stay'));
 };
 $('#lv-go').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
@@ -348,9 +404,11 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
     if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
-    else setGamePanel(null, gear);
+    else if (gamePanel === leave) setGamePanel(settings, $('#tb-leave'));
+    else resumeGame();
   } else if (e.key === 'Tab') {
-    const buttons = [...gamePanel.querySelectorAll('button:not([hidden])')], active = document.activeElement;
+    const buttons = [...gamePanel.querySelectorAll('button')].filter((btn) => !btn.disabled && btn.offsetWidth);
+    const active = document.activeElement;
     const first = buttons[0], last = buttons.at(-1);
     if (!buttons.includes(active) || (e.shiftKey ? active === first : active === last)) {
       e.preventDefault(); (e.shiftKey ? last : first).focus();
@@ -377,7 +435,7 @@ const STEPS = {
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
   ],
   defender: [
-    { t: () => `Walk to a <b>frisbee</b> (the blue disc) until the KICK button glows. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until the KICK button glows. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
     { t: () => `<b>HOLD KICK</b> and aim the dotted line at a Striker. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
@@ -472,12 +530,16 @@ $('#in-join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $
 $('#btn-switch').onclick = () => { sfx.click(); send({ t: 'switch' }); };
 $('#btn-start').onclick = () => { sfx.click(); send({ t: 'start' }); };
 $('#btn-bot').onclick = () => send({ t: 'addBot' });
-$('#btn-next').onclick = () => { sfx.click(); send({ t: 'ready' }); $('#btn-next').style.display = 'none'; $('#re-wait').style.display = 'block'; };
+$('#btn-next').onclick = () => {
+  if (S.ws?.readyState !== WebSocket.OPEN) return;
+  sfx.click(); send({ t: 'ready' }); setRecapReady(true);
+};
 $('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };
 $('#btn-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
 if (params.get('code')) { $('#in-join-code').value = params.get('code').toUpperCase(); }
 function goHome() {
-  sessionStorage.removeItem('ss_sess'); S.you = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; setPractice(null);
+  sessionStorage.removeItem('ss_sess'); S.you = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false;
+  S.frisbeeCount = S.matchFrisbees = null; setPractice(null);
   $('#in-create-name').value = randomName(); $('#in-join-name').value = randomName();
   show(params.get('code') ? 's-join' : 's-create');
 }
@@ -499,6 +561,7 @@ function renderLobby() {
   }
   const isAdmin = !!(L.players.find((p) => p.name === S.you) || {}).admin;
   $('#btn-start').style.display = isAdmin ? 'block' : 'none'; $('#lobby-wait').style.display = isAdmin ? 'none' : 'block';
+  if (gamePanel === settings) paintSettings();
   tickLobby();
 }
 function tickLobby() {
@@ -516,7 +579,7 @@ const ROLE = {
   striker: { name: 'STRIKERS', desc: 'Build the tower,<br>big to small' },
   defender: { name: 'DEFENDERS', desc: 'Kick frisbees, stay<br>out of the circle' },
 };
-function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.style.cssText = css; return i; }
+function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.alt = ''; i.style.cssText = css; return i; }
 function renderIntro() {
   const m = S.intro; if (!m) return;
   $('#round-pill').textContent = `ROUND ${m.round} / ${m.rounds}`;
@@ -533,7 +596,7 @@ function renderIntro() {
       art.appendChild(sprite('stones/s7.png', 'left:50%;top:176px;width:150px;transform:translateX(-50%)'));
     } else {
       art.appendChild(sprite(`${t}/kick.png`, 'left:50%;top:26px;height:262px;transform:translateX(-46%)'));
-      art.appendChild(sprite('props/frisbee.png', 'left:12px;top:120px;width:128px;filter:drop-shadow(0 0 14px #6fe4ff) drop-shadow(0 0 6px #fff)'));
+      art.appendChild(sprite('props/frisbee-gold.png', 'left:12px;top:120px;width:128px;filter:drop-shadow(0 0 12px #ffb329)'));
     }
   }
   const tw = $('#intro-tower'); tw.innerHTML = '';
@@ -546,7 +609,7 @@ function renderIntro() {
   place('stones/s2.png', 'left:580px;top:430px;width:78px');
   place('stones/s6.png', 'left:882px;top:440px;width:90px');
   place('stones/s3.png', 'left:610px;top:640px;width:100px;opacity:.9');
-  place('props/frisbee.png', 'left:770px;top:690px;width:120px;filter:drop-shadow(0 0 12px #6fe4ff)');
+  place('props/frisbee-gold.png', 'left:770px;top:690px;width:120px;filter:drop-shadow(0 0 12px #ffb329)');
   place('red/run2.png', 'left:520px;top:290px;height:210px');
   place('red/run1.png', 'left:540px;top:520px;height:290px');
   place('blue/run1.png', 'left:880px;top:270px;height:190px;transform:scaleX(-1)');
@@ -554,43 +617,88 @@ function renderIntro() {
 }
 
 // ------------------------------------------------------------------ round complete
-function renderRoundEnd() {
-  const m = S.roundEnd; if (!m) return;
-  const r = m.res, role = S.team === r.strikerTeam ? 'striker' : 'defender';
-  $('#re-title').textContent = `ROUND ${m.round} COMPLETE`;
-  $('#re-stones').textContent = `${r.standing}/7`; $('#re-time').textContent = mmss(r.timeLeft);
-  $('#re-frozen-l').textContent = role === 'striker' ? 'Teammates Frozen:' : 'Strikers Frozen:'; $('#re-frozen').textContent = r.frozen;
-  $('#re-next').innerHTML = m.next === 'swap' ? `Next: Round ${m.round + 1} — teams swap <img src="/assets/icons/swap.png" style="height:34px;vertical-align:middle;margin-left:6px" alt="">` : `Next: Round ${m.round + 1} — picked by chance 🎲`;
-  $('#btn-next').style.display = 'block'; $('#re-wait').style.display = 'none';
-  for (const t of ['red', 'blue']) { const c = $('#re-' + t); c.innerHTML = `<img src="/assets/${t}/cheer.png" style="height:340px" alt="">`; }
+function setRecapReady(ready) {
+  $('#btn-next').hidden = ready;
+  $('#re-wait').hidden = !ready;
+}
+function updateRecapClock(left) {
+  setText('#re-auto', `Auto in ${Math.max(0, Math.ceil(left))}s`);
+}
+function renderRoundEnd(m) {
+  const r = m.res, striker = r.strikerTeam, defender = striker === 'red' ? 'blue' : 'red', last = m.next === 'reveal';
+  const teamName = (team) => team === 'red' ? 'Red team' : 'Blue team';
+  $('#re-round').textContent = `Round ${m.round} of ${C.ROUNDS} complete`;
+  $('#re-title').textContent = { built: 'TOWER BUILT!', freeze: 'TOTAL FREEZE!', time: "TIME’S UP!" }[r.reason] || 'ROUND COMPLETE!';
+  $('#re-stones').innerHTML = `${r.standing}<small> / 7</small>`;
+  $('#re-builders').textContent = teamName(striker) + ' · Strikers';
+  const stack = $('#re-stack'), pad = sprite('stones/pad.png', '');
+  pad.className = 'recap-pad'; stack.replaceChildren(pad);
+  for (let i = 0; i < r.standing; i++) {
+    const stone = sprite(`stones/s${7 - i}.png`, `bottom:${41 + 26 * i}px;width:${162 - i * 13}px;--arrive:${70 * i}ms`);
+    stone.className = 'recap-stone'; stack.appendChild(stone);
+  }
+
+  const award = (id, leader, team, pose, icon, empty) => {
+    const a = $(id), art = a.querySelector('.award-art');
+    a.className = `recap-award ${team}${leader ? '' : ' no-leader'}`;
+    const player = sprite(`${team}/${pose}.png`, ''), effect = sprite(icon, '');
+    player.className = 'award-player'; effect.className = 'award-effect';
+    art.replaceChildren(player, effect);
+    a.querySelector('.award-time').innerHTML = leader ? `${leader.seconds}<small> s</small>` : '—';
+    const names = a.querySelector('.award-names');
+    const winners = leader?.names ?? [];
+    names.classList.toggle('tied', winners.length > 1);
+    a.classList.toggle('many-leaders', winners.length > 4);
+    names.replaceChildren(...(winners.length ? winners : [leader === undefined ? 'Stats unavailable' : empty]).map((name) => {
+      const label = el('span'); label.textContent = name; return label;
+    }));
+  };
+  award('#re-frozen', r.longestFrozen, striker, 'idle', 'icons/ice.png', 'No time on ice');
+  award('#re-freezer', r.mostFreezeTime, defender, 'kick', 'props/frisbee-gold.png', 'No freeze time caused');
+  $('#re-lock-note').textContent = last ? 'All three round scores are ready to reveal' : 'Scores stay sealed until the end of Round 3';
+  $('#re-next').textContent = last ? 'Up next: trophy ceremony' : m.next === 'swap' ? 'Up next: teams swap roles' : 'Up next: roles picked by chance';
+  $('#btn-next').textContent = last ? 'REVEAL SCORES' : 'NEXT ROUND';
+  setRecapReady(!!m.ready);
+  updateRecapClock(m.left ?? C.NEXT_AUTO);
 }
 
 // ------------------------------------------------------------------ final
 function renderFinal() {
-  const F = S.final; if (!F) return;
-  const mine = S.team || 'red', opp = mine === 'red' ? 'blue' : 'red', win = F.winner === mine;
-  document.body.classList.toggle('victory', win);
-  $('#f-title').textContent = win ? 'VICTORY' : 'DEFEAT';
-  const tn = F.winner.toUpperCase();
-  $('#f-wins').textContent = F.why === 'team-left' ? `${tn} TEAM WINS · the other team left` : `${tn} TEAM WINS`;
-  $('#f-wins').style.color = F.winner === 'red' ? '#ff6b7f' : '#7fc2ff';
-  $('#f-sub').textContent = win ? 'Great job, champions!' : 'Good game! Try again';
-  $('#f-trophy').style.filter = win ? 'drop-shadow(0 8px 10px rgba(0,0,0,.5))' : 'grayscale(1) brightness(1.25) drop-shadow(0 8px 10px rgba(0,0,0,.5))';
-  const ico = (t) => t === 'red' ? '<img src="/assets/icons/chip_red.png" style="width:84px;height:84px" alt="">' : '<img src="/assets/icons/chip_blue.png" style="width:84px;height:84px" alt="">';
-  $('#f-ico-l').innerHTML = ico(mine); $('#f-ico-r').innerHTML = ico(opp);
-  $('#f-nm-l').textContent = mine.toUpperCase(); $('#f-nm-r').textContent = opp.toUpperCase();
-  $('#f-pt-l').textContent = F.totals[mine]; $('#f-pt-r').textContent = F.totals[opp];
-  $('#f-score .l .pt').style.color = mine === 'red' ? '#ff6b88' : '#9fe0ff'; $('#f-score .r .pt').style.color = opp === 'red' ? '#ff6b88' : '#9fe0ff';
-  $('#f-th-l').textContent = mine === 'red' ? 'Red' : 'Blue'; $('#f-th-r').textContent = opp === 'red' ? 'Red' : 'Blue';
-  $('#f-th-l').style.color = mine === 'red' ? '#ff7d93' : '#9fe0ff'; $('#f-th-r').style.color = opp === 'red' ? '#ff7d93' : '#9fe0ff';
-  $('#f-body').innerHTML = F.rounds.map((r, i) => `<tr><td>Round ${i + 1}</td><td>${r[mine]}</td><td>${r[opp]}</td></tr>`).join('');
-  const roster = (t, col) => `<div class="hd"><i class="person" style="--c:${col}"></i>${F.rosters[t].length} players</div><div class="list ${t}">${F.rosters[t].slice(0, 6).map((p) => `<div class="pl"><div class="av">${headImg(t)}</div>${esc(p.name)}</div>`).join('')}</div>`;
-  $('#f-ros-l').innerHTML = roster(mine, mine === 'red' ? '#ff6f84' : '#4a98f5'); $('#f-ros-r').innerHTML = roster(opp, opp === 'red' ? '#ff6f84' : '#4a98f5');
-  const crowd = (id, t, pose) => {
-    const c = $(id); c.innerHTML = ''; const n = Math.min(5, Math.max(2, F.rosters[t].length));
-    for (let i = 0; i < n; i++) { const p = pose === 'sad' && i % 2 ? 'crouch' : pose; const im = sprite(`${t}/${p}.png`, `left:${12 + i * (300 / n)}px;height:${p === 'crouch' ? 215 : 255 - (i % 2) * 22}px;z-index:${i % 2 ? 1 : 2}`); c.appendChild(im); }
-  };
-  crowd('#f-crowd-l', mine, win ? 'cheer' : 'sad'); crowd('#f-crowd-r', opp, win ? 'sad' : 'cheer');
+  const F = S.final, scene = $('#s-final');
+  // An older server can send a partial scoreboard with a forfeit result. Never present it as a score win.
+  const scored = F.why !== 'team-left' && F.rounds?.length === C.ROUNDS && !!F.totals;
+  const winner = scored && F.totals.red !== F.totals.blue ? (F.totals.red > F.totals.blue ? 'red' : 'blue') : F.winner;
+  const team = winner === 'red' ? 'RED' : winner === 'blue' ? 'BLUE' : '';
+  scene.dataset.winner = scored ? winner : '';
+  scene.classList.toggle('has-scores', scored);
+  $('.champion-trophy').hidden = !scored;
+  $('#f-outcome').textContent = scored ? 'Match complete' : 'Match ended early';
+  $('#f-title').textContent = scored ? `${team} TEAM WINS!` : team ? `${team} WINS BY FORFEIT` : 'NO WINNER';
+  const breaks = { stones: 'Tie-break: more stones standing', freezes: 'Tie-break: more freezes', rounds: 'Tie-break: more rounds won', chance: 'Tie-break: chosen by chance' };
+  $('#f-sub').textContent = scored ? breaks[F.tie] || 'Seven Stone champions' : team
+    ? `${winner === 'red' ? 'Blue' : 'Red'} team left · Scores not revealed` : 'Both teams left · Scores not revealed';
+  $('#f-rounds').replaceChildren(...(scored ? F.rounds : []).map((r, i) => {
+    const score = (t, label) => `<span class="${t}" aria-label="${label}: ${r[t]} points"><img src="/assets/icons/chip_${t}.png" alt=""> ${r[t]}</span>`;
+    const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Red')}<i aria-hidden="true">:</i>${score('blue', 'Blue')}</div>`);
+    medal.style.setProperty('--arrive', `${180 + i * 200}ms`);
+    return medal;
+  }));
+  for (const t of ['red', 'blue']) {
+    const side = $('#f-' + t), champion = scored && winner === t;
+    side.classList.toggle('champion', champion);
+    const total = side.querySelector('.final-total');
+    total.innerHTML = scored ? `${F.totals[t]} <small>PTS</small>` : '';
+    const pose = scored ? champion ? 'cheer' : 'sad' : 'idle';
+    const lead = sprite(`${t}/${pose}.png`, '');
+    lead.className = 'captain';
+    const cast = side.querySelector('.final-cast');
+    cast.replaceChildren(lead);
+    for (let i = 1; i < Math.min(3, F.rosters?.[t]?.length ?? 0); i++) {
+      const mate = sprite(`${t}/${pose}.png`, `left:${i === 1 ? 25 : 75}%`);
+      mate.className = 'teammate'; cast.appendChild(mate);
+    }
+  }
+  return { scored, winner };
 }
 
 // ------------------------------------------------------------------ boot + main loop

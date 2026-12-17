@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="864" viewBox="0 0 1536 864">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#69bdc7"/><stop offset=".47" stop-color="#f7e4ac"/>
+    </linearGradient>
+    <radialGradient id="sun"><stop stop-color="#fff8ca"/><stop offset=".22" stop-color="#ffe5a2" stop-opacity=".87"/><stop offset="1" stop-color="#ffe5a2" stop-opacity="0"/></radialGradient>
+    <linearGradient id="distant" x2="0" y2="1"><stop stop-color="#648f91"/><stop offset=".49" stop-color="#afc6a4"/></linearGradient>
+    <linearGradient id="hill" x2="0" y2="1"><stop stop-color="#638b67"/><stop offset=".34" stop-color="#b4ba76"/></linearGradient>
+    <linearGradient id="grass" x2="0" y2="1"><stop stop-color="#95ab63"/><stop offset=".47" stop-color="#557c52"/><stop offset="1" stop-color="#234d43"/></linearGradient>
+    <radialGradient id="light"><stop stop-color="#f5de92" stop-opacity=".62"/><stop offset="1" stop-color="#ead088" stop-opacity="0"/></radialGradient>
+    <pattern id="seeds" width="127" height="75" patternUnits="userSpaceOnUse">
+      <path d="M7 62q3-8 0-12m0 10q-2-5-7-6m66-34q0-6 5-10m-5 11q-4-6-9-5m49 35 2-6m-88-26 1-3m14 22 2-7" fill="none" stroke="#dbe7a3" stroke-opacity=".20" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M39 15h1m54 40h1m-46 10h1" stroke="#fff3c3" stroke-opacity=".43" stroke-width="3" stroke-linecap="round"/>
+    </pattern>
+    <g id="grove">
+      <path d="M0 31Q17 18 15 32q6-28 12-3 5-18 13-8 4-21 12-7 14-22 20 3 12-14 15 4 12-11 18 1 9-16 15-4 12-12 21 10l18 9v5H0z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1536v864H0z"/>
+  <circle cx="1037" cy="143" r="171" fill="url(#sun)"/>
+  <circle cx="1037" cy="143" r="45" fill="#fff0b7"/>
+  <g fill="#fff9db" opacity=".55">
+    <path d="M41 135q21-18 50-14 19-40 64-19 21-14 52 7 44-1 60 19 22-1 49 9z"/>
+    <path d="M397 100q15-13 37-12 20-30 56-10 44-3 57 12 43-2 54 11z"/>
+    <path d="M1192 87q22-14 44-13 23-39 64-14 41-20 70 14 31-3 74 13z"/>
+    <path d="M124 184q51-8 114-5 53 0 86 9-132 3-200-4zm1086-31q44-9 107-6 42 1 76 8-116 5-183-2z"/>
+  </g>
+  <path d="M0 212q93 4 174-47t147-10q128-106 230-26t178 63q134-87 258-23 61 17 126-31t163 9 260 17v236H0z" fill="#c5d3ac"/>
+  <path d="M0 199q93-16 163 26t188-27q99-63 188-25t169 76q118 27 235-19t207-22q83 10 163-38t223-5v246H0z" fill="url(#distant)"/>
+  <path d="M0 204q106-22 225 36t238 28q118-36 230-15 135 31 314 13t294-44q121-33 235 7v281H0z" fill="url(#hill)"/>
+  <g fill="#47755d" opacity=".75">
+    <use href="#grove" transform="translate(-30 224) scale(2 1.17)"/><use href="#grove" transform="translate(233 266) scale(1.64 .58)"/>
+    <use href="#grove" transform="translate(1126 259) scale(1.66 .74)"/><use href="#grove" transform="translate(1323 235) scale(1.6 1.02)"/>
+  </g>
+  <path d="M0 261q176-32 345 2t420 32q185-4 412-31t359-1v601H0z" fill="url(#grass)"/>
+  <ellipse cx="940" cy="350" rx="680" ry="241" fill="url(#light)"/>
+  <path d="M0 394q262-92 588-55 354 47 948-33M0 489q256-106 611-67 507 50 925-26M0 621Q301 498 645 532t891-43M0 802q357-149 769-114t767-101" fill="none" stroke="#c7d297" stroke-opacity=".12" stroke-width="28"/>
+  <path fill="url(#seeds)" d="M0 337h1536v527H0z"/>
+  <g fill="none" stroke="#4e7776" stroke-width="2.6" stroke-linecap="round" opacity=".72">
+    <path d="M778 138q10 0 17 7 6-8 16-9m20-14q7 0 12 5 5-6 13-6m-140 42q8 0 13 6 6-7 15-7"/>
+  </g>
+</svg>

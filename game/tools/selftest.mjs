@@ -10,7 +10,6 @@ r.nextRound();
 let t = 0, guard = 0;
 while (r.phase !== 'final' && guard++ < 60 * 60 * 20) {
   r.tick(1 / 60); t += 1 / 60;
-  if (r.phase === 'roundEnd') r.nextRound();
 }
 console.log('sim seconds', t.toFixed(0), 'phase', r.phase);
 console.log(JSON.stringify(r.results.map((x) => ({ round: x.round, reason: x.reason, standing: x.standing, left: x.timeLeft, frozen: x.frozen, collapses: x.collapses, pts: x.points })), null, 0));

@@ -17,6 +17,7 @@ export class Room {
     this.phaseT = 0;
     this.round = 0;
     this.firstStriker = null;
+    this.frisbeeCount = this.matchFrisbees = C.FRISBEES_DEFAULT;
     this.roles = { red: 'striker', blue: 'defender' };
     this.results = [];
     this.lastActive = Date.now();
@@ -56,11 +57,24 @@ export class Room {
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
       sw: p.joinedAt ? Math.max(0, C.SWITCH_WINDOW - (now - p.joinedAt) / 1000) : C.SWITCH_WINDOW,
     }));
-    return { t: 'lobby', code: this.code, players: pl, max: C.MAX_TEAM, min: C.MIN_TEAM };
+    return { t: 'lobby', code: this.code, players: pl, max: C.MAX_TEAM, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount };
   }
   sendLobby() {
     const m = JSON.stringify(this.lobbyMsg());
     for (const p of this.players.values()) if (p.inLobby && p.ws && p.ws.readyState === 1) p.ws.send(m);
+  }
+
+  settingsMsg() { return { t: 'settings', frisbeeCount: this.frisbeeCount, matchFrisbees: this.matchFrisbees }; }
+
+  setFrisbeeCount(p, count) {
+    const error = (msg) => this.send(p, { t: 'error', field: 'frisbeeCount', msg });
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the frisbee count');
+    if (!Number.isInteger(count) || count < C.FRISBEES_MIN || count > C.FRISBEES_MAX) {
+      return error(`Choose a frisbee count from ${C.FRISBEES_MIN} to ${C.FRISBEES_MAX}`);
+    }
+    this.frisbeeCount = count;
+    if (this.phase === 'lobby') this.sendLobby();
+    else this.broadcast(this.settingsMsg());
   }
 
   switchTeam(p) {
@@ -77,17 +91,28 @@ export class Room {
     if (this.phase === 'lobby') this.sendLobby();
   }
 
-  disconnect(p) {
+  disconnect(p, left = false) {
+    p.awayUntil = left ? 0 : Date.now() + C.REJOIN_GRACE_MS;
     p.connected = p.bot; p.ws = null; p.input = { mx: 0, my: 0, act: false, kick: false };
     if (this.phase === 'lobby') { if (p.joinedAt) this.removePlayer(p); return; }
     if (this.w) this.dropCarry(p);
     p.prog = 0; p.lock = null; p.kickHeld = false; p.charge = 0;
-    // whole team gone => the other team wins
-    if (['intro', 'countdown', 'playing', 'ending', 'roundEnd'].includes(this.phase)) {
-      const alive = (t) => [...this.players.values()].some((q) => q.team === t && q.connected);
-      const r = alive(RED), b = alive(BLUE);
-      if (!r || !b) this.finishMatch(!r && !b ? null : (r ? RED : BLUE), 'team-left');
+    if (left) this.checkForfeit();
+  }
+
+  checkForfeit() {
+    // Don't let a reload/backgrounded phone turn a close game (or a completed match) into a forfeit.
+    if (!['intro', 'countdown', 'playing', 'ending', 'roundEnd'].includes(this.phase) ||
+        this.practice || this.results.length >= C.ROUNDS) return false;
+    const now = Date.now();
+    let red = false, blue = false;
+    for (const p of this.players.values()) {
+      if (!p.connected && !(p.awayUntil > now)) continue;
+      if (p.team === RED) red = true; else blue = true;
+      if (red && blue) return false;
     }
+    this.finishMatch(red ? RED : blue ? BLUE : null, 'team-left');
+    return true;
   }
 
   // ------------------------------------------------------------------ practice (one human + 3 gentle bots, no clock)
@@ -107,6 +132,7 @@ export class Room {
     for (const q of [...this.players.values()]) {
       if (!q.inLobby) { this.send(q, { t: 'left' }); this.players.delete(q.name.toLowerCase()); }
     }
+    this.matchFrisbees = this.frisbeeCount;
     this.round = 0; this.results = []; this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
     this.nextRound();
   }
@@ -138,14 +164,12 @@ export class Room {
     if (this.practice) { this.practiceWorld(); this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; this.introMsg = null; return; }   // no intro screen, no clock
     this.phase = 'intro'; this.phaseT = C.INTRO;
     const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
-    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
+    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
     this.broadcast(this.introMsg);
   }
 
   setupWorld() {
     const players = [...this.players.values()];
-    const strikers = players.filter((p) => this.roles[p.team] === 'striker' && p.connected);
-    const nFr = Math.max(1, Math.floor(strikers.length / 2));
     const w = {
       time: C.ROUND_TIME,
       tower: { stones: [7, 6, 5, 4, 3, 2, 1], wrongT: 0, completeT: 0, wobble: false },
@@ -157,10 +181,10 @@ export class Room {
     this.events = [];
     // frisbees: spread around the outside of the big circle
     const base = Math.random() * Math.PI * 2;
-    for (let i = 0; i < nFr; i++) {
+    for (let i = 0; i < this.matchFrisbees; i++) {
       let spot = null;
       for (let a = 0; a < 80 && !spot; a++) {
-        const ang = base + (i / nFr) * Math.PI * 2 + rnd(-0.5, 0.5), rr = rnd(C.CIRCLE_R + 1.1, C.CIRCLE_R + 2.0);
+        const ang = base + (i / this.matchFrisbees) * Math.PI * 2 + rnd(-0.5, 0.5), rr = rnd(C.CIRCLE_R + 1.1, C.CIRCLE_R + 2.0);
         const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr * 0.9;
         if (Math.abs(x) > C.AX - 0.6 || y < C.AY_MIN + 0.5 || y > C.AY_MAX - 0.5) continue;
         if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 1.0)) continue;
@@ -168,7 +192,7 @@ export class Room {
         spot = { x, y };
       }
       if (!spot) spot = this.freeSpot(C.CIRCLE_R + 0.8, C.CIRCLE_R + 4, w.frisbees);
-      w.frisbees.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, harmless: false, stuckT: 0, by: null });
+      w.frisbees.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, harmless: false, stuckT: 0, kicker: null });
     }
     // start positions: Red on the left edge, Blue on the right edge
     for (const t of [RED, BLUE]) {
@@ -185,6 +209,7 @@ export class Room {
       p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.inSeq = 0; p.inAt = 0;
       p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
       p.aim = p.face; p.moving = false; p.ai = {};
+      p.frozenBy = null; p.stats = { frozenFor: null, frozeFor: null };
     }
   }
 
@@ -244,16 +269,24 @@ export class Room {
   // ------------------------------------------------------------------ main tick
   tick(dt) {
     this.tickN++;
-    if (this.phase === 'lobby' || this.phase === 'final') return;
+    if (this.phase === 'lobby' || this.phase === 'final' || this.checkForfeit()) return;
     if (this.phase === 'playing') for (const p of this.players.values()) if (p.bot) botThink(this, p, dt);
     switch (this.phase) {
       case 'intro': this.phaseT -= dt; if (this.phaseT <= 0) { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; } break;
       case 'countdown': this.phaseT -= dt; if (this.phaseT <= 0) this.startPlaying(); break;
       case 'playing': this.simulate(dt); break;
       case 'ending': this.phaseT -= dt; if (this.phaseT <= 0) this.afterEnding(); break;
-      case 'roundEnd': this.phaseT -= dt;
-        if (this.phaseT <= 0 || this.connectedPlayers().every((p) => p.ready || p.bot)) this.nextRound();
+      case 'roundEnd': {
+        this.phaseT -= dt;
+        const now = Date.now();
+        const humans = [...this.players.values()].filter((p) => !p.bot && (p.connected || p.awayUntil > now));
+        // A reconnecting player still gets a chance to see their recap.
+        if (this.phaseT <= 0 || (humans.some((p) => p.connected) && humans.every((p) => p.ready))) {
+          if (this.round >= C.ROUNDS) this.finishMatch(null, 'normal');
+          else this.nextRound();
+        }
         break;
+      }
     }
     if (this.tickN % C.SEND_EVERY === 0 && this.w && this.phase !== 'final') this.sendSnapshots();
   }
@@ -314,8 +347,11 @@ export class Room {
     const inp = p.input, kickNow = inp.kick || p.kickLatch;   // kickLatch: a tap shorter than one tick is not lost
     p.kickLatch = false;
     if (p.frozen > 0) {
-      p.frozen -= dt; p.prog = 0; p.job = 0; p.charge = 0; p.moving = false;
-      if (p.frozen <= 0) { p.frozen = 0; p.shield = C.SHIELD; this.ev('unfreeze', p.x, p.y, 0, p.name); }
+      const elapsed = Math.min(dt, p.frozen);
+      p.stats.frozenFor = (p.stats.frozenFor ?? 0) + elapsed;
+      if (p.frozenBy) p.frozenBy.stats.frozeFor += elapsed;
+      p.frozen -= elapsed; p.prog = 0; p.job = 0; p.charge = 0; p.moving = false;
+      if (p.frozen <= 0) { p.frozenBy = null; p.shield = C.SHIELD; this.ev('unfreeze', p.x, p.y, 0, p.name); }
       return;
     }
     if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
@@ -345,14 +381,14 @@ export class Room {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
     if (!f) return;
     const sp = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, p.charge);
-    f.vx = Math.cos(p.aim) * sp; f.vy = Math.sin(p.aim) * sp; f.harmless = false; f.by = p.team; f.stuckT = 0;
+    f.vx = Math.cos(p.aim) * sp; f.vy = Math.sin(p.aim) * sp; f.harmless = false; f.kicker = p; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
   }
   strikerKick(p) {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
     if (!f) return;
     const a = p.face;
-    f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.harmless = true; f.by = p.team; f.stuckT = 0;
+    f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.harmless = true; f.kicker = null; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 4, p.name);
   }
 
@@ -363,12 +399,16 @@ export class Room {
     p.carry = 0;
   }
 
-  freeze(p) {
+  freeze(p, by) {
     if (p.frozen > 0 || p.shield > 0) return false;
     this.dropCarry(p);
-    p.frozen = C.FREEZE; p.prog = 0; p.job = 0; p.charge = 0; p.kickHeld = false; p.shield = 0;
+    p.frozen = C.FREEZE; p.frozenBy = by && by.team !== p.team ? by : null;
+    // A hit that ends the round can earn a highlight, but no time elapses after it.
+    p.stats.frozenFor ??= 0;
+    if (p.frozenBy) p.frozenBy.stats.frozeFor ??= 0;
+    p.prog = 0; p.job = 0; p.charge = 0; p.kickHeld = false; p.shield = 0;
     this.w.stat.freezes++;
-    this.ev('freeze', p.x, p.y, C.P_FREEZE, p.name);
+    this.ev('freeze', p.x, p.y, 0, p.name);
     return true;
   }
 
@@ -426,7 +466,7 @@ export class Room {
       if (!p.lock && act && !p.needRel && hold && !(tapDrop && p.holdT < 0.22)) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
       if (p.lock && !act) { /* finger lifted a moment ago: wait */ }
       else if (p.lock) {
-        if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
+        if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.frozenBy = null; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
         else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
         else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
       } else {
@@ -519,7 +559,7 @@ export class Room {
       if (d < m && d > 0.0001) {
         if (fast) {
           const T = w.tower;
-          if (T.stones.length > 0) { this.breakTower('frisbee'); w.stat.collapses++; this.ev('plus', 0, 0, C.P_TOWER); }
+          if (T.stones.length > 0) { this.breakTower('frisbee'); w.stat.collapses++; }
           f.vx = 0; f.vy = 0; f.x = dx / d * m; f.y = dy / d * m; return;
         }
         const nx = dx / d, ny = dy / d, dot = f.vx * nx + f.vy * ny;
@@ -540,7 +580,7 @@ export class Room {
         if (p.shield > 0) this.ev('block', p.x, p.y, 0, p.name);
         return;
       }
-      this.freeze(p);                        // it stops at the first Striker it touches
+      this.freeze(p, f.kicker);                  // credit the last Defender to kick this disc, including after a bounce
       f.vx = 0; f.vy = 0; f.x = p.x + nx * m; f.y = p.y + ny * m;
       return;
     }
@@ -561,20 +601,29 @@ export class Room {
       timeLeft: Math.max(0, Math.round(w.stat.built ? w.stat.builtLeft : w.time)),
       frozen: w.stat.freezes, collapses: w.stat.collapses, totalFreeze: w.stat.totalFreeze, built: w.stat.built,
       points: { [strikerTeam]: sPts, [defTeam]: dPts },
+      longestFrozen: this.freezeLeaders('frozenFor'), mostFreezeTime: this.freezeLeaders('frozeFor'),
     });
     this.endReason = reason;
     this.broadcast({ t: 'ending', reason, strikerTeam });
   }
 
+  freezeLeaders(key) {
+    // Ties are shown together at the same precision players see on the recap.
+    const times = [...this.players.values()].filter((p) => Number.isFinite(p.stats[key])).map((p) => ({ name: p.name, seconds: r2(p.stats[key]) }));
+    if (!times.length) return null;
+    const seconds = Math.max(...times.map((p) => p.seconds));
+    return { seconds, names: times.filter((p) => p.seconds === seconds).map((p) => p.name) };
+  }
+
   afterEnding() {
     const res = this.results[this.results.length - 1];
     if (this.practice) return this.finishPractice();
-    if (this.round >= C.ROUNDS) return this.finishMatch(null, 'normal');
     this.phase = 'roundEnd'; this.phaseT = C.NEXT_AUTO;
     for (const p of this.players.values()) p.ready = false;
     this.roundEndMsg = {
-      t: 'roundEnd', round: this.round, next: this.round === 1 ? 'swap' : 'chance',
-      res: { standing: res.standing, timeLeft: res.timeLeft, frozen: res.frozen, built: res.built, strikerTeam: res.strikerTeam, reason: res.reason },
+      t: 'roundEnd', round: this.round, next: this.round >= C.ROUNDS ? 'reveal' : this.round === 1 ? 'swap' : 'chance',
+      res: { standing: res.standing, strikerTeam: res.strikerTeam, reason: res.reason,
+        longestFrozen: res.longestFrozen, mostFreezeTime: res.mostFreezeTime },
     };
     this.broadcast(this.roundEndMsg);
   }
@@ -592,8 +641,9 @@ export class Room {
       stand[r.strikerTeam] += r.standing; froze[r.defTeam] += r.frozen;
       const a = r.points.red || 0, b = r.points.blue || 0; if (a > b) won.red++; else if (b > a) won.blue++;
     });
-    let winner = forcedWinner, tie = '';
-    if (!winner) {   // a draw never happens: stones standing, then freezes, then rounds won, then chance
+    const reveal = this.results.length >= C.ROUNDS;
+    let winner = reveal ? null : forcedWinner, tie = '';
+    if (reveal) {   // a completed match always goes by points, then stones, freezes, rounds won and chance
       if (tot.red !== tot.blue) winner = tot.red > tot.blue ? RED : BLUE;
       else if (stand.red !== stand.blue) { winner = stand.red > stand.blue ? RED : BLUE; tie = 'stones'; }
       else if (froze.red !== froze.blue) { winner = froze.red > froze.blue ? RED : BLUE; tie = 'freezes'; }
@@ -602,7 +652,7 @@ export class Room {
     }
     this.phase = 'final';
     const roster = (t) => [...this.players.values()].filter((p) => p.team === t).map((p) => ({ name: p.name, bot: p.bot, admin: p.admin }));
-    this.final = { t: 'final', winner, totals: tot, rounds, why, tie, rosters: { red: roster(RED), blue: roster(BLUE) } };
+    this.final = { t: 'final', winner, totals: reveal ? tot : null, rounds: reveal ? rounds : [], why: reveal ? 'normal' : why, tie, rosters: { red: roster(RED), blue: roster(BLUE) } };
     this.broadcast(this.final);
   }
 

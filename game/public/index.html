@@ -51,13 +51,24 @@
         <circle cx="11.5" cy="12.25" r="3"/>
       </svg>
     </button>
-    <div id="settings-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div id="away">Reconnecting…</div>
+  </div>
+  <div id="settings-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="box">
         <div class="menu-heading"><h2 id="settings-title">Settings</h2><button id="tb-close" aria-label="Close settings">×</button></div>
-        <button id="tb-sound" aria-pressed="true">Sound <span id="tb-sound-state" aria-hidden="true">On</span></button>
-        <button id="tb-help">Help · Controls</button>
-        <button id="tb-leave">Leave game</button>
-        <button id="tb-full" class="secondary">Full screen</button>
+        <div class="settings-actions">
+          <button id="tb-sound" aria-pressed="true">Sound <span id="tb-sound-state" aria-hidden="true">On</span></button>
+          <button id="tb-help">Help · Controls</button>
+          <button id="tb-full">Full screen</button>
+          <button id="tb-leave">Leave game</button>
+        </div>
+        <div class="disc-setting">
+          <img src="/assets/props/frisbee-gold.png" alt="">
+          <span id="match-disc-label">Frisbees per round</span><b id="match-disc-count" aria-live="polite"></b>
+        </div>
+        <div id="match-disc-choices" role="group" aria-labelledby="match-disc-label"></div>
+        <p id="match-disc-note"></p>
+        <p id="match-settings-error" role="alert" hidden></p>
       </div>
     </div>
     <div id="controls-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="controls-title">
@@ -77,13 +88,11 @@
           </section>
         </div>
         <div class="mb"><button id="help-back" class="btn blue">BACK</button><button id="help-resume" class="btn orange">RESUME</button></div>
-        <div class="help-note">The match keeps going while Help is open.</div>
+        <div id="help-note" class="help-note">The match keeps going while Help is open.</div>
       </div>
     </div>
     <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
-    <div id="pr-box" class="modal"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
-    <div id="away">Reconnecting…</div>
-  </div>
+    <div id="pr-box" class="modal game-panel"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
   <canvas id="over" width="1536" height="864"></canvas>      <!-- above the controls: markers, arrows, mini map -->
   <div id="devinfo"></div>
 
@@ -134,7 +143,11 @@
 
   <!-- ============ lobby ============ -->
   <section id="s-lobby" class="screen">
+    <div id="lobby-content">
     <div class="pill logo-pill">Seven Stone</div>
+    <button id="btn-match-settings" class="btn blue" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false">
+      <img src="/assets/props/frisbee-gold.png" alt=""> Settings
+    </button>
     <div id="code-chip"><img src="/assets/icons/chip_red.png" alt=""><div class="cc"><small>CODE</small><b id="lobby-code">ICE-0000</b></div></div>
     <div class="team-panel red" id="tp-red"><div class="th"><img src="/assets/icons/chip_red.png" class="tri" alt=""><span class="tn">RED TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-red">0 / 6</b></span></div><div class="rows" id="rows-red"></div></div>
     <div class="team-panel blue" id="tp-blue"><div class="th"><img src="/assets/icons/chip_blue.png" class="tri" alt=""><span class="tn">BLUE TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-blue">0 / 6</b></span></div><div class="rows" id="rows-blue"></div></div>
@@ -145,6 +158,7 @@
     <div id="lobby-wait">Waiting for the Admin to start…</div>
     <button id="btn-bot" class="devbtn">+ Bot</button>
     <div id="lobby-err" class="err"></div>
+    </div>
   </section>
 
   <!-- ============ round intro ============ -->
@@ -161,38 +175,56 @@
   </section>
 
   <!-- ============ round complete ============ -->
-  <section id="s-roundend" class="screen">
-    <div class="pill logo-pill">Seven Stone</div>
-    <div class="panel gold" id="re-panel" style="left:491px;top:132px;width:555px;height:561px">
-      <div id="re-title" class="re-title">ROUND 1 COMPLETE</div>
-      <div class="re-row" style="top:108px"><img src="/assets/icons/pebbles.png" alt=""><span>Stones standing:</span><b id="re-stones">7/7</b></div>
-      <div class="re-row" style="top:196px"><img src="/assets/icons/clock.png" alt=""><span>Time left:</span><b id="re-time">0:34</b></div>
-      <div class="re-row" style="top:284px"><img src="/assets/icons/ice.png" alt=""><span id="re-frozen-l">Teammates Frozen:</span><b id="re-frozen">2</b></div>
-      <div class="re-lock"><img src="/assets/icons/lock.png" alt=""><span>Score is hidden until<br>Round 3 ends</span></div>
-      <div id="re-next" class="re-next"></div>
+  <section id="s-roundend" class="screen result-scene" aria-labelledby="re-title">
+    <header class="scene-heading">
+      <p id="re-round" class="scene-kicker"></p>
+      <h1 id="re-title" class="scene-title"></h1>
+    </header>
+    <div class="recap-cast">
+      <section class="recap-award" id="re-frozen">
+        <div class="award-art" aria-hidden="true"></div>
+        <h2>Longest frozen</h2>
+        <div class="award-names"></div>
+        <div class="award-time"></div>
+      </section>
+      <section class="recap-tower" id="re-tower">
+        <div id="re-stack" class="award-art" aria-hidden="true"></div>
+        <h2>Stones standing</h2>
+        <div id="re-stones"></div>
+        <div id="re-builders"></div>
+      </section>
+      <section class="recap-award" id="re-freezer">
+        <div class="award-art" aria-hidden="true"></div>
+        <h2>Most opponent freeze time</h2>
+        <div class="award-names"></div>
+        <div class="award-time"></div>
+      </section>
     </div>
-    <div id="re-red" class="re-char"></div><div id="re-blue" class="re-char"></div>
-    <button id="btn-next" class="btn orange">NEXT ROUND</button>
-    <div id="re-wait">Waiting for the other players… <b id="re-auto"></b></div>
+    <p class="re-lock"><img src="/assets/icons/lock.png" alt=""> <span id="re-lock-note"></span></p>
+    <button id="btn-next" class="btn orange"></button>
+    <p id="re-wait" hidden>Waiting for the other players…</p>
+    <p class="re-next"><span id="re-next"></span> <span aria-hidden="true">·</span> <span id="re-auto"></span></p>
   </section>
 
   <!-- ============ final ============ -->
-  <section id="s-final" class="screen">
-    <div class="pill logo-pill">Seven Stone</div>
-    <img id="f-trophy" src="/assets/icons/trophy.png" alt="">
-    <div id="f-ribbon"><div class="tail l"></div><div class="tail r"></div><div class="body"><div id="f-title">DEFEAT</div></div></div>
-    <div id="f-wins">RED TEAM WINS</div>
-    <div id="f-sub">Good game! Try again</div>
-    <div class="panel gold" id="f-panel" style="left:369px;top:206px;width:798px;height:490px">
-      <div id="f-score">
-        <div class="side l"><div id="f-ico-l" class="ico"></div><div class="txt"><div class="nm" id="f-nm-l">BLUE</div><div class="pt" id="f-pt-l">100</div></div></div>
-        <div class="vs">VS</div>
-        <div class="side r"><div id="f-ico-r" class="ico"></div><div class="txt"><div class="nm" id="f-nm-r">RED</div><div class="pt" id="f-pt-r">135</div></div></div>
-      </div>
-      <table id="f-table"><thead><tr><th></th><th id="f-th-l">Blue</th><th id="f-th-r">Red</th></tr></thead><tbody id="f-body"></tbody></table>
-      <div id="f-ros"><div class="col" id="f-ros-l"></div><div class="mid"></div><div class="col" id="f-ros-r"></div></div>
-    </div>
-    <div id="f-crowd-l" class="crowd"></div><div id="f-crowd-r" class="crowd"></div>
+  <section id="s-final" class="screen result-scene" aria-labelledby="f-title">
+    <header class="scene-heading final-heading">
+      <p id="f-outcome" class="scene-kicker"></p>
+      <h1 id="f-title" class="scene-title"></h1>
+      <p id="f-sub"></p>
+    </header>
+    <div class="champion-trophy"><img src="/assets/icons/trophy.png" alt=""></div>
+    <section id="f-red" class="final-team red" aria-label="Red team">
+      <div class="final-cast" aria-hidden="true"></div>
+      <h2>Red team</h2>
+      <p class="final-total"></p>
+    </section>
+    <ol id="f-rounds" aria-label="Round scores"></ol>
+    <section id="f-blue" class="final-team blue" aria-label="Blue team">
+      <div class="final-cast" aria-hidden="true"></div>
+      <h2>Blue team</h2>
+      <p class="final-total"></p>
+    </section>
     <button id="btn-again" class="btn orange">TRY AGAIN</button>
     <button id="btn-home" class="btn blue">HOME</button>
   </section>

@@ -12,6 +12,7 @@ npm start            # http://localhost:3000   (PORT=8080 npm start for another 
 ```
 
 Open the page, **Create Game**, share the code (`ICE-1234`) with the other players, everybody **JOIN GAME**.
+Before starting, the Admin can use **Settings** in the lobby to choose 1–6 frisbees per round (default: 2). The same count applies to everyone for the entire match. Changes made in the in-game Settings apply to the next match.
 Works on phones in landscape (touch joystick + buttons) and on desktop:
 
 | Key | Action |
@@ -20,22 +21,22 @@ Works on phones in landscape (touch joystick + buttons) and on desktop:
 | `Space` / `E` | ACTION (pick up, drop, place, take off, thaw) |
 | `K` / `J` / `Shift` | KICK (hold to aim and charge, let go to kick) |
 
-Sound: the running steps use six real snow recordings, and celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
+The game takes place in a sunny meadow with soft footsteps, rustling grass, and distant birds. Celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
 
-In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
+In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Frisbees are gold so they stand out on the grass. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
 
 Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows.
 
-On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens Sound on/off, Help, and Leave game. Full screen is also available in Settings on supported browsers. The match keeps running while Help is open.
+On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in practice and matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
 
-To look around without moving, drag empty space on the right (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge.
+To look around without moving, drag empty space on the right (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge. The sky follows the far wall instead of clipping the tower platform or play area.
 
 Playing alone to try it: open `http://localhost:3000/?dev`, create a game and press the small **+ Bot** button
 in the lobby until both teams have at least 1 player (bots are practice players; `?dev` only shows the button).
 
 ## How it is built
 
-* `server/` - Node + `ws`. The server is authoritative: it runs the whole game at 60 Hz (`room.js`) and sends snapshots at 30 Hz.
+* `server/` - Node + `ws`. The server is authoritative: it runs the whole game at 60 Hz (`room.js`) and sends snapshots at 30 Hz. A brief connection drop has an eight-second grace period before an absent team forfeits.
   `index.js` = static files + rooms (create / join / switch / start / rejoin). `bots.js` = practice bots.
 * `shared/move.js` - the walking code (speed, walls, bushes, tower, circle, puddles). **The server and every phone use the same code**, so a phone can move its own player at once (prediction) and the server only corrects it.
 * `shared/constants.js` - **every timing, speed, distance and point value in one file** (round 300 s, freeze 8 s, thaw 1.5 s,
@@ -49,13 +50,14 @@ in the lobby until both teams have at least 1 player (bots are practice players;
 ## Tests
 
 ```bash
-node tools/mechanics.mjs        # 78 rule checks (freeze, thaw, shield, tower, locked hold, quick tap, exact stop, weather, scoring ...)
+node tools/mechanics.mjs        # rule checks (freeze, thaw, shield, tower, input, weather, scoring, recaps ...)
 PORT=3105 node server/index.js &  node tools/nettest.mjs 3105   # lobby / join / rejoin rules over WebSockets
 node tools/selftest.mjs 3       # a whole 3-round match played by bots
 ```
 Browser checks (start a server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red PORT=3203 node server/index.js` first):
 `node tools/predtest.mjs 3203 120` (exact stop, with a fake 120 ms network), `holdtest.mjs` (ACTION hold / lock / quick tap), `facetest.mjs` (left / right flip),
 `pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (practice mode, both roles, coach steps; server `SS_DEBUG=1`), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (floating joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
+`node tools/camera.mjs 3211` checks panning and the tower ring; `node tools/results.mjs 3212` checks phone/desktop parity, both award names, reconnect and the final reveal; `node tools/frisbees.mjs 3213` checks shared Settings, the queued frisbee count and disc contrast. Start their servers with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=blue`.
 `tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
 Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEBUG` - never set them in production.
 
@@ -63,9 +65,9 @@ Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB`, `SS_FIRST`, `SS_DEB
 
 * A frisbee kicked by a **Striker** is harmless (it only makes the Defenders run); it becomes dangerous again when a Defender kicks it.
 * A frozen Striker (ice block) is solid: a fast frisbee bounces off it. A shielded Striker too.
-* Round-complete card: Strikers see "Teammates Frozen", Defenders see "Strikers Frozen"; no points are shown until round 3 ends.
-* Round-complete screen waits for **NEXT ROUND** (everybody), or moves on by itself after 15 s.
-* Only the +10 "tower knocked down" pop-up is shown to Defenders (as in the document).
+* Every round ends with a tower and two freeze highlights: the player(s) with the most time on ice and the Defender(s) whose hits caused the most total time on ice. Time counts only while play is active, so thawing early reduces both durations.
+* The recap advances when everyone is ready, or automatically after 15 seconds. After Round 3, **REVEAL SCORES** opens the trophy ceremony with both teams' points by round and the winner. Early forfeits are labelled separately, with no points or score-based poses. Once Round 3 is complete, the points decide the winner even if someone leaves before the reveal.
+* A Defender who knocks down the tower gets an impact cue, not a points pop-up.
 * The Admin can start only if each team has 1 to 6 players; players who press TRY AGAIN come back to the lobby of the same game code.
 
 Install as an app: `public/manifest.webmanifest`, `public/sw.js` and `public/pwa/` make the game installable (fullscreen, landscape). It needs https (for example the ngrok link). The INSTALL APP button is in `main.js` (bottom).

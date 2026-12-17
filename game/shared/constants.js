@@ -4,6 +4,7 @@ export const C = {
   ROUND_TIME: 300,        // round clock (5 minutes)
   INTRO: 4,               // round intro screen
   COUNTDOWN: 3,           // 3,2,1 GET READY
+  REJOIN_GRACE_MS: 8000,  // brief network loss is not an immediate forfeit
   NEXT_AUTO: 15,          // round-complete screen auto-advance
   SWITCH_WINDOW: 10,      // lobby team switch
   ROUNDS: 3,
@@ -21,6 +22,7 @@ export const C = {
   // ---- movement ----
   SPEED: 5.2, SPEED_CARRY: 4.4, PLAYER_R: 0.3, REACH: 1.2, STICKY_SLOW: 0.5,
   // ---- frisbee ----
+  FRISBEES_DEFAULT: 2, FRISBEES_MIN: 1, FRISBEES_MAX: 6,
   FR_R: 0.3, KICK_MIN: 5.6, KICK_MAX: 14, CHARGE_T: 0.8, FRICTION: 3.0, FAST: 3.0, STRIKER_KICK: 10.5, KICK_REACH: 1.8,
   KICKABLE_SPEED: 2.5,   // below this speed a frisbee can be kicked again
   HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker

@@ -77,21 +77,23 @@ wss.on('connection', (ws, req) => {
           if (!pl) return err(ws, 'Game is full', 'code');
           pl.joinedAt = Date.now();
         }
-        pl.ws = ws; pl.connected = true; pl.inLobby = pl.inLobby || r.phase === 'lobby';
+        pl.ws = ws; pl.connected = true; pl.awayUntil = 0; pl.inLobby = pl.inLobby || r.phase === 'lobby';
         ws.player = pl; ws.room = r;
         ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: pl.admin, team: pl.team, phase: r.phase, practice: r.practice || null }));
         if (r.phase === 'lobby') r.sendLobby();
         else {                                              // coming back in the middle of a match
+          ws.send(JSON.stringify(r.settingsMsg()));
           if (r.phase === 'final') ws.send(JSON.stringify(r.final));
           else {
             if (r.introMsg && r.phase === 'intro') ws.send(JSON.stringify(r.introMsg));
-            if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify(r.roundEndMsg));
+            if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify({ ...r.roundEndMsg, ready: pl.ready, left: r.phaseT }));
             if (r.w) ws.send(JSON.stringify(r.snapshot()));
           }
         }
         break;
       }
       case 'switch': if (p) room.switchTeam(p); break;
+      case 'frisbeeCount': if (p) room.setFrisbeeCount(p, m.count); break;
       case 'start': if (p) room.tryStart(p); break;
       case 'in': if (p && room.phase === 'playing') {
         const f = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
@@ -103,7 +105,7 @@ wss.on('connection', (ws, req) => {
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;
-      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p); if (!rr.connectedPlayers().some((q) => !q.bot)) rooms.delete(rr.code); } } break;
+      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {
         const names = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
         const nm = names.find((n) => !room.players.has(n.toLowerCase()));
@@ -112,13 +114,13 @@ wss.on('connection', (ws, req) => {
       case 'dbg': if (process.env.SS_DEBUG && p && room.w) {   // test helper: stage a situation for screenshots
         const w = room.w, byName = (nm) => room.players.get(String(nm).toLowerCase()) || p;
         const q = byName(m.name);
-        if (m.op === 'freeze') { q.frozen = 8; }
+        if (m.op === 'freeze') { q.frozen = C.FREEZE; q.frozenBy = null; }
         else if (m.op === 'shield') { q.shield = m.v ?? 5; }
         else if (m.op === 'pos') { q.x = m.x; q.y = m.y; }
         else if (m.op === 'carry') { q.carry = m.n; w.stones = w.stones.filter((s2) => s2.n !== m.n); }
         else if (m.op === 'time') { w.time = m.v; }
         else if (m.op === 'tower') { w.tower.stones = m.stones; w.stones = w.stones.filter((s2) => !m.stones.includes(s2.n)); }
-        else if (m.op === 'frisbee') { w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, harmless: false, stuckT: 0, by: 'blue' }); }
+        else if (m.op === 'frisbee') { w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, harmless: false, stuckT: 0, kicker: m.name ? byName(m.name) : null }); }
         else if (m.op === 'weather') { w.weather.type = m.type; if (m.ang !== undefined) w.weather.ang = m.ang; }
         else if (m.op === 'stones') { w.stones = m.list.map((o) => ({ n: o.n, x: o.x, y: o.y, fly: 0 })); }
       } break;
