@@ -1,5 +1,5 @@
 // Practice mode, in a phone-size browser: both roles, the coach steps, the finish box.
-// Server: SS_DEBUG=1 PORT=3206 node server/index.js     node tools/practice.mjs 3206
+// Server: SS_DEBUG=1 SS_DUMB=1 PORT=3206 node server/index.js     node tools/practice.mjs 3206
 import puppeteer from 'puppeteer-core';
 const port = process.argv[2] || 3206, out = '/tmp/work/shots';
 const b = await puppeteer.launch({ executablePath: '/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required'] });
@@ -19,15 +19,17 @@ const state = () => p.evaluate(() => { const s = window.__S, m = s.snaps.at(-1);
 
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
 await p.evaluate(async () => {
-  const { FACE_W, FACE_H, FACE_MOODS } = await import('/js/face-atlas.js');
-  const ctx = window.__R.ctx, draw = ctx.drawImage.bind(ctx);
-  window.expressionFrames = new Set();
-  ctx.drawImage = (img, ...args) => {
-    if (img.src?.endsWith('/expressions.png')) {
-      window.expressionFrames.add(FACE_MOODS[args[0] / FACE_W] + ':' + args[1] / FACE_H);
-    } else if (img.src?.endsWith('/red/cheer.png')) window.expressionFrames.add('red-cheer');
-    draw(img, ...args);
+  const { sfx } = await import('/js/sfx.js');
+  const r = window.__R, gesture = r.gestureFor, sound = sfx.gesture;
+  window.bodyFrames = {};
+  window.bodySounds = [];
+  r.gestureFor = function (V, p, now) {
+    const g = gesture.call(this, V, p, now);
+    const key = `${p.tm}:${g.mood}:${g.pose}`;
+    window.bodyFrames[key] = Math.max(window.bodyFrames[key] || 0, g.lift, Math.abs(g.tilt));
+    return g;
   };
+  sfx.gesture = (kind, e) => { window.bodySounds.push(kind); sound(kind, e); };
 });
 await p.screenshot({ path: `${out}/p0-menu.png` });
 // ---------------- Striker practice
@@ -48,8 +50,9 @@ c = await coach(); ok(c.s.startsWith('STEP 3'), 'step 3: carry it to the ring');
 await dbg({ op: 'pos', x: 0, y: 1.6 }); await wait(400);
 { const k = await rect('#btn-action'); await touch('touchStart', [k]); await wait(1500); await touch('touchEnd', []); await wait(400); }
 s = await state(); ok(s.tw.s[0] === 7, `holding ACTION placed stone 7 (tower ${JSON.stringify(s.tw.s)})`);
-ok(await p.evaluate(() => window.expressionFrames.has('focus:3') && window.expressionFrames.has('red-cheer')),
-  'the Striker visibly focuses while carrying and briefly cheers after placing a stone');
+ok(await p.evaluate(() => window.bodyFrames['red:focus:carry1'] >= .1 &&
+  window.bodyFrames['red:joy:cheer'] >= 18 && window.bodySounds.includes('hop')),
+  'carrying leans forward and placing the stone triggers a raised-arm hop and a sound');
 c = await coach(); ok(c.s.startsWith('STEP 4'), 'step 4 shown');
 await p.screenshot({ path: `${out}/p2-striker-step4.png` });
 await dbg({ op: 'tower', stones: [7, 6] }); await wait(900);
@@ -66,18 +69,19 @@ ok(await p.evaluate(() => window.__S.screen === 's-create' && !document.body.cla
 await tap('#btn-prac-d');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 s = await state(); ok(s.roles.red === 'defender', 'defender practice: I am a Defender');
-const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.some((q) => q.mv), 'the opposing Strikers move during the lesson');
+const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.every((q) => q.mv), 'both opposing Strikers immediately run toward their stones');
 c = await coach(); ok(c.s.startsWith('STEP 1 OF 4'), 'defender coach step 1');
 const fr = s.fr[0];
-await dbg({ op: 'pos', x: fr.x + 0.8, y: fr.y }); await wait(200);
+await dbg({ op: 'pos', x: fr.x + 0.8, y: fr.y });
+await p.waitForFunction(() => document.querySelector('#coach .cs').textContent.startsWith('STEP 2'), { timeout: 2000 });
 c = await coach(); ok(c.s.startsWith('STEP 2'), 'next to a frisbee: step 2 (hold KICK)');
 const k = await rect('#btn-kick');
 await touch('touchStart', [k]);
 await p.waitForFunction(() => {
   const s = window.__S, m = s.snaps.at(-1);
-  return m?.p.some((q) => q.n === s.you && q.ch >= .75) && m.p.some((q) => q.tm === 'blue' && q.mv && q.c === 7);
+  return m?.p.some((q) => q.n === s.you && q.ch >= .75) && [7, 6].every((n) => m.p.some((q) => q.tm === 'blue' && q.mv && q.c === n));
 }, { timeout: 5000 });
-c = await coach(); ok(c.s.startsWith('STEP 3'), 'holding KICK: step 3 (let go)');
+c = await coach(); ok(c.s.startsWith('STEP 3'), 'holding KICK: step 3 (let go) while both Strikers carry stones');
 const shot = await p.evaluate(async () => {
   const { C } = await import('/shared/constants.js');
   const s = window.__S, m = s.snaps.at(-1), disc = m.fr[0];
@@ -99,11 +103,12 @@ await touch('touchEnd', []);
 await p.waitForFunction(() => window.__S.cf.kicked, { timeout: 4000 });
 await p.waitForFunction(() => window.__S.cf.froze, { timeout: 4000 });
 s = await state(); ok(s.p.some((q) => q.n === shot.name && q.fz > 0 && !q.c), 'a real aimed kick froze the moving builder and made it drop its stone');
-await p.waitForFunction(() => window.expressionFrames.has('shock:6'), { timeout: 2000 });
+await p.waitForFunction(() => window.bodyFrames['blue:shock:crouch'] > .15, { timeout: 2000 });
 ok(await p.evaluate(() => {
-  const s = window.__S, frames = window.expressionFrames;
-  return frames.has('focus:5') && window.__R.reactions.get(s.you)?.mood === 'joy';
-}), 'the aimed kick shows focus, the frozen bot shows surprise, and the server-credited kicker reacts');
+  const s = window.__S, g = window.bodyFrames;
+  return g['red:focus:crouch'] >= .2 && 'red:focus:kick' in g && window.__R.reactions.get(s.you)?.mood === 'joy' &&
+    window.bodySounds.includes('flinch');
+}), 'the kicker braces and follows through; the frozen bot recoils into a huddle with a little sound');
 c = await coach(); ok(c.s === 'DONE!', 'defender goal reached');
 await wait(1500); bx = await box(); ok(bx.on && bx.t === 'Well done!', 'finish box');
 await p.screenshot({ path: `${out}/p5-defender-done.png` });

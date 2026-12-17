@@ -19,19 +19,28 @@ const run = (r, sec) => { for (let i = 0; i < sec * 60 && r.phase === 'playing';
 const put = (p, x, y) => { p.x = x; p.y = y; };
 const press = (p, on) => { p.input.act = on; };
 
-// The kicking lesson uses ordinary movement, pickups and placements, with slower targets.
-{ const r = new Room('PRACTICE'); const human = r.addPlayer('Learner'); human.connected = true;
-  r.startPractice(human, 'defender'); while (r.phase === 'countdown') r.tick(DT);
-  const targets = [...r.players.values()].filter((p) => p.team === 'blue');
-  const starts = targets.map((p) => ({ x: p.x, y: p.y }));
-  run(r, 1.8);
-  ok(targets.every((p, i) => Math.hypot(p.x - starts[i].x, p.y - starts[i].y) > 1),
-     'both Strikers move in Defender practice');
-  ok(targets.some((p) => p.carry === 7 && p.moving), 'a moving bot picks up and carries the first stone');
-  run(r, 5);
-  ok(r.w.tower.stones[0] === 7 && r.phase === 'playing', 'the bots place the first stone without ending the lesson');
-  run(r, 40);
-  ok(r.endReason === 'built' && r.towerStanding() === 7, 'unopposed practice Strikers can complete the tower normally'); }
+// Exercise the real movement, pickup and placement path, including when a test server has stationary match bots.
+{ const prevDumb = process.env.SS_DUMB;
+  try {
+    for (const dumb of [false, true]) {
+      if (dumb) process.env.SS_DUMB = '1'; else delete process.env.SS_DUMB;
+      const label = `kick lesson (${dumb ? 'stationary match bots enabled' : 'default'})`;
+      const r = new Room('PRACTICE'); const human = r.addPlayer('Learner'); human.connected = true;
+      r.startPractice(human, 'defender'); while (r.phase === 'countdown') r.tick(DT);
+      const targets = [...r.players.values()].filter((p) => p.team === 'blue');
+      run(r, 0.5);
+      ok(targets.every((p) => p.moving), `${label}: both Strikers start running immediately`);
+      run(r, 1.3);
+      ok(targets.every((p) => p.carry && p.moving) && targets.map((p) => p.carry).sort().join() === '6,7',
+         `${label}: both carry different stones toward the tower`);
+      run(r, 40);
+      ok(r.endReason === 'built' && r.towerStanding() === 7 &&
+         new Set(r.events.filter((e) => e.k === 'place').map((e) => e.name)).size === 2,
+         `${label}: both bots place stones and finish the seven-stone tower`);
+    }
+  } finally {
+    if (prevDumb === undefined) delete process.env.SS_DUMB; else process.env.SS_DUMB = prevDumb;
+  } }
 
 // ---- 1. fast frisbee freezes a Striker, drops its stone, defenders +5
 { const { r, S, D } = setup(); const s = S[0]; put(s, 5, 6); s.carry = 3;

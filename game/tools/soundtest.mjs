@@ -17,12 +17,14 @@ const jobs = {
   click: ['click'], deny: ['deny'], tick3: ['tick', 3], tick1: ['tick', 1], go: ['go'], kick: ['kick'], freeze: ['freeze'], unfreeze: ['unfreeze'], thaw: ['thaw'],
   pickup7: ['pickup', 7], pickup1: ['pickup', 1], drop: ['drop'], place_1st: ['place', 7], place_4th: ['place', 4], place_7th: ['place', 1], takeoff: ['takeoff'],
   collapse: ['collapse'], scatter: ['collapse', true], block: ['block'], coin: ['coin'], warn: ['warn'], danger: ['danger'], clock3: ['clock', 3], clock9: ['clock', 9], step: ['step'], step_carry: ['step', true],
+  body_hop: ['gesture', 'hop'], body_flinch: ['gesture', 'flinch'], body_slump: ['gesture', 'slump'],
+  body_muted: ['gesture', 'hop'], body_distant: ['gesture', 'hop', { x: 20, y: 20 }],
   cheer_small: ['cheer', 0.6], cheer: ['cheer', 1], cheer_huge: ['cheer', 2], aww: ['aww'], bed: ['bed'],
   win: ['win'], lose: ['lose'], end_built: ['ending', 'built'], end_freeze: ['ending', 'freeze'], end_time: ['ending', 'time'],
 };
-const render = (job, secs, music) => p.evaluate(async (job, secs, music, SR) => {
+const render = (job, secs, music, muted = false) => p.evaluate(async (job, secs, music, SR, muted) => {
   window.__sfxCtx = new OfflineAudioContext(2, SR * secs, SR);
-  const m = await import('/js/sfx.js'); m._test.reset(); m.unlock(); await m._test.ready();
+  const m = await import('/js/sfx.js'); m._test.reset(); m.setMuted(muted); m.unlock(); await m._test.ready();
   if (music) { m._test.mus().gain.value = m._test.MUSVOL[music]; const st = 60 / m._test.BPM[music] / 4; for (let i = 0; i < m._test.scoreSteps; i++) m._test.bar(music, i, i * st); }
   else m._test.FX[job[0]](...job.slice(1));
   const buf = await window.__sfxCtx.startRendering();
@@ -38,13 +40,15 @@ const render = (job, secs, music) => p.evaluate(async (job, secs, music, SR) => 
   let bin = ''; const u8 = new Uint8Array(wav.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   const samples = ['snowStep', 'crowdShort', 'crowdBig'].map(m._test.sampleCount);
   return { peak, rms: Math.sqrt(sum / (2 * n)), clip, len: last / SR, samples, wav: btoa(bin) };
-}, job, secs, music, SR);
+}, job, secs, music, SR, muted);
 let fails = 0; const ok = (c, msg) => { if (!c) fails++; console.log(c ? 'ok  :' : 'FAIL:', msg); };
 for (const [name, job] of Object.entries(jobs)) {
-  const r = await render(job, 6, null); fs.writeFileSync(`${outDir}/fx_${name}.wav`, Buffer.from(r.wav, 'base64'));
+  const silent = name === 'body_muted' || name === 'body_distant';
+  const r = await render(job, 6, null, name === 'body_muted'); fs.writeFileSync(`${outDir}/fx_${name}.wav`, Buffer.from(r.wav, 'base64'));
   if (name === 'step') ok(String(r.samples) === '6,2,2', 'all new snow and crowd recordings decoded');
   const stepOk = !name.startsWith('step') || (r.peak < 0.2 && r.len < 0.4);
-  const levelOk = name === 'bed' ? r.rms > 0.002 && r.rms < 0.016 && r.peak < 0.10 : r.peak > 0.04 && r.peak <= 1;
+  const body = name.startsWith('body_');
+  const levelOk = body ? (silent ? r.peak === 0 : r.peak > .04 && r.peak < .12 && r.len < .4) : name === 'bed' ? r.rms > 0.002 && r.rms < 0.016 && r.peak < 0.10 : r.peak > 0.04 && r.peak <= 1;
   ok(stepOk && levelOk && r.clip === 0 && (r.len < 5.9 || name === 'bed'), `${name.padEnd(11)} peak ${r.peak.toFixed(2)}  rms ${r.rms.toFixed(3)}  audible for ${r.len.toFixed(2)} s${r.clip ? '  CLIPS ' + r.clip : ''}`);
 }
 for (const mode of ['menu', 'play', 'tense']) {

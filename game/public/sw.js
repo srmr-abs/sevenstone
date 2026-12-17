@@ -1,6 +1,6 @@
 // Seven Stone service worker: makes the game installable and the pictures / sounds load at once.
 // Code (html, js, css) always comes from the network first, so a new version of the game is never stuck behind an old copy.
-const CACHE = 'sevenstone-ice-v3';
+const CACHE = 'sevenstone-ice-v5';
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('sevenstone-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

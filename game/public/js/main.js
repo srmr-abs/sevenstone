@@ -149,6 +149,11 @@ function myRole(m) { return m && S.team ? m.roles[S.team] : null; }
 
 function onEvent(e, m) {
   R.reactToEvent(e, m);
+  if (m.ph === 'playing' || m.ph === 'ending') {
+    if (e.k === 'freeze') sfx.gesture('flinch', e);
+    else if (e.k === 'place' || e.k === 'thaw' || e.k === 'unfreeze') sfx.gesture('hop', e);
+    else if (e.k === 'collapse' && e.v !== 2) sfx.gesture(e.by === S.you ? 'hop' : 'slump', e);
+  }
   if (S.practice) practiceEvent(e, m);
   switch (e.k) {
     case 'kick': sfx.kick(e); break;
@@ -437,17 +442,22 @@ const STEPS = {
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
   ],
   defender: [
-    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until the KICK button glows. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
     { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
-      ok: (V, me) => S.cf.kicked || Input.kick || me.kh === 1, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on), me) },
+      ok: (V, me) => S.cf.kicked || Input.kick || me.kh === 1, at: practiceTarget },
     { t: () => '<b>LET GO</b> to kick. The longer you hold, the harder the kick.',
-      ok: () => S.cf.kicked, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on), me) },
+      ok: () => S.cf.kicked, at: practiceTarget },
     { t: () => '<b>Freeze a moving Striker</b> by aiming where they’re going. Missed? Follow the frisbee and try again.',
-      ok: () => S.cf.froze, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on && p.fz <= 0), me) },
+      ok: () => S.cf.froze, at: practiceTarget },
   ],
 };
+function practiceTarget(V, me) {
+  const opponents = V.players.filter((p) => p.tm !== me.tm && p.on && p.fz <= 0);
+  const moving = opponents.filter((p) => p.mv);
+  return nearest(moving.length ? moving : opponents, me);
+}
 function nearest(list, me) { let b = null, bd = 1e9; for (const o of list) { const d = hyp(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; b = o; } } return b; }
 function setPractice(role) {
   S.practice = role; document.body.classList.toggle('practice', !!role);

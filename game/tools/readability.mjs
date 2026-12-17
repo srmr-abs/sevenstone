@@ -1,4 +1,4 @@
-// Real snapshots and controls in Chrome at 568×320. Run with SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red.
+// Real snapshots, lobby geometry, and reactions on phone and desktop. Run with SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
@@ -7,11 +7,11 @@ const port = process.argv[2] || 3208, out = process.argv[3] || '/tmp/work/readab
 await mkdir(out, { recursive: true });
 const b = await puppeteer.launch({ executablePath: '/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
 const errors = [];
-const open = async (path = '/') => {
+const open = async (path = '/', desktop = false) => {
   const p = await b.newPage(); p.setDefaultTimeout(10000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.text().startsWith('frame error')) errors.push(m.text()); });
-  await p.setViewport({ width: 568, height: 320, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await p.setViewport(desktop ? { width: 1280, height: 720 } : { width: 568, height: 320, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await p.goto(`http://localhost:${port}${path}`, { waitUntil: 'networkidle0' });
   await p.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
   return p;
@@ -28,22 +28,38 @@ try {
     await s.click('#btn-switch'); await s.waitForFunction(() => window.__S.team === 'red');
   }
   const code = await s.evaluate(() => window.__S.code);
-  const d = await open(`/?code=${code}`);
+  const d = await open(`/?code=${code}`, true);
   await d.click('#btn-join'); await d.waitForSelector('#code-chip', { visible: true });
+  for (const [p, layout] of [[s, 'phone'], [d, 'desktop']]) {
+    await p.evaluate(() => document.fonts.ready);
+    assert.ok(await p.$eval('#code-chip', (el) => {
+      const r = el.getBoundingClientRect(), root = el.closest('.screen').getBoundingClientRect();
+      const label = el.querySelector('small').getBoundingClientRect(), code = el.querySelector('b').getBoundingClientRect();
+      return label.top > r.top + 3 && label.bottom <= code.top && code.bottom < r.bottom - 3 &&
+        Math.abs((r.left + r.right) - (root.left + root.right)) < 1 && /^ICE-\d{4}$/.test(el.querySelector('b').textContent);
+    }), `CODE and the actual room code fit inside the centered lobby chip on ${layout}`);
+    await shot(p, `lobby-code-${layout}`);
+  }
   await s.bringToFront();
   for (let i = 0; i < 2; i++) await s.click('#btn-bot'); // one extra Striker prevents the test hit from ending the round
   await s.waitForFunction(() => window.__S.lobby.players.length === 4);
   await s.click('#btn-start');
   await Promise.all([s, d].map((p) => p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000, polling: 80 })));
   await Promise.all([s, d].map((p) => p.evaluate(async () => { const { setMuted } = await import('/js/sfx.js'); setMuted(true); document.body.classList.remove('dev'); })));
-  await s.evaluate(() => {
-    const r = window.__R, overlay = r.overlay;
+  await Promise.all([s, d].map((p) => p.evaluate(() => {
+    const r = window.__R, overlay = r.overlay, gesture = r.gestureFor;
+    if ('moodPortrait' in r) throw new Error('no enlarged face beside the player');
     r.overlay = function (V, ...args) { window.reviewView = V; return overlay.call(this, V, ...args); };
-  });
-  await d.evaluate(() => {
-    const r = window.__R, overlay = r.overlay;
-    r.overlay = function (V, ...args) { window.reviewView = V; return overlay.call(this, V, ...args); };
-  });
+    window.bodyMoves = {};
+    r.gestureFor = function (V, p, now) {
+      const g = gesture.call(this, V, p, now);
+      if (p.n === window.__S.you) {
+        const key = `${g.mood}:${g.pose}`, last = window.bodyMoves[key];
+        window.bodyMoves[key] = { ...g, lift: Math.max(g.lift, last?.lift ?? 0), minTilt: Math.min(g.tilt, last?.minTilt ?? 0) };
+      }
+      return g;
+    };
+  })));
   await stage(s, { op: 'pos', x: -16, y: 8 });
   await stage(s, { op: 'stones', list: [{ n: 7, x: 5, y: 0 }, { n: 6, x: -15, y: 8 }] });
   await readout(s, 'Find stone 7');
@@ -55,6 +71,7 @@ try {
   console.log('OK: Striker follows stone 7 on and off screen even with stone 6 closer');
   await stage(s, { op: 'carry', n: 7 });
   await readout(s, 'Carry stone 7 to the tower');
+  await s.waitForFunction(() => window.bodyMoves['focus:carry1']?.tilt >= .1);
   await stage(s, { op: 'pos', x: 0, y: 1.9 });
   await readout(s, 'Hold ACTION to place 7');
   await shot(s, 'striker-tower');
@@ -62,6 +79,8 @@ try {
   await readout(s, 'Find stone 6');
   await s.keyboard.up('Space');
   assert.equal(await s.evaluate(() => window.reviewView.guide.target.n), 6);
+  await s.waitForFunction(() => window.bodyMoves['joy:cheer']?.lift >= 16);
+  await shot(s, 'striker-cheer-hop');
   await stage(s, { op: 'tower', stones: [7, 4] });
   await readout(s, 'Remove the wrong stone');
   await s.waitForFunction(() => window.reviewView?.guide?.target?.tower);
@@ -80,10 +99,18 @@ try {
     return [{ vx: 0 }, { vx: 2.5 }, { vx: 3 }, { vx: 9, h: true }].map((f) => frisbeeState({ vy: 0, ...f }));
   }), ['ready', 'spent', 'danger', 'spent']);
   await shot(d, 'defender-ready');
-  await d.keyboard.down('k'); await readout(d, 'Release to kick'); await d.keyboard.up('k');
+  await d.keyboard.down('k'); await readout(d, 'Release to kick');
+  await d.waitForFunction(() => window.bodyMoves['focus:crouch']?.tilt >= .2);
+  await shot(d, 'defender-braced-to-kick');
+  await d.keyboard.up('k');
   console.log('OK: nearby dangerous disc does not hide a kickable disc; cue follows a real charge and release');
 
   await s.bringToFront();
+  await stage(s, { op: 'pos', x: 3.4, y: 1.9 });
+  await stage(s, { op: 'tower', stones: [7] });
+  await stage(d, { op: 'frisbee', x: 0, y: -2.2, vy: 12 });
+  await s.waitForFunction(() => window.bodyMoves['worry:sad']?.stretch < 1);
+  await shot(s, 'striker-slumped');
   await stage(s, { op: 'pos', x: -10, y: 2 });
   await stage(d, { op: 'frisbee', x: -16, y: 3.45, vx: 14 }); // passes well outside the hit circle
   await new Promise((resolve) => setTimeout(resolve, 950));
@@ -92,13 +119,14 @@ try {
   await shot(s, 'striker-incoming');
   await readout(s, 'Frisbee hit · Frozen');
   assert.ok(await s.evaluate(() => window.__R.hit && window.__S.snaps.at(-1).ev.some((e) => e.k === 'freeze' && e.name === window.__S.you)));
+  await s.waitForFunction(() => window.bodyMoves['shock:crouch']?.minTilt < -.15);
   await shot(s, 'striker-frozen-muted');
   await s.waitForFunction(() => document.querySelector('#readout').dataset.kind === 'striker', { timeout: 10000 });
   console.log('OK: a real server-confirmed hit shows a visible freeze cause on mute; a miss does not');
   for (const p of [s, d]) assert.ok(await p.$eval('#readout', (el) => {
     const r = el.getBoundingClientRect(), clock = document.querySelector('#clock').getBoundingClientRect();
     return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right < clock.left;
-  }), 'readout fits next to the clock on a small phone');
+  }), 'readout fits next to the clock on phone and desktop');
   assert.deepEqual(errors, []);
   console.log('All readability checks passed');
 } finally { await b.close(); }

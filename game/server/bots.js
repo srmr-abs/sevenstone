@@ -13,7 +13,7 @@ function go(inp, p, tx, ty, stop = 0.3) {
 export function botThink(room, p, dt) {
   const inp = p.input, ai = p.ai, w = room.w;
   inp.mx = 0; inp.my = 0; inp.kick = false; inp.act = false;
-  if (p.frozen > 0 || !w || process.env.SS_DUMB) return;   // SS_DUMB: test only, bots stand still
+  if (p.frozen > 0 || !w || (process.env.SS_DUMB && !room.practice)) return;   // stationary test bots only in matches
   ai.cool = Math.max(0, (ai.cool ?? (room.practice ? 6 : 0)) - dt);   // practice: the first kick comes after 6 s
   if (room.roles[p.team] === 'striker') {
     striker(room, p, inp, w);
@@ -40,14 +40,28 @@ function striker(room, p, inp, w) {
   if (room.practice === 'striker') return;  // the learner's helper thaws, but leaves the building to the learner
   const wrong = room.towerWrong(), needed = 7 - T.stones.length;
   if (wrong && !p.carry) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
+  const training = room.practice === 'defender';
   if (p.carry) {
     if (!wrong && p.carry === needed && T.stones.length < 7) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
+    if (training && !wrong && p.carry === needed - 1) { go(inp, p, 2.9, 1.5, 0.2); return; }  // queue with the next stone, outside the ring
     if (inRing) { go(inp, p, 0, 3.5, 0.1); return; }
     inp.act = !p.actWas; return;           // drop it (tap)
   }
-  // look for the stone the tower needs next
-  const s = w.stones.find((q) => q.n === needed && q.fly <= 0);
-  if (s) { const d = go(inp, p, s.x, s.y, 0.5); if (d < C.REACH) inp.act = !p.actWas; return; }
+  // In the lesson, split the first two jobs so both opponents become moving targets.
+  const next = w.stones.find((q) => q.n === needed && (training || q.fly <= 0));
+  let target = next;
+  if (training && needed > 1) {
+    const mate = [...room.players.values()].find((q) => q !== p && q.team === p.team && q.connected);
+    const dist = (q) => hyp(q.x - next.x, q.y - next.y);
+    const mateFirst = mate && (mate.carry === needed || (next && !mate.carry && mate.frozen <= 0 &&
+      (dist(mate) < dist(p) || (dist(mate) === dist(p) && mate.name < p.name))));
+    if (mateFirst) target = w.stones.find((q) => q.n === needed - 1);
+  }
+  if (target) {
+    const d = go(inp, p, target.x, target.y, 0.5);
+    if (target.fly <= 0 && d < C.REACH && (!training || room.jobFor(p).stone === target)) inp.act = !p.actWas;
+    return;
+  }
   go(inp, p, 0, 3.2, 0.5);
 }
 

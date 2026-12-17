@@ -137,8 +137,28 @@ function aww(t = 0) {
   });
 }
 
+// Small synced accents, not a replacement for the existing hit/stone cues.
+const gestureLast = {};
+function gesture(kind, at) {
+  if (!ctx || muted || (at && Math.hypot(at.x - listenerX, at.y - listenerY) > 12)) return;
+  const now = ctx.currentTime;
+  if (now - (gestureLast[kind] ?? -Infinity) < .5) return;  // one accent for clustered events
+  gestureLast[kind] = now;
+  const o = spat(at);
+  if (kind === 'hop') {
+    voice(o, { f: 470, to: 740, t: .10, d: .095, v: .088 });
+    voice(o, { f: 690, to: 910, t: .21, d: .095, v: .07 });
+  } else if (kind === 'flinch') {
+    voice(o, { type: 'triangle', f: 880, to: 470, t: .08, d: .13, v: .08, lp: 1600 });
+  } else if (kind === 'slump') {
+    voice(o, { f: 490, to: 400, t: .16, d: .12, v: .088 });
+    voice(o, { f: 390, to: 280, t: .25, d: .13, v: .075 });
+  }
+}
+
 // ---------------------------------------------------------------- sound effects
 const FX = {
+  gesture,
   click: () => { if (has('click')) smp(here, 'click', { v: 1.6 }); else voice(here, { f: 1000, to: 1700, d: 0.06, v: 0.22 }); },
   deny: () => { smp(here, 'error', { v: 0.55, rate: 1.15 }); if (!has('error')) voice(here, { type: 'square', f: 300, to: 200, d: 0.15, v: 0.15, lp: 1500 }); },   // "that needs holding / does not work"
   tick: (n) => {                                      // 3 - 2 - 1: a rising three-note count
@@ -327,7 +347,7 @@ const safe = (fn) => (...a) => { if (!ctx) return; try { fn(...a); } catch (e) {
 export const sfx = {
   click: safe(FX.click), deny: safe(FX.deny), cheer: safe(cheer), aww: safe(aww), tick: safe(FX.tick), go: safe(FX.go), kick: safe(FX.kick), freeze: safe(FX.freeze), unfreeze: safe(FX.unfreeze), thaw: safe(FX.thaw),
   pickup: safe(FX.pickup), drop: safe(FX.drop), place: safe(FX.place), takeoff: safe(FX.takeoff), collapse: safe(FX.collapse), block: safe(FX.block),
-  coin: safe(FX.coin), warn: safe(FX.warn), danger: safe(FX.danger), clock: safe(FX.clock), step: safe(FX.step),
+  gesture: safe(gesture), coin: safe(FX.coin), warn: safe(FX.warn), danger: safe(FX.danger), clock: safe(FX.clock), step: safe(FX.step),
   win: safe(FX.win), lose: safe(FX.lose), end: safe(FX.lose), ending: safe(FX.ending),
   charge: safe(chargeSet), hold: safe(holdSet), ambient: safe(ambient), muffle: safe(setMuffle),
   music: (m) => { try { musicMode(m); } catch (e) { console.warn('music error', e); } },
@@ -335,4 +355,4 @@ export const sfx = {
 };
 
 // test hooks (tools/soundtest.mjs renders every sound offline and checks the levels)
-export const _test = { ready: () => samplesReady, state: () => ({ samples: Object.keys(SMP).length, ctx: ctx && ctx.state, mode: M.mode, next: M.next, gain: musBus && +musBus.gain.value.toFixed(3), lp: musLP && Math.round(musLP.frequency.value), amb: ambKind, charging: !!charge, timer: !!M.timer }), reset: () => { pendingMusic = null; M.mode = 'off'; M.next = 'off'; ctx = null; charge = null; amb = null; samplesReady = null; cheerUntil = majorCheerUntil = 0; for (const k in SMP) delete SMP[k]; M.timer && clearInterval(M.timer); M.timer = null; }, bar, FX, mus: () => musBus, sampleCount: (key) => SMP[key]?.length || 0, scoreSteps: SCORE.length * 16, MUSVOL, BPM };
+export const _test = { ready: () => samplesReady, state: () => ({ samples: Object.keys(SMP).length, ctx: ctx && ctx.state, mode: M.mode, next: M.next, gain: musBus && +musBus.gain.value.toFixed(3), lp: musLP && Math.round(musLP.frequency.value), amb: ambKind, charging: !!charge, timer: !!M.timer }), reset: () => { pendingMusic = null; M.mode = 'off'; M.next = 'off'; ctx = null; charge = null; amb = null; samplesReady = null; cheerUntil = majorCheerUntil = 0; for (const k in gestureLast) delete gestureLast[k]; for (const k in SMP) delete SMP[k]; M.timer && clearInterval(M.timer); M.timer = null; }, bar, FX, mus: () => musBus, sampleCount: (key) => SMP[key]?.length || 0, scoreSteps: SCORE.length * 16, MUSVOL, BPM };

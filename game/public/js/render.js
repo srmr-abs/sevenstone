@@ -1,7 +1,6 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
 import { C, OBSTACLES, FRISBEE_HIT_R } from '/shared/constants.js';
 import { frisbeeState } from './readability.js';
-import { FACE_W, FACE_H, FACE_MOODS, FACE_ATLAS } from './face-atlas.js';
 
 export const W = 1536, H = 864;
 const Y0 = 292, Y1 = 872;        // reference rows for the perspective projection, not a clip boundary
@@ -41,7 +40,7 @@ const onFloor = (P) => P.y > floorTop && P.y < H && P.x > 20 && P.x < W - 20;
 setCam(0, 0);
 
 export const IMG = {};
-const NAMES = ['arena-bg.jpg', 'expressions.png'];
+const NAMES = ['arena-bg.jpg'];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 ['red', 'blue'].forEach((t) => ['run1', 'run2', 'carry1', 'carry2', 'idle', 'kick', 'cheer', 'sad', 'crouch', 'head'].forEach((p) => NAMES.push(`${t}/${p}.png`)));
 for (let i = 1; i <= 7; i++) NAMES.push(`stones/s${i}.png`);
@@ -353,56 +352,75 @@ export class Renderer {
   reactToEvent(e, m, now = performance.now() / 1000) {
     const react = (n, mood, duration) => { if (n) this.reactions.set(n, { mood, at: now, until: now + duration }); };
     if (e.k === 'place' || e.k === 'unfreeze' || e.k === 'thaw' || e.k === 'block') {
-      react(e.name, 'joy', e.k === 'block' ? 0.7 : 1.25);
-      if (e.k === 'thaw') react(e.by, 'joy', 1.25);
+      react(e.name, 'joy', e.k === 'block' ? 1.1 : 1.8);
+      if (e.k === 'thaw') react(e.by, 'joy', 1.8);
     } else if (e.k === 'freeze') {
-      this.reactions.delete(e.name);  // the freeze state provides its own expression
-      react(e.by, 'joy', 1.25);
+      react(e.name, 'shock', .46);  // recoil once, then hold the braced pose until thawed
+      react(e.by, 'joy', 1.8);
     } else if (e.k === 'collapse' && e.v !== 2) {
       for (const p of m.p) {
-        if (p.on && m.roles[p.tm] === 'striker' && hyp(p.x - e.x, p.y - e.y) < 10) react(p.n, 'worry', 1.3);
+        if (p.on && m.roles[p.tm] === 'striker' && hyp(p.x - e.x, p.y - e.y) < 10) react(p.n, 'worry', 1.8);
       }
-      react(e.by, 'joy', 1.05);
+      react(e.by, 'joy', 1.6);
     }
   }
 
-  expressionFor(p, now) {
-    if (p.fz > 0) return 'shock';
-    if (p.kh || p.ka || p.pr > .01) return 'focus';
+  gestureFor(V, p, now) {
     const r = this.reactions.get(p.n);
-    if (r?.until > now) return r.mood;
-    if (r) this.reactions.delete(p.n);
-    return p.c ? 'focus' : '';
+    const age = r && now < r.until ? Math.max(0, now - r.at) : Infinity;
+    if (r && age === Infinity) this.reactions.delete(p.n);
+    let mood = '';
+    if (p.fz > 0) mood = 'shock';
+    else if (V.ph === 'playing') {
+      if (p.kh || p.ka || p.pr > .01) mood = 'focus';
+      else if (age < Infinity && r.mood !== 'shock') mood = r.mood;
+      else if (p.c) mood = 'focus';
+    }
+    const pose = this.poseFor(V, p, now, mood);
+    const motion = !reducedMotion.matches;
+    // Feet stay anchored to the real player. These are sprite-only motions, in stage pixels.
+    let lift = motion && p.mv && !p.fz ? Math.abs(Math.sin(now * 14)) * 3.5 : 0;
+    let tilt = motion && p.mv && !p.fz ? Math.sin(p.f) * .07 : 0, stretch = 1;
+    if (mood === 'focus') {
+      tilt += p.kh ? .20 : p.ka ? -.10 : p.c ? .12 : .10;
+      if (!p.ka) stretch = p.kh || p.pr > .01 ? .91 : .97;
+    } else if (mood === 'joy' && motion && age < .82) {
+      const phase = age < .46 ? age / .46 : (age - .46) / .36;
+      lift += Math.sin(phase * Math.PI) * (age < .46 ? 26 : 15);
+      tilt += Math.sin(phase * 2 * Math.PI) * .13;
+      stretch += Math.sin(phase * 2 * Math.PI) * .08;
+    } else if (mood === 'shock' && motion && age < .46) {
+      tilt = -Math.sin(age / .46 * Math.PI) * .30;
+      stretch = 1 + Math.sin(age / .46 * Math.PI) * .10;
+    } else if (mood === 'worry') {
+      tilt -= p.mv ? .22 : 0;
+      stretch = p.mv ? .84 : .94;
+    }
+    return { mood, pose, lift, tilt, stretch };
   }
 
-  drawExpression(im, team, pose, mood, x, y, sc) {
-    const art = FACE_ATLAS[team]?.[pose], col = FACE_MOODS.indexOf(mood);
-    if (!art || col < 0 || !im) return;
-    const [row, fx, fy] = art;
-    this.ctx.drawImage(im, col * FACE_W, row * FACE_H, FACE_W, FACE_H,
-      x + fx * sc, y + fy * sc, FACE_W * sc, FACE_H * sc);
-  }
-
-  poseFor(V, p, now, mood = this.expressionFor(p, now)) {
-    if (p.fz > 0) return 'idle';
+  poseFor(V, p, now, mood) {
+    if (p.fz > 0) return 'crouch';
     if (V.ph === 'ending') {
       if (!V.practice || V.why === 'time') return 'idle';   // no score verdict before the three-round reveal
       return (p.tm === V.sc ? V.why === 'built' : V.why === 'freeze') ? 'cheer' : 'idle';
     }
     if (p.ka) return 'kick';
-    if (p.kh) return 'kick';
+    if (p.kh) return 'crouch';  // plant both feet and wind up before the kick
     const bob = Math.floor(now * 7 + (p.n.length)) % 2;
     if (p.c) return p.mv ? (bob ? 'carry1' : 'carry2') : 'carry1';
     if (p.mv) return bob ? 'run1' : 'run2';
-    if (p.pr > .01) return 'idle';  // keep the action ring and the focused face clear
+    if (p.pr > .01) return 'crouch';
+    if (mood === 'joy') return 'cheer';
+    if (mood === 'worry') return 'sad';
     // hiding behind a bush or rock
     for (const o of OBSTACLES) { const dy = o.y - p.y; if (dy > 0.1 && dy < o.r + 0.95 && Math.abs(o.x - p.x) < o.r * 0.9) return 'crouch'; }
-    return mood === 'joy' ? 'cheer' : mood === 'worry' ? 'sad' : 'idle';
+    return 'idle';
   }
 
   player(V, p, now, opts = {}) {
-    const ctx = this.ctx, P = proj(p.x, p.y), mood = this.expressionFor(p, now);
-    const pose = this.poseFor(V, p, now, mood), im = IMG[`${p.tm}/${pose}.png`], face = IMG['expressions.png'];
+    const ctx = this.ctx, P = proj(p.x, p.y), { pose, lift, tilt, stretch } = this.gestureFor(V, p, now);
+    const im = IMG[`${p.tm}/${pose}.png`];
     const ref = IMG[`${p.tm}/idle.png`], sc = (BASE_H * P.s) / ref.height;
     const w = im.width * sc, h = im.height * sc;
     // Among Us style: the picture flips to the last left / right you walked. A little hysteresis, so near-vertical walking never flickers.
@@ -410,37 +428,36 @@ export class Renderer {
     let dir = this.dir[p.n]; if (dir === undefined) dir = cx < 0 ? -1 : 1;
     if (p.mv || p.kh || p.ka) { if (dir > 0 && cx < -thr) dir = -1; else if (dir < 0 && cx > thr) dir = 1; }
     this.dir[p.n] = dir; const fl = dir < 0;
-    const age = now - (this.reactions.get(p.n)?.at ?? -1);
-    const hop = !reducedMotion.matches && mood === 'joy' && pose === 'cheer' && age >= 0 && age < .38
-      ? -Math.sin(age * Math.PI / .38) * 9 * P.s : 0;
-    const bob = p.mv && !p.fz ? -Math.abs(Math.sin(now * 14)) * 3.5 * P.s : hop;
-    const lean = p.mv ? Math.sin(p.f) * 0.07 : 0, squash = p.mv ? 1 + Math.sin(now * 14) * 0.02 : 1;   // walking up / down: tiny lean + squash (no new pictures)
-    p.sx = P.x; p.sy = P.y; p.hh = h; p.sw = w;
+    const bob = -lift * P.s;
+    const visualH = h * stretch, lean = fl ? -tilt : tilt;
+    p.sx = P.x; p.sy = P.y; p.hh = visualH; p.sw = w;
     ctx.save();
-    if (p.fz > 0) {   // keep the surprised face inside the frozen block
+    if (p.fz > 0) {
+      const blockH = Math.max(h * 1.14, BASE_H * P.s);
+      p.top = P.y - blockH * 1.02;
       ctx.translate(P.x, P.y);
-      ctx.globalAlpha = 0.95; ctx.save(); ctx.scale(fl ? -1 : 1, 1);
+      ctx.save(); ctx.globalAlpha = .95; ctx.rotate(lean); ctx.scale(fl ? -1 : 1, stretch);
       ctx.drawImage(im, -w / 2, -h, w, h);
-      this.drawExpression(face, p.tm, pose, mood, -w / 2, -h, sc);
       ctx.restore();
-      this.iceBlock(w, h, now); ctx.restore();
+      this.iceBlock(w * 1.18, blockH, now); ctx.restore();
       this.thawRing(V, p, now);
       return;
     }
     ctx.translate(P.x, P.y + bob);
     if (opts.glow) { ctx.shadowColor = '#9fefff'; ctx.shadowBlur = 18; ctx.globalAlpha = .7; }
-    ctx.rotate(fl ? -lean : lean); ctx.scale(fl ? -1 : 1, squash);
+    ctx.rotate(lean); ctx.scale(fl ? -1 : 1, stretch);
     const ox = pose === 'kick' ? w * 0.06 : 0;
     ctx.drawImage(im, -w / 2 + ox, -h, w, h);
-    if (!opts.glow) this.drawExpression(face, p.tm, pose, mood, -w / 2 + ox, -h, sc);
+    if (!opts.glow) {
+      p.top = P.y - visualH + bob;
+      if (p.c) {   // keep the stone in the character's hands through every pose
+        const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
+        ctx.drawImage(sim, -sw / 2 + w * .02, -h - shh * .55 + sc * 14, sw, shh);
+        p.top -= shh * .4;
+      }
+    }
     ctx.restore();
     if (opts.glow) return;
-    // carried stone
-    if (p.c) {
-      const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
-      ctx.drawImage(sim, P.x - sw / 2 + (fl ? -1 : 1) * w * 0.02, P.y - h + bob - shh * 0.55 + sc * 14, sw, shh);
-      p.top = P.y - h - shh * 0.4;
-    } else p.top = P.y - h + bob;
     // snail when stuck in a puddle
     if (V.puddles.some((q) => hyp(q.x - p.x, q.y - p.y) < q.r * 0.9)) {
       const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, P.x + w * 0.28, P.y - h * 0.9, z, z * sn.height / sn.width);

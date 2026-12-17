@@ -220,7 +220,7 @@ export class Room {
     const mine = [...this.players.values()].filter((p) => p.team === RED), foes = [...this.players.values()].filter((p) => p.team === BLUE);
     if (this.practice === 'defender') {
       mine.forEach((p, i) => { p.x = 11.6 + i * 1.4; p.y = 1 + i * 3; p.face = p.aim = Math.PI; });
-      foes.forEach((p, i) => { p.x = i ? 5.8 : 8.5; p.y = i ? 4.8 : -5.8; p.face = p.aim = Math.PI; });
+      foes.forEach((p, i) => { p.x = 9; p.y = i ? 7 : -7.1; p.face = p.aim = Math.PI; });
       w.frisbees.forEach((f, i) => { f.x = 9; f.y = 1 + i * 3.4; });
     } else {
       mine.forEach((p, i) => { p.x = -12 + i * 1.5; p.y = 3 - i * 6; p.face = p.aim = 0; });

@@ -58,11 +58,11 @@ body.dev.ingame #devinfo{display:block}
 body.dev .devbtn{display:block}
 
 /* ---------- lobby ---------- */
-#code-chip{position:absolute;left:599px;top:48px;width:303px;height:75px;border-radius:40px;background:linear-gradient(#17315f,#0c1d40);border:3px solid #7eb6ff;box-shadow:0 0 0 3px #0a1a3a}
-#code-chip img{position:absolute;left:-6px;top:-14px;width:84px;height:84px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
-#code-chip .cc{position:absolute;left:82px;right:6px;top:-12px;text-align:center}
-#code-chip small{display:block;font-size:26px;color:#8fd0ff;line-height:30px;letter-spacing:1px;font-weight:800}
-#code-chip b{display:block;font-size:46px;line-height:44px;font-weight:800;text-shadow:0 3px 0 #0a1f4a}
+#code-chip{position:absolute;left:50%;top:48px;transform:translateX(-50%);width:303px;min-height:94px;padding:8px 16px 8px 8px;display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px;border-radius:48px;background:linear-gradient(#17315f,#0c1d40);border:3px solid #7eb6ff;box-shadow:0 0 0 3px #0a1a3a}
+#code-chip img{width:64px;height:64px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+#code-chip .cc{text-align:center}
+#code-chip small{display:block;font-size:24px;color:#8fd0ff;line-height:26px;letter-spacing:1px;font-weight:800}
+#code-chip b{display:block;font-size:42px;line-height:44px;font-weight:800;text-shadow:0 3px 0 #0a1f4a}
 .team-panel{position:absolute;top:215px;width:403px;height:469px;border-radius:22px;background:linear-gradient(#c9d9f2,#9db4da);border:3px solid #dfeaff;box-shadow:0 0 0 4px #0a1a3a66,0 12px 30px rgba(0,0,0,.45)}
 .team-panel.red{left:244px}.team-panel.blue{left:889px}
 .team-panel .th{position:absolute;left:-3px;right:-3px;top:-3px;height:80px;border-radius:22px 22px 0 0;display:flex;align-items:center;padding:0 12px;color:#fff;font-size:37px;font-weight:800;text-shadow:0 3px 0 rgba(0,0,0,.35)}
