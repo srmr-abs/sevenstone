@@ -1,6 +1,7 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
 import { C, OBSTACLES, FRISBEE_HIT_R } from '/shared/constants.js';
 import { frisbeeState } from './readability.js';
+import { FACE_W, FACE_H, FACE_MOODS, FACE_ATLAS } from './face-atlas.js';
 
 export const W = 1536, H = 864;
 const Y0 = 292, Y1 = 872;        // reference rows for the perspective projection, not a clip boundary
@@ -15,7 +16,7 @@ const hyp = Math.hypot;
 let camX = 0, camY = 0, horizon, floorTop;
 export function setCam(x, y) {
   camX = x; camY = y;
-  // The backdrop stays behind the actual far wall. Looking toward the near end reveals more ground, not sky over the arena.
+  // The backdrop stays behind the actual far wall. Looking toward the near end reveals more ice, not sky over the arena.
   horizon = Math.min(Y0, proj(0, C.AY_MIN).y - 24);
   floorTop = Math.max(0, horizon);
 }
@@ -40,11 +41,12 @@ const onFloor = (P) => P.y > floorTop && P.y < H && P.x > 20 && P.x < W - 20;
 setCam(0, 0);
 
 export const IMG = {};
-const NAMES = ['meadow-bg.svg'];
+const NAMES = ['arena-bg.jpg', 'expressions.png'];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 ['red', 'blue'].forEach((t) => ['run1', 'run2', 'carry1', 'carry2', 'idle', 'kick', 'cheer', 'sad', 'crouch', 'head'].forEach((p) => NAMES.push(`${t}/${p}.png`)));
 for (let i = 1; i <= 7; i++) NAMES.push(`stones/s${i}.png`);
-NAMES.push('stones/pad.png', 'props/meadow-bush.svg', 'props/meadow-rock.svg', 'props/meadow-tree.svg', 'props/frisbee-gold.png');
-NAMES.push('ui/btn_kick.png', 'ui/btn_action.png', 'ui/joy_base.png', 'ui/joy_knob.png', 'logo.png');
+NAMES.push('stones/pad.png', 'props/bush1.png', 'props/bush2.png', 'props/bush3.png', 'props/rock1.png', 'props/rock2.png', 'props/rock3.png', 'props/frisbee-gold.png', 'props/crystal.png', 'props/pine.png');
+NAMES.push('ui/btn_kick.png', 'ui/btn_action.png', 'ui/joy_base.png', 'ui/joy_knob.png', 'logo.png', 'menu-bg.jpg');
 ['crown', 'trophy', 'lock', 'snail', 'clock', 'pebbles', 'ice', 'swap', 'chip_red', 'chip_blue', 'wind', 'rain'].forEach((n) => NAMES.push(`icons/${n}.png`));
 export const MISSING = [];
 export function loadAssets(onProgress) {      // a picture that fails to load becomes an empty one (the game must never freeze for it)
@@ -63,13 +65,13 @@ export function loadAssets(onProgress) {      // a picture that fails to load be
   return Promise.all(NAMES.map(one));
 }
 
-// ---- scenery outside the playing field, the same every game
+// ---- scenery outside the world (pines and crystals on the snow bank), the same every game
 const DECOR = (() => {
   let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const out = [], kind = () => (rnd() < 0.32 ? 'bush' : 'tree');
+  const out = [], kind = () => (rnd() < 0.14 ? 'crystal' : 'pine');
   for (let x = -C.AX - 9; x <= C.AX + 9; x += 3 + rnd() * 1.8) out.push({ x, y: C.AY_MIN - 1.3 - rnd() * 2.4, k: kind(), w: 2.2 + rnd() * 1.1 });
   for (const sg of [-1, 1]) for (let y = C.AY_MIN - 5; y <= C.AY_MAX + 1; y += 3.2 + rnd() * 1.8) out.push({ x: sg * (C.AX + 1.4 + rnd() * 2.6), y, k: kind(), w: 2.2 + rnd() * 1.1 });
-  for (let x = -C.AX - 6; x <= C.AX + 6; x += 9 + rnd() * 5) out.push({ x, y: C.AY_MAX + 1.4 + rnd(), k: 'bush', w: 1.6 + rnd() * 0.5 });
+  for (let x = -C.AX - 6; x <= C.AX + 6; x += 9 + rnd() * 5) out.push({ x, y: C.AY_MAX + 1.4 + rnd(), k: 'crystal', w: 1.6 + rnd() * 0.5 });
   return out;
 })();
 
@@ -97,8 +99,8 @@ export class Renderer {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.ov = over; this.octx = over.getContext('2d');          // second canvas ABOVE the controls (markers, arrows, mini map)
     this.dir = {}; this.pings = []; this.frPrev = []; this.pat = null;
-    this.parts = []; this.pops = []; this.motes = [];
-    for (let i = 0; i < 28; i++) this.motes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
+    this.parts = []; this.pops = []; this.flakes = []; this.reactions = new Map();
+    for (let i = 0; i < 28; i++) this.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
     this.wind = []; this.rain = [];
     this.shake = 0; this.flip = {}; this.lastNow = 0; this.cloud = 0;
   }
@@ -122,7 +124,7 @@ export class Renderer {
     if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt * 2.5); ctx.translate((Math.random() - .5) * 14 * this.shake, (Math.random() - .5) * 14 * this.shake); }
     // sky + far mountains: moves slowly with the camera (parallax)
     const px = -0.05 * W - Math.max(-30, Math.min(30, camX)) * 2.2;
-    ctx.drawImage(IMG['meadow-bg.svg'], px, V?.ready ? horizon - Y0 : 0, W * 1.1, H);
+    ctx.drawImage(IMG['arena-bg.jpg'], px, V?.ready ? horizon - Y0 : 0, W * 1.1, H);
     this.sky(V, now);
     if (!V?.ready) return;
     this.ground();
@@ -149,30 +151,14 @@ export class Renderer {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
   }
 
-  // ---- a seamless meadow tile projected row by row onto the playing field
+  // ---- the ground: snow bank everywhere, the ice floor (mirror-tiled picture of the lake) inside the world walls
   makeTile() {
-    const T = 1024, c = document.createElement('canvas'); c.width = c.height = T;
+    const T = 1024, h = T / 2, bg = IMG['arena-bg.jpg'], c = document.createElement('canvas'); c.width = c.height = T;
     const g = c.getContext('2d');
-    let seed = 7023;
-    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    g.fillStyle = '#73975d'; g.fillRect(0, 0, T, T);
-    for (let i = 0; i < 54; i++) {
-      const x = rnd() * T, y = rnd() * T, r = 32 + rnd() * 120;
-      const color = i % 2 ? '219,211,131' : '40,83,60';
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        const a = x + dx * T, b = y + dy * T;
-        if (a + r < 0 || b + r < 0 || a - r > T || b - r > T) continue;
-        const spot = g.createRadialGradient(a, b, 0, a, b, r);
-        spot.addColorStop(0, `rgba(${color},.19)`); spot.addColorStop(1, `rgba(${color},0)`);
-        g.fillStyle = spot; g.fillRect(a - r, b - r, 2 * r, 2 * r);
-      }
-    }
-    for (let i = 0; i < 850; i++) {
-      const x = 14 + rnd() * 996, y = 14 + rnd() * 996, h = 3 + rnd() * 8;
-      g.strokeStyle = i % 3 ? '#d8e5a23d' : '#2c603d45'; g.lineWidth = 1.25;
-      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, y - h * .72, x + h * .45, y - h);
-      g.moveTo(x, y); g.lineTo(x - h * .45, y - h * .6); g.stroke();
-      if (i % 19 === 0) { g.fillStyle = '#fff0bdab'; g.fillRect(x + 2, y - h - 2, 3, 3); }
+    for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {      // 4 mirrored copies => no seams when it repeats
+      g.save(); g.translate(qx ? T : 0, qy ? T : 0); g.scale(qx ? -1 : 1, qy ? -1 : 1);
+      try { g.drawImage(bg, 480, 620, 1100, 500, 0, 0, h, h); } catch { g.fillStyle = '#4a96e8'; g.fillRect(0, 0, h, h); }
+      g.restore();
     }
     this.pat = this.ctx.createPattern(c, 'repeat');
   }
@@ -187,9 +173,9 @@ export class Renderer {
   ground() {
     const ctx = this.ctx; if (!this.pat) this.makeTile();
     const bank = ctx.createLinearGradient(0, horizon - 6, 0, H);
-    bank.addColorStop(0, '#92a76800'); bank.addColorStop(0.06, '#91a768'); bank.addColorStop(1, '#55774d');
+    bank.addColorStop(0, '#c8e2f600'); bank.addColorStop(0.035, '#c6e1f6'); bank.addColorStop(1, '#eef8ff');
     ctx.fillStyle = bank; ctx.fillRect(0, floorTop - 6, W, H - floorTop + 6);
-    // Draw only the visible rows of turf, at half resolution for phones.
+    // Draw only the visible rows of ice, at half resolution for phones.
     if (!this.fc) { this.fc = document.createElement('canvas'); this.fc.width = W / 2; this.fc.height = H / 2; this.fx2 = this.fc.getContext('2d'); }
     const fx = this.fx2, top = Math.floor(floorTop / 4) * 4;
     fx.setTransform(0.5, 0, 0, 0.5, 0, 0);
@@ -206,12 +192,13 @@ export class Renderer {
     ctx.save(); ctx.clip();
     ctx.drawImage(this.fc, 0, top / 2, W / 2, (H - top) / 2, 0, top, W, H - top);
     ctx.restore();
-    // Chalk boundary sits behind the gameplay objects, aligned to the actual walls.
-    ctx.lineJoin = 'round'; ctx.strokeStyle = '#37533b55'; ctx.lineWidth = 17; ctx.stroke();
-    ctx.strokeStyle = '#fff2cddd'; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
+    // Soft snow rim along the real walls, behind all the gameplay objects.
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 26; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 9; ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,200,255,.7)'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
   }
   decor(d) {
-    const ctx = this.ctx, P = proj(d.x, d.y), im = IMG[`props/meadow-${d.k}.svg`], w = rad(d.w, d.y), h = w * im.height / im.width;
+    const ctx = this.ctx, P = proj(d.x, d.y), im = IMG[`props/${d.k}.png`], w = rad(d.w, d.y), h = w * im.height / im.width;
     ctx.fillStyle = 'rgba(5,25,70,.18)'; ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, w * 0.4, w * 0.1, 0, 0, 6.3); ctx.fill();
     ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.06, w, h);
   }
@@ -287,7 +274,7 @@ export class Renderer {
   }
 
   obstacle(o) {
-    const ctx = this.ctx, P = proj(o.x, o.y), im = IMG[`props/meadow-${o.k === 'b' ? 'bush' : 'rock'}.svg`];
+    const ctx = this.ctx, P = proj(o.x, o.y), im = IMG[`props/${o.k === 'b' ? 'bush' : 'rock'}${o.v}.png`];
     const w = rad(o.r * 2.35, o.y), h = w * im.height / im.width;
     ctx.fillStyle = 'rgba(5,25,70,.22)'; ctx.beginPath(); ctx.ellipse(P.x, P.y - 4, w * 0.45, w * 0.13, 0, 0, 6.3); ctx.fill();
     ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.12, w, h);
@@ -362,7 +349,41 @@ export class Renderer {
     }
   }
 
-  poseFor(V, p, now) {
+  // Reactions come from confirmed events; they never change movement or expose scores.
+  reactToEvent(e, m, now = performance.now() / 1000) {
+    const react = (n, mood, duration) => { if (n) this.reactions.set(n, { mood, at: now, until: now + duration }); };
+    if (e.k === 'place' || e.k === 'unfreeze' || e.k === 'thaw' || e.k === 'block') {
+      react(e.name, 'joy', e.k === 'block' ? 0.7 : 1.25);
+      if (e.k === 'thaw') react(e.by, 'joy', 1.25);
+    } else if (e.k === 'freeze') {
+      this.reactions.delete(e.name);  // the freeze state provides its own expression
+      react(e.by, 'joy', 1.25);
+    } else if (e.k === 'collapse' && e.v !== 2) {
+      for (const p of m.p) {
+        if (p.on && m.roles[p.tm] === 'striker' && hyp(p.x - e.x, p.y - e.y) < 10) react(p.n, 'worry', 1.3);
+      }
+      react(e.by, 'joy', 1.05);
+    }
+  }
+
+  expressionFor(p, now) {
+    if (p.fz > 0) return 'shock';
+    if (p.kh || p.ka || p.pr > .01) return 'focus';
+    const r = this.reactions.get(p.n);
+    if (r?.until > now) return r.mood;
+    if (r) this.reactions.delete(p.n);
+    return p.c ? 'focus' : '';
+  }
+
+  drawExpression(im, team, pose, mood, x, y, sc) {
+    const art = FACE_ATLAS[team]?.[pose], col = FACE_MOODS.indexOf(mood);
+    if (!art || col < 0 || !im) return;
+    const [row, fx, fy] = art;
+    this.ctx.drawImage(im, col * FACE_W, row * FACE_H, FACE_W, FACE_H,
+      x + fx * sc, y + fy * sc, FACE_W * sc, FACE_H * sc);
+  }
+
+  poseFor(V, p, now, mood = this.expressionFor(p, now)) {
     if (p.fz > 0) return 'idle';
     if (V.ph === 'ending') {
       if (!V.practice || V.why === 'time') return 'idle';   // no score verdict before the three-round reveal
@@ -373,13 +394,15 @@ export class Renderer {
     const bob = Math.floor(now * 7 + (p.n.length)) % 2;
     if (p.c) return p.mv ? (bob ? 'carry1' : 'carry2') : 'carry1';
     if (p.mv) return bob ? 'run1' : 'run2';
+    if (p.pr > .01) return 'idle';  // keep the action ring and the focused face clear
     // hiding behind a bush or rock
     for (const o of OBSTACLES) { const dy = o.y - p.y; if (dy > 0.1 && dy < o.r + 0.95 && Math.abs(o.x - p.x) < o.r * 0.9) return 'crouch'; }
-    return 'idle';
+    return mood === 'joy' ? 'cheer' : mood === 'worry' ? 'sad' : 'idle';
   }
 
   player(V, p, now, opts = {}) {
-    const ctx = this.ctx, P = proj(p.x, p.y), pose = this.poseFor(V, p, now), im = IMG[`${p.tm}/${pose}.png`];
+    const ctx = this.ctx, P = proj(p.x, p.y), mood = this.expressionFor(p, now);
+    const pose = this.poseFor(V, p, now, mood), im = IMG[`${p.tm}/${pose}.png`], face = IMG['expressions.png'];
     const ref = IMG[`${p.tm}/idle.png`], sc = (BASE_H * P.s) / ref.height;
     const w = im.width * sc, h = im.height * sc;
     // Among Us style: the picture flips to the last left / right you walked. A little hysteresis, so near-vertical walking never flickers.
@@ -387,13 +410,19 @@ export class Renderer {
     let dir = this.dir[p.n]; if (dir === undefined) dir = cx < 0 ? -1 : 1;
     if (p.mv || p.kh || p.ka) { if (dir > 0 && cx < -thr) dir = -1; else if (dir < 0 && cx > thr) dir = 1; }
     this.dir[p.n] = dir; const fl = dir < 0;
-    const bob = p.mv && !p.fz ? -Math.abs(Math.sin(now * 14)) * 3.5 * P.s : 0;
+    const age = now - (this.reactions.get(p.n)?.at ?? -1);
+    const hop = !reducedMotion.matches && mood === 'joy' && pose === 'cheer' && age >= 0 && age < .38
+      ? -Math.sin(age * Math.PI / .38) * 9 * P.s : 0;
+    const bob = p.mv && !p.fz ? -Math.abs(Math.sin(now * 14)) * 3.5 * P.s : hop;
     const lean = p.mv ? Math.sin(p.f) * 0.07 : 0, squash = p.mv ? 1 + Math.sin(now * 14) * 0.02 : 1;   // walking up / down: tiny lean + squash (no new pictures)
     p.sx = P.x; p.sy = P.y; p.hh = h; p.sw = w;
     ctx.save();
-    if (p.fz > 0) {   // frozen: tinted kid inside an ice block
+    if (p.fz > 0) {   // keep the surprised face inside the frozen block
       ctx.translate(P.x, P.y);
-      ctx.globalAlpha = 0.95; ctx.drawImage(im, -w / 2, -h, w, h);
+      ctx.globalAlpha = 0.95; ctx.save(); ctx.scale(fl ? -1 : 1, 1);
+      ctx.drawImage(im, -w / 2, -h, w, h);
+      this.drawExpression(face, p.tm, pose, mood, -w / 2, -h, sc);
+      ctx.restore();
       this.iceBlock(w, h, now); ctx.restore();
       this.thawRing(V, p, now);
       return;
@@ -403,6 +432,7 @@ export class Renderer {
     ctx.rotate(fl ? -lean : lean); ctx.scale(fl ? -1 : 1, squash);
     const ox = pose === 'kick' ? w * 0.06 : 0;
     ctx.drawImage(im, -w / 2 + ox, -h, w, h);
+    if (!opts.glow) this.drawExpression(face, p.tm, pose, mood, -w / 2 + ox, -h, sc);
     ctx.restore();
     if (opts.glow) return;
     // carried stone
@@ -410,7 +440,7 @@ export class Renderer {
       const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
       ctx.drawImage(sim, P.x - sw / 2 + (fl ? -1 : 1) * w * 0.02, P.y - h + bob - shh * 0.55 + sc * 14, sw, shh);
       p.top = P.y - h - shh * 0.4;
-    } else p.top = P.y - h;
+    } else p.top = P.y - h + bob;
     // snail when stuck in a puddle
     if (V.puddles.some((q) => hyp(q.x - p.x, q.y - p.y) < q.r * 0.9)) {
       const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, P.x + w * 0.28, P.y - h * 0.9, z, z * sn.height / sn.width);
@@ -795,9 +825,9 @@ export class Renderer {
       for (const r of this.rain) { r.y += r.v * dt; r.x -= 60 * dt; if (r.y > H) { r.y = -20; r.x = Math.random() * W; } ctx.beginPath(); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 5, r.y - 22); ctx.stroke(); }
       ctx.restore();
     } else this.rain.length = 0;
-    // A few sunlit pollen motes drift up rather than falling like snow.
-    ctx.fillStyle = '#fff6c599';
-    for (const f of this.motes) { f.y -= f.s * dt * .38; f.x += Math.sin(now + f.p) * 10 * dt; if (f.y < -5) { f.y = H + 5; f.x = Math.random() * W; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.3); ctx.fill(); }
+    // ambient snow
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    for (const f of this.flakes) { f.y += f.s * dt; f.x += Math.sin(now + f.p) * 10 * dt; if (f.y > H) { f.y = -5; f.x = Math.random() * W; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.3); ctx.fill(); }
   }
 
   fx(dt) {

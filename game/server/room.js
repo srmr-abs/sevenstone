@@ -7,6 +7,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const hyp = Math.hypot;
 const r2 = (v) => Math.round(v * 100) / 100;
 const other = (t) => (t === RED ? BLUE : RED);
+// Defender lesson: keep the fetch-and-build routes on the same open side as the learner.
+const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
 export const JOB = { none: 0, pickup: 1, drop: 2, place: 3, takeoff: 4, thaw: 5 };
 
 export class Room {
@@ -216,8 +218,13 @@ export class Room {
   practiceWorld() {
     const w = this.w; w.time = 99999;                       // no clock, so no weather either
     const mine = [...this.players.values()].filter((p) => p.team === RED), foes = [...this.players.values()].filter((p) => p.team === BLUE);
-    mine.forEach((p, i) => { p.x = -12 + i * 1.5; p.y = this.practice === 'striker' ? 3 - i * 6 : 4 - i * 2; p.face = 0; p.aim = 0; });
-    if (this.practice === 'defender') foes.forEach((p, i) => { p.x = 9 + i * 2.5; p.y = i ? 6 : -4; p.face = Math.PI; p.aim = Math.PI; });   // easy targets, not far away
+    if (this.practice === 'defender') {
+      mine.forEach((p, i) => { p.x = 11.6 + i * 1.4; p.y = 1 + i * 3; p.face = p.aim = Math.PI; });
+      foes.forEach((p, i) => { p.x = i ? 5.8 : 8.5; p.y = i ? 4.8 : -5.8; p.face = p.aim = Math.PI; });
+      w.frisbees.forEach((f, i) => { f.x = 9; f.y = 1 + i * 3.4; });
+    } else {
+      mine.forEach((p, i) => { p.x = -12 + i * 1.5; p.y = 3 - i * 6; p.face = p.aim = 0; });
+    }
   }
 
   startPlaying() {
@@ -240,14 +247,16 @@ export class Room {
   }
 
   // mode: 'initial' (scatter over the arena) | 'frisbee' | 'wrong' (drop close to the tower)
-  breakTower(mode) {
+  breakTower(mode, by = null) {
     const w = this.w, T = w.tower;
     const ns = T.stones.slice(); T.stones = []; T.wrongT = 0; T.completeT = 0;
     if (!ns.length) return;
     const spots = [];
     for (const n of ns) {
       let s = null;
-      if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, C.CIRCLE_R + 12, spots);
+      if (mode === 'initial' && this.practice === 'defender') {
+        const [x, y] = PRACTICE_STONES[7 - n]; s = { x, y };
+      } else if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, C.CIRCLE_R + 12, spots);
       else {
         for (let i = 0; i < 100 && !s; i++) {
           const a = rnd(0, Math.PI * 2), d = rnd(2.1, 3.9), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9;
@@ -261,10 +270,13 @@ export class Room {
       spots.push(s);
       w.stones.push({ n, x: s.x, y: s.y, fly: mode === 'initial' ? 0.9 : 0.7 });
     }
-    this.ev('collapse', 0, 0, mode === 'initial' ? 2 : mode === 'frisbee' ? 1 : 0);
+    this.ev('collapse', 0, 0, mode === 'initial' ? 2 : mode === 'frisbee' ? 1 : 0, '', by?.name);
   }
 
-  ev(k, x, y, v = 0, name = '') { this.events.push({ id: ++this.evId, k, x: r2(x), y: r2(y), v, name }); if (this.events.length > 24) this.events.shift(); }
+  ev(k, x, y, v = 0, name = '', by) {
+    this.events.push({ id: ++this.evId, k, x: r2(x), y: r2(y), v, name, by });
+    if (this.events.length > 24) this.events.shift();
+  }
 
   // ------------------------------------------------------------------ main tick
   tick(dt) {
@@ -408,7 +420,7 @@ export class Room {
     if (p.frozenBy) p.frozenBy.stats.frozeFor ??= 0;
     p.prog = 0; p.job = 0; p.charge = 0; p.kickHeld = false; p.shield = 0;
     this.w.stat.freezes++;
-    this.ev('freeze', p.x, p.y, 0, p.name);
+    this.ev('freeze', p.x, p.y, 0, p.name, p.frozenBy?.name);
     return true;
   }
 
@@ -466,7 +478,7 @@ export class Room {
       if (!p.lock && act && !p.needRel && hold && !(tapDrop && p.holdT < 0.22)) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
       if (p.lock && !act) { /* finger lifted a moment ago: wait */ }
       else if (p.lock) {
-        if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.frozenBy = null; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name); } }
+        if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.frozenBy = null; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name, p.name); } }
         else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
         else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
       } else {
@@ -559,7 +571,7 @@ export class Room {
       if (d < m && d > 0.0001) {
         if (fast) {
           const T = w.tower;
-          if (T.stones.length > 0) { this.breakTower('frisbee'); w.stat.collapses++; }
+          if (T.stones.length > 0) { this.breakTower('frisbee', f.kicker); w.stat.collapses++; }
           f.vx = 0; f.vy = 0; f.x = dx / d * m; f.y = dy / d * m; return;
         }
         const nx = dx / d, ny = dy / d, dot = f.vx * nx + f.vy * ny;

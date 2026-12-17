@@ -44,7 +44,8 @@ for (const [name, job] of Object.entries(jobs)) {
   const r = await render(job, 6, null); fs.writeFileSync(`${outDir}/fx_${name}.wav`, Buffer.from(r.wav, 'base64'));
   if (name === 'step') ok(String(r.samples) === '6,2,2', 'all new snow and crowd recordings decoded');
   const stepOk = !name.startsWith('step') || (r.peak < 0.2 && r.len < 0.4);
-  ok(stepOk && r.peak > 0.04 && r.peak <= 1 && r.clip === 0 && (r.len < 5.9 || name === 'bed'), `${name.padEnd(11)} peak ${r.peak.toFixed(2)}  rms ${r.rms.toFixed(3)}  audible for ${r.len.toFixed(2)} s${r.clip ? '  CLIPS ' + r.clip : ''}`);
+  const levelOk = name === 'bed' ? r.rms > 0.002 && r.rms < 0.016 && r.peak < 0.10 : r.peak > 0.04 && r.peak <= 1;
+  ok(stepOk && levelOk && r.clip === 0 && (r.len < 5.9 || name === 'bed'), `${name.padEnd(11)} peak ${r.peak.toFixed(2)}  rms ${r.rms.toFixed(3)}  audible for ${r.len.toFixed(2)} s${r.clip ? '  CLIPS ' + r.clip : ''}`);
 }
 for (const mode of ['menu', 'play', 'tense']) {
   const secs = Math.ceil(score.steps * 60 / score.bpm[mode] / 4 + 1), r = await render(null, secs, mode);

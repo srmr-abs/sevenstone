@@ -77,6 +77,7 @@ function onMsg(m) {
     case 'created': S.pendingName = m.name; S.pendingCode = m.code; $('#created-name').value = m.name; $('#created-code').value = m.code; show('s-created'); break;
     case 'joined':
       S.you = m.you; S.code = m.code; S.admin = m.admin; S.team = m.team; S.resuming = false; S.ph = m.phase === 'lobby' ? 'lobby' : '';
+      R.reactions.clear();
       setPractice(m.practice || null);
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
       else sessionStorage.setItem('ss_sess', JSON.stringify({ name: m.you, code: m.code }));
@@ -139,7 +140,7 @@ function syncMe(m, dtSnap) {
 
 function onPhase(ph, m) {
   if (ph === 'intro') { show('s-intro'); return; }
-  if (ph === 'countdown') { R.hit = null; show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
+  if (ph === 'countdown') { R.hit = null; R.reactions.clear(); show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
   if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; if (S.practice) coachStart(m); else roleHint(m); resetPred(); syncMe(m, 0.033); lastIn = null; sendInput(true); return; }
   if (ph === 'ending') { show('game'); document.body.classList.remove('cd'); return; }
 }
@@ -147,6 +148,7 @@ function onPhase(ph, m) {
 function myRole(m) { return m && S.team ? m.roles[S.team] : null; }
 
 function onEvent(e, m) {
+  R.reactToEvent(e, m);
   if (S.practice) practiceEvent(e, m);
   switch (e.k) {
     case 'kick': sfx.kick(e); break;
@@ -287,7 +289,7 @@ function audioTick(V, dt) {
   if (playing && ((!S.practice && V.time <= 30) || (V.wx && V.wx.st === 'active') || (V.tower && V.tower.ct > 0))) mode = 'tense';   // last 30 s, weather, tower about to stand
   if (mode !== A.mode) { A.mode = mode; sfx.music(mode); }
   sfx.muffle(playing && me.fz > 0);                                   // frozen: the world sounds like it is under ice
-  const amb = playing ? (V.wx && V.wx.st === 'active' ? V.wx.type : 'meadow') : null;   // weather replaces the quiet breeze
+  const amb = playing ? (V.wx && V.wx.st === 'active' ? V.wx.type : 'breeze') : null;   // weather replaces the quiet breeze
   if (amb !== A.amb) { A.amb = amb; sfx.ambient(amb); }
   if (playing && me.mv && me.fz <= 0) {
     const d = A.footPos ? hyp(me.x - A.footPos.x, me.y - A.footPos.y) : 0;
@@ -438,11 +440,11 @@ const STEPS = {
     { t: () => `Walk to a <b>frisbee</b> (the gold disc) until the KICK button glows. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
-    { t: () => `<b>HOLD KICK</b> and aim the dotted line at a Striker. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
+    { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
       ok: (V, me) => S.cf.kicked || Input.kick || me.kh === 1, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on), me) },
     { t: () => '<b>LET GO</b> to kick. The longer you hold, the harder the kick.',
       ok: () => S.cf.kicked, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on), me) },
-    { t: () => 'Hit a Striker with the fast frisbee to <b>freeze</b> him. Missed? Walk to the frisbee and kick again.',
+    { t: () => '<b>Freeze a moving Striker</b> by aiming where they’re going. Missed? Follow the frisbee and try again.',
       ok: () => S.cf.froze, at: (V, me) => nearest(V.players.filter((p) => p.tm !== me.tm && p.on && p.fz <= 0), me) },
   ],
 };
@@ -480,7 +482,7 @@ function practiceBox(kind, m) {
   const role = S.practice, other = role === 'striker' ? 'defender' : 'striker';
   const T = {
     goal: ['Well done!', role === 'striker' ? 'You can pick up stones and build the tower. Keep going until the tower stands, or try the Defender.' : 'You can aim and kick frisbees. Freeze all the Strikers for a Total Freeze, or try the Striker.', 'KEEP GOING'],
-    built: ['Tower built!', 'You built all 7 stones, from 7 down to 1. Great job!', 'PRACTICE AGAIN'],
+    built: ['Tower built!', role === 'defender' ? 'The Strikers finished the tower. Try again and aim ahead of them as they carry stones.' : 'You built all 7 stones, from 7 down to 1. Great job!', 'PRACTICE AGAIN'],
     freeze: ['Total Freeze!', role === 'defender' ? 'You froze every Striker. Great aim!' : 'Everyone on your team got frozen. Dodge the red-glow frisbees next time!', 'PRACTICE AGAIN'],
     over: ['Practice over', 'Try again, or switch roles.', 'PRACTICE AGAIN'],
   }[kind];

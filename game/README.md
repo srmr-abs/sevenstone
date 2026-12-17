@@ -21,11 +21,11 @@ Works on phones in landscape (touch joystick + buttons) and on desktop:
 | `Space` / `E` | ACTION (pick up, drop, place, take off, thaw) |
 | `K` / `J` / `Shift` | KICK (hold to aim and charge, let go to kick) |
 
-The game takes place in a sunny meadow with soft footsteps, rustling grass, and distant birds. Celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
+The original ice arena has a quieter background breeze. Footsteps still use snow recordings, and celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
 
-In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Frisbees are gold so they stand out on the grass. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
+In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Frisbees are gold so they stand out on the blue ice. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Players show focus while aiming or carrying, surprise when frozen, joy after successful plays, and concern when a nearby tower falls. These reactions are visual only and don't give away scores. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
 
-Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows.
+Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows. In Defender practice, opposing Strikers fetch and stack stones at an easy pace so you can practise aiming ahead of moving targets.
 
 On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in practice and matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
 

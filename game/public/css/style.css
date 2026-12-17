@@ -15,7 +15,7 @@ body.dev.ingame #devinfo{display:block}
 .layer>*{pointer-events:none}
 
 /* ---------- screens ---------- */
-.screen{position:absolute;inset:0;display:none;background:linear-gradient(#132b3559,#26483c32 40%,#102a31aa),url(/assets/meadow-bg.svg) center/cover #31554c;overflow:hidden}
+.screen{position:absolute;inset:0;display:none;background:#0b2a5c url(/assets/menu-bg.jpg) center/100% 100% no-repeat;overflow:hidden}
 .screen.on{display:block}
 .screen .logo{position:absolute;left:533px;top:56px;width:470px;filter:drop-shadow(0 6px 10px rgba(0,20,60,.45))}
 .pill{position:absolute;border-radius:40px}
@@ -134,8 +134,8 @@ body.dev .devbtn{display:block}
 /* ---------- arena recaps and trophy reveal ---------- */
 .result-scene {
   --gold:#ffe288;
-  background:radial-gradient(ellipse at 50% 40%,#eec65a35,transparent 54%),
-    linear-gradient(180deg,#183e49dd,#203f3970 43%,#132e2de8 90%),url(/assets/meadow-bg.svg) center/cover;
+  background:radial-gradient(ellipse at 50% 38%,#358abe33,transparent 52%),
+    linear-gradient(180deg,#041029dc,#09264d9c 43%,#071932ed 90%),url(/assets/arena-bg.jpg) center/cover;
   text-align:center;text-shadow:0 3px 2px #06132e;
 }
 .result-scene :is(h1,h2,p,ol) { margin:0; }

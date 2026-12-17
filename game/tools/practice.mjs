@@ -18,6 +18,17 @@ const box = () => p.evaluate(() => ({ on: document.querySelector('#pr-box').clas
 const state = () => p.evaluate(() => { const s = window.__S, m = s.snaps.at(-1); return m ? { ph: m.ph, roles: m.roles, me: m.p.find((q) => q.n === s.you), p: m.p, st: m.st, tw: m.tw, fr: m.fr, time: m.time } : null; });
 
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
+await p.evaluate(async () => {
+  const { FACE_W, FACE_H, FACE_MOODS } = await import('/js/face-atlas.js');
+  const ctx = window.__R.ctx, draw = ctx.drawImage.bind(ctx);
+  window.expressionFrames = new Set();
+  ctx.drawImage = (img, ...args) => {
+    if (img.src?.endsWith('/expressions.png')) {
+      window.expressionFrames.add(FACE_MOODS[args[0] / FACE_W] + ':' + args[1] / FACE_H);
+    } else if (img.src?.endsWith('/red/cheer.png')) window.expressionFrames.add('red-cheer');
+    draw(img, ...args);
+  };
+});
 await p.screenshot({ path: `${out}/p0-menu.png` });
 // ---------------- Striker practice
 await tap('#btn-prac-s');
@@ -37,6 +48,8 @@ c = await coach(); ok(c.s.startsWith('STEP 3'), 'step 3: carry it to the ring');
 await dbg({ op: 'pos', x: 0, y: 1.6 }); await wait(400);
 { const k = await rect('#btn-action'); await touch('touchStart', [k]); await wait(1500); await touch('touchEnd', []); await wait(400); }
 s = await state(); ok(s.tw.s[0] === 7, `holding ACTION placed stone 7 (tower ${JSON.stringify(s.tw.s)})`);
+ok(await p.evaluate(() => window.expressionFrames.has('focus:3') && window.expressionFrames.has('red-cheer')),
+  'the Striker visibly focuses while carrying and briefly cheers after placing a stone');
 c = await coach(); ok(c.s.startsWith('STEP 4'), 'step 4 shown');
 await p.screenshot({ path: `${out}/p2-striker-step4.png` });
 await dbg({ op: 'tower', stones: [7, 6] }); await wait(900);
@@ -53,20 +66,44 @@ ok(await p.evaluate(() => window.__S.screen === 's-create' && !document.body.cla
 await tap('#btn-prac-d');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 s = await state(); ok(s.roles.red === 'defender', 'defender practice: I am a Defender');
-const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.every((q) => Math.hypot(q.x, q.y) > 6 && q.x > 5), 'two Strikers stand as targets');
+const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.some((q) => q.mv), 'the opposing Strikers move during the lesson');
 c = await coach(); ok(c.s.startsWith('STEP 1 OF 4'), 'defender coach step 1');
 const fr = s.fr[0];
-await dbg({ op: 'pos', x: fr.x - 0.8, y: fr.y }); await wait(500);
+await dbg({ op: 'pos', x: fr.x + 0.8, y: fr.y }); await wait(200);
 c = await coach(); ok(c.s.startsWith('STEP 2'), 'next to a frisbee: step 2 (hold KICK)');
 const k = await rect('#btn-kick');
-await touch('touchStart', [k]); await wait(400);
+await touch('touchStart', [k]);
+await p.waitForFunction(() => {
+  const s = window.__S, m = s.snaps.at(-1);
+  return m?.p.some((q) => q.n === s.you && q.ch >= .75) && m.p.some((q) => q.tm === 'blue' && q.mv && q.c === 7);
+}, { timeout: 5000 });
 c = await coach(); ok(c.s.startsWith('STEP 3'), 'holding KICK: step 3 (let go)');
-await p.screenshot({ path: `${out}/p4-defender-step3.png` });
-await touch('touchEnd', []); await wait(400);
-c = await coach(); ok(c.s.startsWith('STEP 4'), 'after the kick: step 4 (freeze a Striker)');
-// stage a certain hit
-await dbg({ op: 'frisbee', x: foes[0].x - 4, y: foes[0].y, vx: 9, vy: 0 }); await wait(1200);
-s = await state(); ok(s.p.filter((q) => q.tm === 'blue').some((q) => q.fz > 0), 'a fast frisbee froze a Striker');
+const shot = await p.evaluate(async () => {
+  const { C } = await import('/shared/constants.js');
+  const s = window.__S, m = s.snaps.at(-1), disc = m.fr[0];
+  const runner = m.p.find((q) => q.tm === 'blue' && q.mv && q.c === 7);
+  const me = m.p.find((q) => q.n === s.you);
+  const speed = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * me.ch;
+  const vx = Math.cos(runner.f) * C.SPEED_CARRY * .60, vy = Math.sin(runner.f) * C.SPEED_CARRY * .60;
+  for (let t = .03; t < 1.5; t += .02) {
+    const dx = runner.x + vx * (t + .10) - disc.x, dy = runner.y + vy * (t + .10) - disc.y;
+    if (speed * t - .5 * C.FRICTION * t * t >= Math.hypot(dx, dy)) return { a: Math.atan2(dy, dx), name: runner.n };
+  }
+});
+await touch('touchMove', [[k[0] + 46 * Math.cos(shot.a), k[1] + 46 * Math.sin(shot.a)]]);
+await p.waitForFunction((a) => {
+  const s = window.__S, me = s.snaps.at(-1).p.find((q) => q.n === s.you);
+  return Math.cos(a - me.a) > .998;
+}, { timeout: 2000 }, shot.a);
+await touch('touchEnd', []);
+await p.waitForFunction(() => window.__S.cf.kicked, { timeout: 4000 });
+await p.waitForFunction(() => window.__S.cf.froze, { timeout: 4000 });
+s = await state(); ok(s.p.some((q) => q.n === shot.name && q.fz > 0 && !q.c), 'a real aimed kick froze the moving builder and made it drop its stone');
+await p.waitForFunction(() => window.expressionFrames.has('shock:6'), { timeout: 2000 });
+ok(await p.evaluate(() => {
+  const s = window.__S, frames = window.expressionFrames;
+  return frames.has('focus:5') && window.__R.reactions.get(s.you)?.mood === 'joy';
+}), 'the aimed kick shows focus, the frozen bot shows surprise, and the server-credited kicker reacts');
 c = await coach(); ok(c.s === 'DONE!', 'defender goal reached');
 await wait(1500); bx = await box(); ok(bx.on && bx.t === 'Well done!', 'finish box');
 await p.screenshot({ path: `${out}/p5-defender-done.png` });

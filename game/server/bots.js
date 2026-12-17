@@ -2,6 +2,7 @@
 import { C } from '../shared/constants.js';
 const hyp = Math.hypot;
 const rnd = (a, b) => a + Math.random() * (b - a);
+const PRACTICE_STRIKER_SPEED = 0.60;  // steady, readable targets for learning to lead a shot
 
 function go(inp, p, tx, ty, stop = 0.3) {
   const dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy);
@@ -14,12 +15,15 @@ export function botThink(room, p, dt) {
   inp.mx = 0; inp.my = 0; inp.kick = false; inp.act = false;
   if (p.frozen > 0 || !w || process.env.SS_DUMB) return;   // SS_DUMB: test only, bots stand still
   ai.cool = Math.max(0, (ai.cool ?? (room.practice ? 6 : 0)) - dt);   // practice: the first kick comes after 6 s
-  if (room.roles[p.team] === 'striker') striker(room, p, inp, ai, w); else defender(room, p, inp, ai, w);
+  if (room.roles[p.team] === 'striker') {
+    striker(room, p, inp, w);
+    if (room.practice === 'defender') { inp.mx *= PRACTICE_STRIKER_SPEED; inp.my *= PRACTICE_STRIKER_SPEED; }
+  } else defender(room, p, inp, ai, w);
 }
 
-function striker(room, p, inp, ai, w) {
+function striker(room, p, inp, w) {
   const T = w.tower;
-  // dodge fast frisbees coming my way (not in practice: the Strikers stand still, so a Defender can learn to hit them)
+  // In Defender practice, keep running toward the stone or tower without last-second dodges.
   if (!room.practice) for (const f of w.frisbees) {
     const sp = hyp(f.vx, f.vy); if (sp < C.FAST || f.harmless) continue;
     const rx = p.x - f.x, ry = p.y - f.y, t = (rx * f.vx + ry * f.vy) / (sp * sp);
@@ -33,7 +37,7 @@ function striker(room, p, inp, ai, w) {
   let fr = null, bd = 99;
   for (const q of room.players.values()) if (q !== p && q.team === p.team && q.frozen > 0 && q.connected) { const d = hyp(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; fr = q; } }
   if (fr && bd < 40) { const d = go(inp, p, fr.x, fr.y, 0.9); if (d < C.REACH + 0.3) inp.act = !p.needRel; return; }
-  if (room.practice) return;               // practice: the helper only thaws, the learner does the building
+  if (room.practice === 'striker') return;  // the learner's helper thaws, but leaves the building to the learner
   const wrong = room.towerWrong(), needed = 7 - T.stones.length;
   if (wrong && !p.carry) { go(inp, p, 0, 1.5, 0.2); inp.act = atPad && !p.needRel; return; }
   if (p.carry) {

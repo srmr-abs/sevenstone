@@ -50,7 +50,7 @@ try {
   assert.equal(await host.evaluate(() => window.__S.snaps.at(-1).fr.length), 5, 'change is queued for the next match');
   await host.tap('#tb-close');
 
-  // Put a stationary disc on open turf, in the local camera's view. Sample its actual rendered sprite.
+  // Put a stationary disc on open ice, in the local camera's view. Sample its sprite and the surrounding ice.
   const point = await host.evaluate(() => {
     const s = window.__S, me = s.snaps.at(-1).p.find((p) => p.n === s.you);
     const x = me.x * 0.71, y = me.y + 0.8;
@@ -62,11 +62,13 @@ try {
     const { proj } = await import('/js/render.js');
     const p = proj(x, y), { ctx, k } = window.__R;
     const px = ctx.getImageData(Math.round((p.x - 12) * k), Math.round((p.y - 23) * k), Math.ceil(24 * k), Math.ceil(20 * k)).data;
-    let count = 0;
+    const ice = ctx.getImageData(Math.round((p.x + 12) * k), Math.round((p.y + 2) * k), Math.ceil(12 * k), Math.ceil(12 * k)).data;
+    let count = 0, blue = 0;
     for (let i = 0; i < px.length; i += 4) if (px[i] > 215 && px[i + 1] > 125 && px[i + 2] < 125) count++;
-    return count >= 10; // allow time for the new disc to reach the interpolated view
+    for (let i = 0; i < ice.length; i += 4) if (ice[i + 2] > ice[i + 1] + 15 && ice[i + 1] > ice[i]) blue++;
+    return count >= 10 && blue >= ice.length / 8; // allow the disc to reach the interpolated view
   }, { timeout: 3000 }, point);
-  assert.equal(await gold.jsonValue(), true, 'the rendered disc visibly contrasts with the meadow turf');
+  assert.equal(await gold.jsonValue(), true, 'the rendered disc visibly contrasts with the blue ice');
   if (process.env.SS_FRISBEE_SHOT) await host.screenshot({ path: `${process.env.SS_FRISBEE_SHOT}-arena.png` });
   // A live two-player reload does not award the other team a forfeit.
   await guest.bringToFront(); await guest.reload({ waitUntil: 'domcontentloaded' });
@@ -80,5 +82,5 @@ try {
   assert.deepEqual(await host.$$eval('.final-cast .captain', (list) => list.map((e) => e.getAttribute('src'))),
     ['/assets/red/idle.png', '/assets/blue/idle.png']);
   assert.deepEqual(errors, []);
-  console.log('OK: gold frisbee on turf, shared Settings, host-only changes, and next-match count, reload grace and forfeit poses');
+  console.log('OK: gold frisbee on ice, shared Settings, host-only changes, and next-match count, reload grace and forfeit poses');
 } finally { await b.close(); }

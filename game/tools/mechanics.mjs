@@ -19,12 +19,28 @@ const run = (r, sec) => { for (let i = 0; i < sec * 60 && r.phase === 'playing';
 const put = (p, x, y) => { p.x = x; p.y = y; };
 const press = (p, on) => { p.input.act = on; };
 
+// The kicking lesson uses ordinary movement, pickups and placements, with slower targets.
+{ const r = new Room('PRACTICE'); const human = r.addPlayer('Learner'); human.connected = true;
+  r.startPractice(human, 'defender'); while (r.phase === 'countdown') r.tick(DT);
+  const targets = [...r.players.values()].filter((p) => p.team === 'blue');
+  const starts = targets.map((p) => ({ x: p.x, y: p.y }));
+  run(r, 1.8);
+  ok(targets.every((p, i) => Math.hypot(p.x - starts[i].x, p.y - starts[i].y) > 1),
+     'both Strikers move in Defender practice');
+  ok(targets.some((p) => p.carry === 7 && p.moving), 'a moving bot picks up and carries the first stone');
+  run(r, 5);
+  ok(r.w.tower.stones[0] === 7 && r.phase === 'playing', 'the bots place the first stone without ending the lesson');
+  run(r, 40);
+  ok(r.endReason === 'built' && r.towerStanding() === 7, 'unopposed practice Strikers can complete the tower normally'); }
+
 // ---- 1. fast frisbee freezes a Striker, drops its stone, defenders +5
 { const { r, S, D } = setup(); const s = S[0]; put(s, 5, 6); s.carry = 3;
   r.w.frisbees.push({ x: 8, y: 6, vx: -12, vy: 0, harmless: false, stuckT: 0, kicker: D[0] });
   run(r, 0.5);
   ok(s.frozen > 7 && s.frozen <= C.FREEZE, 'fast frisbee freezes a Striker for 8s'); ok(!s.carry && r.w.stones.some((q) => q.n === 3), 'frozen Striker drops the stone');
   ok(r.w.stat.freezes === 1, 'freeze counted (+5 for Defenders)');
+  ok(r.events.some((e) => e.k === 'freeze' && e.name === s.name && e.by === D[0].name),
+     'the visual reaction event names both the frozen player and the Defender who made the hit');
   ok(r.w.frisbees[0].vx === 0, 'frisbee stops at the first Striker it touches');
   ok(s.stats.frozenFor > 0 && s.stats.frozenFor === D[0].stats.frozeFor, 'actual frozen time is credited to the player who kicked the disc'); }
 // ---- 2. slow / harmless frisbee does nothing
