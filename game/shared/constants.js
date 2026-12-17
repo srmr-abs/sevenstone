@@ -8,7 +8,7 @@ export const C = {
   NEXT_AUTO: 15,          // round-complete screen auto-advance
   SWITCH_WINDOW: 10,      // lobby team switch
   ROUNDS: 3,
-  MIN_TEAM: 1, MAX_TEAM: 6,
+  MIN_TEAM: 1, MAX_TEAM: 6, SOLO_TEAM_SIZE: 4,
   // ---- timings from doc ----
   FREEZE: 8, THAW: 1.5, SHIELD: 5, SHIELD_FLICKER: 1,
   PLACE: 1.0, TAKEOFF: 0.7, WRONG_FALL: 10, FINAL_STAND: 4, STUCK: 3,
@@ -32,6 +32,9 @@ export const C = {
   // ---- network ----
   TICK: 60, SEND_EVERY: 2,
 };
+export const validFrisbeeCount = (count) => Number.isInteger(count) && count >= C.FRISBEES_MIN && count <= C.FRISBEES_MAX;
+export const validTeamLimits = (min, max) => Number.isInteger(min) && Number.isInteger(max) && min >= C.MIN_TEAM && max <= C.MAX_TEAM && min <= max;
+export const JOB = { none: 0, pickup: 1, drop: 2, place: 3, takeoff: 4, thaw: 5 };
 export const FRISBEE_HIT_R = C.HIT_R + 0.8 * C.FR_R; // world-space radius around the disc, tested against the Striker's feet
 // Static obstacles (snow bushes and rocks). kind: 'b' bush / 'r' rock, v = sprite variant
 export const OBSTACLES = [

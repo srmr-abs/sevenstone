@@ -17,7 +17,7 @@ try {
   const value = (p, sel) => p.$eval(sel, (e) => e.textContent);
   await host.bringToFront();
   await host.goto(url, { waitUntil: 'networkidle0' }); await ready(host);
-  await host.tap('#btn-create'); await host.waitForSelector('#btn-join-admin', { visible: true }); await host.tap('#btn-join-admin');
+  await host.tap('#btn-multi'); await host.tap('#btn-create'); await host.waitForSelector('#btn-join-admin', { visible: true }); await host.tap('#btn-join-admin');
   await host.waitForSelector('#btn-match-settings', { visible: true });
   const code = await value(host, '#lobby-code');
   await guest.bringToFront();
@@ -29,13 +29,13 @@ try {
   assert.equal(await value(host, '#match-disc-count'), '2');
   assert.equal(await value(guest, '#match-disc-count'), '2');
   assert.equal(await guest.$eval('#match-disc-choices', (e) => e.hidden), true);
-  assert.equal(await host.$eval('#lobby-content', (e) => e.inert), true);
+  assert.equal(await host.$eval('#s-lobby', (e) => e.inert), true);
   await host.tap('#match-disc-choices button:nth-child(5)');
   await guest.waitForFunction(() => document.querySelector('#match-disc-count').textContent === '5', { polling: 50 });
   await host.waitForFunction(() => document.querySelector('#match-disc-choices button[aria-pressed=true]').textContent === '5');
   if (process.env.SS_FRISBEE_SHOT) await host.screenshot({ path: `${process.env.SS_FRISBEE_SHOT}-settings.png` });
   await host.keyboard.press('Escape');
-  assert.equal(await host.$eval('#lobby-content', (e) => e.inert), false);
+  assert.equal(await host.$eval('#s-lobby', (e) => e.inert), false);
   await host.tap('#btn-start');
   await host.waitForFunction(() => window.__S.ph === 'playing');
   await guest.waitForFunction(() => window.__S.ph === 'playing', { polling: 50 });

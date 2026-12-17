@@ -6,7 +6,7 @@ const p = await b.newPage(); p.on('pageerror', (e) => console.log('PAGEERROR', e
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const snap = async (n) => { await p.screenshot({ path: `${out}/${n}.png` }); console.log('shot', n); };
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
-await p.click('#btn-create'); await wait(300); await p.click('#btn-join-admin'); await wait(400);
+await p.click('#btn-multi'); await p.click('#btn-create'); await wait(300); await p.click('#btn-join-admin'); await wait(400);
 if ((await p.evaluate(() => window.__S.team)) !== 'red') { await p.click('#btn-switch'); await wait(300); }
 for (let i = 0; i < 5; i++) { await p.click('#btn-bot'); await wait(80); }
 await p.click('#btn-start');

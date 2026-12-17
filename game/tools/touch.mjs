@@ -9,6 +9,7 @@ const cdp = await p.createCDPSession();
 const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
 const rect = (sel) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+await p.tap('#btn-multi');
 let c = await rect('#btn-create'); await touch('touchStart', [c]); await touch('touchEnd', []); await wait(400);
 c = await rect('#btn-join-admin'); await touch('touchStart', [c]); await touch('touchEnd', []); await wait(400);
 if ((await p.evaluate(() => window.__S.team)) !== 'red') { c = await rect('#btn-switch'); await touch('touchStart', [c]); await touch('touchEnd', []); await wait(300); }

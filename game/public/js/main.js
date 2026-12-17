@@ -1,4 +1,4 @@
-import { C } from '/shared/constants.js';
+import { C, validFrisbeeCount, validTeamLimits } from '/shared/constants.js';
 import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
@@ -17,10 +17,22 @@ if (params.has('dev')) document.body.classList.add('dev');
 const S = {
   ws: null, you: null, code: null, admin: false, team: null, lobby: null, lobbyAt: 0,
   snaps: [], ph: '', intro: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
-  prevCount: 0, pendingName: '', reconnect: 0, practice: null, cf: {}, coachI: -1, coachDone: false,
+  prevCount: 0, pendingName: '', reconnect: 0, solo: false, practice: null, cf: {}, coachI: -1, coachDone: false,
 };
 const R = new Renderer(cv, $('#over'));
 const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
+
+const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, min: C.MIN_TEAM, max: C.MAX_TEAM };
+try {
+  const saved = JSON.parse(localStorage.getItem('ss_match_defaults'));
+  if (validFrisbeeCount(saved?.frisbeeCount)) homeSettings.frisbeeCount = saved.frisbeeCount;
+  if (validTeamLimits(saved?.min, saved?.max)) { homeSettings.min = saved.min; homeSettings.max = saved.max; }
+} catch { /* Keep valid defaults if storage is unavailable. */ }
+function saveHomeSettings(changes) {
+  Object.assign(homeSettings, changes);
+  try { localStorage.setItem('ss_match_defaults', JSON.stringify(homeSettings)); } catch { }
+  paintSettings();
+}
 
 // ------------------------------------------------------------------ helpers
 const ADJ = ['Frosty', 'Snowy', 'Icy', 'Chilly', 'Polar', 'Arctic', 'Glacier', 'Frozen', 'Misty', 'Sparkly', 'Cozy', 'Brave'];
@@ -35,7 +47,8 @@ function toast(msg) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</s
 function show(id) {
   if (id !== S.screen && gamePanel) setGamePanel(null);
   S.screen = id;
-  if (id === 'game') keepAwake(); else camera.recenter();
+  if (id === 'game') keepAwake();
+  else { camera.recenter(); if (wake) { wake.release().catch(() => {}); wake = null; } }
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   document.body.classList.toggle('ingame', id === 'game');
   if (id !== 'game') { document.body.classList.remove('cd'); sfx.music(id === 's-final' ? 'off' : 'menu'); sfx.ambient(null); sfx.charge(null); sfx.hold(null); sfx.muffle(false); A.amb = null; A.mode = ''; }
@@ -55,20 +68,32 @@ addEventListener('resize', fit); fit();
 
 // ------------------------------------------------------------------ network
 function send(o) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); }
+let soloStartTimer = null, reconnectTimer = null;
+const sendSolo = () => send({ t: 'solo', frisbeeCount: homeSettings.frisbeeCount });
+function finishSoloStart(message = '') {
+  clearTimeout(soloStartTimer); soloStartTimer = null;
+  $('#btn-solo').disabled = $('#btn-multi').disabled = false;
+  $('#solo-status').textContent = message;
+}
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   S.ws = ws;
   ws.onopen = () => {
+    if (S.ws !== ws) return;
     $('#conn').style.display = 'none'; $('#away').style.display = 'none'; S.reconnect = 0;
     const sess = JSON.parse(sessionStorage.getItem('ss_sess') || 'null');
-    if (sess && (S.you || !S.started)) { S.resuming = true; send({ t: 'join', name: sess.name, code: sess.code }); }
+    if (sess && (S.you || !S.started)) {
+      S.resuming = sess.soloId ? 'solo' : 'multi';
+      send(sess.soloId ? { t: 'resumeSolo', id: sess.soloId } : { t: 'join', name: sess.name, code: sess.code });
+    } else if (soloStartTimer !== null) sendSolo();
     S.started = true;
   };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  ws.onmessage = (e) => { if (S.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
+    if (soloStartTimer !== null) finishSoloStart('Could not connect. Please try again.');
     if (S.screen === 'game') $('#away').style.display = 'block'; else $('#conn').style.display = 'block';
-    setTimeout(connect, Math.min(3000, 500 + 500 * (S.reconnect++)));
+    reconnectTimer = setTimeout(connect, Math.min(3000, 500 + 500 * (S.reconnect++)));
   };
 }
 
@@ -76,11 +101,13 @@ function onMsg(m) {
   switch (m.t) {
     case 'created': S.pendingName = m.name; S.pendingCode = m.code; $('#created-name').value = m.name; $('#created-code').value = m.code; show('s-created'); break;
     case 'joined':
-      S.you = m.you; S.code = m.code; S.admin = m.admin; S.team = m.team; S.resuming = false; S.ph = m.phase === 'lobby' ? 'lobby' : '';
+      finishSoloStart();
+      S.you = m.you; S.code = m.code ?? null; S.admin = m.admin; S.team = m.team; S.solo = !!m.soloId;
+      S.resuming = false; S.ph = m.phase === 'lobby' ? 'lobby' : '';
       R.reactions.clear();
       setPractice(m.practice || null);
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
-      else sessionStorage.setItem('ss_sess', JSON.stringify({ name: m.you, code: m.code }));
+      else sessionStorage.setItem('ss_sess', JSON.stringify(m.soloId ? { soloId: m.soloId } : { name: m.you, code: m.code }));
       break;
     case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.lobbyAt = performance.now(); S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
@@ -105,8 +132,14 @@ function onMsg(m) {
 }
 
 function onError(m) {
-  if (S.resuming) { S.resuming = false; sessionStorage.removeItem('ss_sess'); S.you = null; if (S.screen === '') show('s-create'); return; }
-  if (m.field === 'frisbeeCount' && gamePanel === settings) {
+  if (m.field === 'solo') return finishSoloStart(m.msg);
+  if (S.resuming) {
+    const solo = S.resuming === 'solo'; S.resuming = false;
+    if (solo) { goHome(); toast(m.msg); }
+    else { sessionStorage.removeItem('ss_sess'); S.you = null; }
+    return;
+  }
+  if ((m.field === 'frisbeeCount' || m.field === 'teamLimits') && gamePanel === settings) {
     const status = $('#match-settings-error'); status.textContent = m.msg; status.hidden = false;
   } else if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
   else if (m.field === 'code') { $('#err-join-code').textContent = m.msg; $('#in-join-code').parentElement.classList.add('err'); }
@@ -326,15 +359,17 @@ function roleHint(m) {
   if (role === 'striker') showHint('Stack <b>7 → 1</b> · Dodge double-arrow frisbees', 5000);
   else if (role === 'defender') showHint(`Aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or arrows'}</b> · Stay outside the circle`, 5000);
 }
-const gear = $('#tb-settings'), lobbyGear = $('#btn-match-settings');
+const settingsButtons = [$('#tb-settings'), $('#btn-match-settings'), $('#btn-home-settings')];
 const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
 const discChoices = $('#match-disc-choices'), discOptions = [];
-let gamePanel = null, settingsTrigger = gear;
+const teamSetting = $('#team-setting'), teamSteppers = $$('#team-setting button');
+let gamePanel = null, settingsTrigger = settingsButtons[0], leaveTrigger = null;
 function setGamePanel(panel, focus) {
   gamePanel?.classList.remove('on');
   gamePanel = panel;
-  for (const btn of [gear, lobbyGear]) btn.setAttribute('aria-expanded', String(panel === settings && btn === settingsTrigger));
-  $('#hud').inert = $('#lobby-content').inert = !!panel;
+  for (const btn of settingsButtons) btn.setAttribute('aria-expanded', String(panel === settings && btn === settingsTrigger));
+  const backdrop = document.getElementById(S.screen === 'game' ? 'hud' : S.screen);
+  if (backdrop) backdrop.inert = !!panel;
   blockGameInput(!!panel);
   if (panel) camera.cancel();
   panel?.classList.add('on');
@@ -345,41 +380,75 @@ const resumeGame = () => setGamePanel(null, settingsTrigger);
 const soundBtn = $('#tb-sound');
 function paintSound() {
   soundBtn.setAttribute('aria-pressed', String(!isMuted()));
-  $('#tb-sound-state').textContent = isMuted() ? 'Off' : 'On';
+  soundBtn.querySelector('use').setAttribute('href', isMuted() ? '#i-mute' : '#i-sound');
+  setText('#tb-sound-state', isMuted() ? 'Off' : 'On');
 }
 paintSound();
 function paintSettings() {
-  const lobby = S.screen === 's-lobby';
+  const home = S.screen === 's-home', lobby = S.screen === 's-lobby';
   const active = S.matchFrisbees ?? S.snaps.at(-1)?.fr.length ?? C.FRISBEES_DEFAULT;
-  const next = S.frisbeeCount ?? C.FRISBEES_DEFAULT;
-  setText('#match-disc-count', lobby ? next : active);
-  discChoices.hidden = !S.admin || !!S.practice;
+  const next = home ? homeSettings.frisbeeCount : S.frisbeeCount ?? C.FRISBEES_DEFAULT;
+  setText('#match-disc-count', home || lobby ? next : active);
+  discChoices.hidden = !(home || S.admin) || !!S.practice;
   discOptions.forEach((option, i) => option.setAttribute('aria-pressed', String(i + C.FRISBEES_MIN === next)));
-  setText('#match-disc-note', S.practice ? 'Practice uses its own fixed count.' : lobby
+  setText('#match-disc-note', home ? 'For new solo matches and multiplayer rooms you create.' : S.practice
+    ? 'Practice uses its own fixed count.' : lobby
     ? (S.admin ? `Applies to all three rounds · default ${C.FRISBEES_DEFAULT}` : 'The Admin can change this before starting.')
     : `Next match: ${next} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+  setText('#tb-leave span', home ? 'Exit game' : 'Leave game');
+  const L = home ? homeSettings : lobby ? S.lobby : null;
+  teamSetting.hidden = !L;
+  settings.classList.toggle('team-settings', !!L);
+  if (!L) return;
+  setText('#team-min', L.min); setText('#team-max', L.max);
+  setText('#team-limit-note', home ? `Multiplayer rooms you host · Solo stays ${C.SOLO_TEAM_SIZE} vs ${C.SOLO_TEAM_SIZE}`
+    : S.admin ? 'Limits apply to both teams.' : 'Team limits are set by the host.');
+  const largest = home ? 0 : Math.max(...['red', 'blue'].map((t) => L.players.filter((p) => p.team === t).length));
+  for (const btn of teamSteppers) {
+    const { limit, step } = btn.dataset;
+    const value = L[limit] + Number(step);
+    btn.hidden = !(home || S.admin);
+    btn.disabled = limit === 'min' ? !validTeamLimits(value, L.max) : !validTeamLimits(L.min, value) || value < largest;
+  }
+}
+for (const btn of teamSteppers) {
+  btn.onclick = () => {
+    const home = S.screen === 's-home', L = home ? homeSettings : S.lobby;
+    if (!home && (S.screen !== 's-lobby' || !S.admin || !L)) return;
+    $('#match-settings-error').hidden = true;
+    const limits = { min: L.min, max: L.max };
+    limits[btn.dataset.limit] += Number(btn.dataset.step);
+    sfx.click();
+    if (home) return saveHomeSettings(limits);
+    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'teamLimits', msg: 'Reconnecting. Please try again.' });
+    send({ t: 'teamLimits', ...limits });
+  };
 }
 for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
   const option = el('button', '', count);
   option.type = 'button';
   option.onclick = () => {
     $('#match-settings-error').hidden = true;
+    sfx.click();
+    if (S.screen === 's-home') return saveHomeSettings({ frisbeeCount: count });
     if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'frisbeeCount', msg: 'Reconnecting. Please try again.' });
-    sfx.click(); send({ t: 'frisbeeCount', count });
+    send({ t: 'frisbeeCount', count });
   };
   discOptions.push(option); discChoices.appendChild(option);
 }
-gear.onclick = lobbyGear.onclick = (e) => {
+for (const btn of settingsButtons) btn.onclick = (e) => {
   unlock(); sfx.click();
   settingsTrigger = e.currentTarget;
   $('#match-settings-error').hidden = true;
   setGamePanel(settings, soundBtn);
 };
-$('#tb-close').onclick = $('#help-resume').onclick = $('#lv-stay').onclick = resumeGame;
+$('#tb-close').onclick = $('#help-resume').onclick = resumeGame;
 settings.onclick = (e) => { if (e.target === settings) resumeGame(e); };
 soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); sfx.click(); };
 $('#tb-help').onclick = () => {
-  setText('#help-note', S.screen === 's-lobby' ? 'Read the controls before starting.' : 'The game keeps going while Help is open.');
+  const playing = S.screen === 'game';
+  setText('#help-note', playing ? 'The game keeps going while Help is open.' : 'Read the controls before starting.');
+  setText('#help-resume', playing ? 'RESUME' : 'CLOSE');
   setGamePanel(controls, $('#help-back'));
 };
 $('#help-back').onclick = () => setGamePanel(settings, $('#tb-help'));
@@ -388,7 +457,8 @@ const fullscreen = () => d.fullscreenElement || d.webkitFullscreenElement;
 function paintFullscreen() {
   const supported = d.fullscreenEnabled || d.webkitFullscreenEnabled;
   fsBtn.disabled = !supported;
-  fsBtn.textContent = !supported ? 'Full screen unavailable' : fullscreen() ? 'Exit full screen' : 'Full screen';
+  fsBtn.querySelector('use').setAttribute('href', fullscreen() ? '#i-shrink' : '#i-full');
+  setText('#tb-full span', !supported ? 'Full screen unavailable' : fullscreen() ? 'Exit full screen' : 'Full screen');
 }
 d.addEventListener('fullscreenchange', paintFullscreen);
 d.addEventListener('webkitfullscreenchange', paintFullscreen);
@@ -399,19 +469,42 @@ fsBtn.onclick = async () => {
     else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
   } catch { toast('Full screen is not available'); }
 };
-$('#tb-leave').onclick = () => {
+const settingsLeave = $('#tb-leave');
+function exitGame() {
+  clearTimeout(reconnectTimer);
+  finishSoloStart();
+  send({ t: 'leave' });
+  const ws = S.ws; S.ws = null; ws?.close();
+  sessionStorage.removeItem('ss_sess');
+  sfx.music('off');
+  window.close();
+  // Browsers may block closing a tab they opened. Leave the game page itself in that case.
+  if (!window.closed) location.replace('about:blank');
+}
+$('#btn-exit').onclick = exitGame;
+function confirmLeave(e) {
+  if (S.screen === 's-home') return exitGame();
+  unlock(); sfx.click();
+  leaveTrigger = e.currentTarget;
   const lobby = S.screen === 's-lobby';
-  $('#leave-title').textContent = S.practice ? 'Stop practising?' : lobby ? 'Leave this lobby?' : 'Leave this match?';
-  $('#leave-box .ms').textContent = S.practice ? 'You can start again any time.' : lobby ? 'You will return to the home screen.' : 'Your team plays on without you.';
+  setText('#leave-title', S.practice ? 'Stop practising?' : lobby ? 'Leave this lobby?' : 'Leave this match?');
+  setText('#leave-box .ms', S.practice || S.solo || lobby
+    ? 'You will return to the main menu.' : 'You will return to the main menu. Your team plays on without you.');
   setGamePanel(leave, $('#lv-stay'));
-};
+}
+for (const btn of [settingsLeave, ...$$('[data-exit]')]) btn.onclick = confirmLeave;
+function cancelLeave() {
+  if (leaveTrigger === settingsLeave) setGamePanel(settings, settingsLeave);
+  else setGamePanel(null, leaveTrigger);
+}
+$('#lv-stay').onclick = cancelLeave;
 $('#lv-go').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
 addEventListener('keydown', (e) => {
   if (!gamePanel) return;
   if (e.key === 'Escape') {
     e.preventDefault();
     if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
-    else if (gamePanel === leave) setGamePanel(settings, $('#tb-leave'));
+    else if (gamePanel === leave) cancelLeave();
     else resumeGame();
   } else if (e.key === 'Tab') {
     const buttons = [...gamePanel.querySelectorAll('button')].filter((btn) => !btn.disabled && btn.offsetWidth);
@@ -423,7 +516,14 @@ addEventListener('keydown', (e) => {
   }
 });
 let wake = null;   // keep the phone screen on while playing
-async function keepAwake() { try { if (navigator.wakeLock && S.screen === 'game' && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch { } }
+async function keepAwake() {
+  try {
+    if (!navigator.wakeLock || S.screen !== 'game' || wake) return;
+    const lock = await navigator.wakeLock.request('screen');
+    if (S.screen !== 'game' || wake) return await lock.release();
+    wake = lock; lock.addEventListener('release', () => { if (wake === lock) wake = null; });
+  } catch { }
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 
 
@@ -504,13 +604,11 @@ function practiceBox(kind, m) {
 }
 function practiceEnd(m) { R.setTarget(null); $('#coach').classList.remove('show'); setTimeout(() => practiceBox(m.reason === 'built' ? 'built' : m.reason === 'freeze' ? 'freeze' : 'over', m), 700); }
 function startPractice(role) {
-  const name = S.you || $('#in-create-name').value;
+  const name = S.you;
   if (S.you) send({ t: 'leave' });
   S.you = null; S.snaps = []; S.ph = '';
   send({ t: 'practice', role, name });
 }
-$('#btn-prac-s').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; startPractice('striker'); };
-$('#btn-prac-d').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; startPractice('defender'); };
 $('#pr-go').onclick = () => { sfx.click(); if ($('#pr-go').dataset.kind === 'goal') $('#pr-box').classList.remove('on'); else startPractice(S.practice); };
 $('#pr-other').onclick = () => { sfx.click(); startPractice($('#pr-other').dataset.role); };
 $('#pr-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
@@ -526,10 +624,40 @@ bindEdit('in-create-name'); bindEdit('in-join-name');
 $('#in-create-name').value = randomName(); $('#in-join-name').value = randomName();
 $('#in-join-code').addEventListener('input', () => { $('#err-join-code').textContent = ''; $('#in-join-code').parentElement.classList.remove('err'); });
 $('#in-join-name').addEventListener('input', () => { $('#err-join-name').textContent = ''; $('#in-join-name').parentElement.classList.remove('err'); });
-$('#btn-create').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; send({ t: 'create', name: $('#in-create-name').value }); };
+$('#btn-solo').onclick = () => {
+  unlock(); sfx.click();
+  $('#btn-solo').disabled = $('#btn-multi').disabled = true;
+  $('#solo-status').textContent = 'Starting your match…';
+  soloStartTimer = setTimeout(() => finishSoloStart('No response from the game server. Please try again.'), 5000);
+  if (S.ws?.readyState === WebSocket.OPEN && !S.resuming) sendSolo();
+};
+$('#btn-multi').onclick = () => { unlock(); sfx.click(); finishSoloStart(); show('s-create'); };
+$('#btn-mode-back').onclick = () => { sfx.click(); show('s-home'); };
+$('#btn-create').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; send({ t: 'create', name: $('#in-create-name').value, ...homeSettings }); };
 $('#btn-havecode').onclick = () => { unlock(); sfx.click(); show('s-join'); };
 $('#btn-join-back').onclick = () => { sfx.click(); show('s-create'); };
-$('#btn-copy').onclick = async () => { try { await navigator.clipboard.writeText($('#created-code').value); } catch { const i = $('#created-code'); i.readOnly = false; i.select(); document.execCommand('copy'); i.readOnly = true; } toast('Code copied!'); $('#toast span').style.background = '#1f9a52'; };
+async function copyCode(code, input) {
+  let copied = false;
+  try { await navigator.clipboard.writeText(code); copied = true; }
+  catch {
+    // Fall back to selecting the code on non-secure origins, such as a LAN playtest.
+    const active = document.activeElement;
+    const select = input || el('textarea');
+    if (!input) {
+      select.value = code; select.readOnly = true;
+      select.style.cssText = 'position:absolute;top:0;left:0;opacity:0;pointer-events:none';
+      stage.appendChild(select);
+    }
+    select.select();
+    try { copied = document.execCommand('copy'); }
+    catch { /* Leave the code visible so it can still be shared manually. */ }
+    finally { if (!input) select.remove(); active?.focus(); }
+  }
+  toast(copied ? 'Code copied!' : 'Could not copy the game code');
+  if (copied) $('#toast span').style.background = '#1f9a52';
+}
+$('#btn-copy').onclick = () => copyCode($('#created-code').value, $('#created-code'));
+$('#code-chip').onclick = () => copyCode($('#lobby-code').textContent);
 $('#btn-join-admin').onclick = () => { unlock(); sfx.click(); send({ t: 'join', name: S.pendingName, code: S.pendingCode }); };
 $('#btn-join').onclick = () => {
   unlock(); sfx.click();
@@ -550,29 +678,37 @@ $('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };
 $('#btn-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
 if (params.get('code')) { $('#in-join-code').value = params.get('code').toUpperCase(); }
 function goHome() {
-  sessionStorage.removeItem('ss_sess'); S.you = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false;
+  sessionStorage.removeItem('ss_sess'); S.you = null; S.code = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; S.solo = false; S.resuming = false;
   S.frisbeeCount = S.matchFrisbees = null; setPractice(null);
   $('#in-create-name').value = randomName(); $('#in-join-name').value = randomName();
-  show(params.get('code') ? 's-join' : 's-create');
+  show('s-home');
 }
 
 // ------------------------------------------------------------------ lobby
-function headImg(team) { return `<img src="/assets/${team}/head.png" alt="">`; }
 function renderLobby() {
   const L = S.lobby; if (!L) return;
   $('#lobby-code').textContent = L.code;
+  $('#code-chip').setAttribute('aria-label', `Copy game code ${L.code}`);
   for (const t of ['red', 'blue']) {
     const list = L.players.filter((p) => p.team === t);
     $('#cnt-' + t).textContent = `${list.length} / ${L.max}`;
-    const rows = $('#rows-' + t); rows.innerHTML = '';
-    const rh = list.length > 4 ? Math.floor((469 - 90 - 12 - 10 * (list.length - 1)) / list.length) : 79;
-    list.forEach((p) => {
-      const r = el('div', 'prow' + (p.name === S.you ? ' me' : ''), `<div class="av">${headImg(t)}</div><div class="nm">${esc(p.name)}</div>${p.admin ? '<div class="adm"><img src="/assets/icons/crown.png" alt="">Admin</div>' : ''}`);
-      r.style.height = rh + 'px'; rows.appendChild(r);
+    const slots = list.map((p) => {
+      const me = p.name === S.you;
+      const tag = [me && 'You', p.admin && 'Host', p.bot && 'Bot'].filter(Boolean).join(' · ');
+      return el('li', `lineup-slot${me ? ' me' : ''}`, `
+        <div class="slot-stage"><img src="/assets/${t}/${p.admin ? 'cheer' : 'idle'}.png" alt="">${p.admin ? '<img class="host-crown" src="/assets/icons/crown.png" alt="">' : ''}</div>
+        <div class="slot-name" title="${esc(p.name)}">${esc(p.name)}</div>
+        ${tag ? `<small class="slot-tag">${tag}</small>` : ''}`);
     });
+    while (slots.length < L.max) {
+      const empty = el('li', 'lineup-slot vacant', '<div class="slot-stage"><span>+</span></div><div class="slot-name">Open slot</div>');
+      empty.setAttribute('aria-hidden', 'true'); slots.push(empty);
+    }
+    $('#rows-' + t).replaceChildren(...slots);
   }
-  const isAdmin = !!(L.players.find((p) => p.name === S.you) || {}).admin;
-  $('#btn-start').style.display = isAdmin ? 'block' : 'none'; $('#lobby-wait').style.display = isAdmin ? 'none' : 'block';
+  $('#btn-start').hidden = !S.admin;
+  $('#lobby-wait').hidden = S.admin;
+  setText('#lobby-min', `At least ${L.min} player${L.min === 1 ? '' : 's'} per team to start`);
   if (gamePanel === settings) paintSettings();
   tickLobby();
 }
@@ -580,9 +716,10 @@ function tickLobby() {
   const L = S.lobby; if (!L || S.screen !== 's-lobby') return;
   const me = L.players.find((p) => p.name === S.you); if (!me) return;
   const left = Math.max(0, me.sw - (performance.now() - S.lobbyAt) / 1000);
-  $('#sw-time').textContent = Math.ceil(left) + 's';
+  setText('#sw-time', `${Math.ceil(left)}s`);
   $('#sw-arc').style.strokeDashoffset = String(100 - 100 * left / C.SWITCH_WINDOW);
-  $('#btn-switch').disabled = left <= 0; $('#sw-ring').style.opacity = left <= 0 ? 0.55 : 1;
+  $('#btn-switch').disabled = left <= 0;
+  setText('#sw-label', left > 0 ? 'Switch team' : 'Teams locked');
 }
 setInterval(tickLobby, 100);
 
@@ -600,6 +737,7 @@ function renderIntro() {
   rb.innerHTML = m.kind === 'swap' ? '<i>⇄</i>TEAMS SWAP!' : '<i>🎲</i>PICKED BY CHANCE';
   for (const t of ['red', 'blue']) {
     const card = $('#rc-' + t), role = m.roles[t], art = card.querySelector('.art');
+    card.querySelector('.rh').textContent = `${t.toUpperCase()} Team${S.solo && t === S.team ? ' · YOU' : ''}`;
     card.querySelector('.rn').textContent = ROLE[role].name; card.querySelector('.rd').innerHTML = ROLE[role].desc;
     const rp = card.querySelector('.rp'); rp.style.display = m.kind === 'first' ? 'none' : 'block'; rp.innerHTML = `<i></i>${m.counts[t]} players`;
     art.innerHTML = '<div class="rays"></div>';
@@ -779,7 +917,7 @@ function devInfo(V) {
 loadAssets((p) => { $('#conn').style.display = 'block'; $('#conn').textContent = `Loading… ${Math.round(p * 100)}%`; }).then(() => {
   $('#conn').style.display = 'none'; $('#conn').textContent = 'Connecting…';
   if (MISSING.length) { console.warn('missing pictures', MISSING); toast('Some pictures did not load'); }
-  if (params.get('code')) show('s-join'); else show('s-create');
+  if (params.get('code')) show('s-join'); else show('s-home');
   connect();
   requestAnimationFrame(frame);
 });

@@ -1,5 +1,5 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
-import { C, OBSTACLES, FRISBEE_HIT_R } from '/shared/constants.js';
+import { C, OBSTACLES, FRISBEE_HIT_R, JOB } from '/shared/constants.js';
 import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
@@ -93,12 +93,18 @@ function groundCircle(ctx, x, y, radius) {
   ctx.closePath();
 }
 
+function guideRing(ctx, x, y, radius) {
+  groundCircle(ctx, x, y, radius);
+  ctx.lineWidth = 10; ctx.strokeStyle = INK; ctx.stroke();
+  ctx.lineWidth = 5; ctx.strokeStyle = GOLD; ctx.stroke();
+}
+
 export class Renderer {
   constructor(canvas, over) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.ov = over; this.octx = over.getContext('2d');          // second canvas ABOVE the controls (markers, arrows, mini map)
     this.dir = {}; this.pings = []; this.frPrev = []; this.pat = null;
-    this.parts = []; this.pops = []; this.flakes = []; this.reactions = new Map();
+    this.parts = []; this.pops = []; this.flakes = []; this.reactions = new Map(); this.steps = new Map();
     for (let i = 0; i < 28; i++) this.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
     this.wind = []; this.rain = [];
     this.shake = 0; this.flip = {}; this.lastNow = 0; this.cloud = 0;
@@ -130,18 +136,24 @@ export class Renderer {
     ctx.save(); ctx.beginPath(); ctx.rect(0, floorTop, W, H - floorTop); ctx.clip();
     this.floor(V, now);
     ctx.restore();
-    this.tg = null;
+    this.tg = seen(proj(0, 0), 300) ? this.towerGeom(V) : null;
+    if (V.ph !== 'playing' || !this.tg?.items.length) this.steps.clear();
     // Depth-sort scenery and actors; cull against the same horizon as the ice, not the old fixed projection row.
-    const ents = [], add = (wx, wy, f, m = 140) => {
+    const ents = [], add = (wx, wy, f, m = 140, depth = wy) => {
       const P = proj(wx, wy); if (!seen(P, m)) return;
-      ents.push({ y: wy, f, a: Math.max(0, Math.min(1, (P.y - horizon + 28) / 40)) });
+      ents.push({ y: depth, f, a: Math.max(0, Math.min(1, (P.y - horizon + 28) / 40)) });
     };
     DECOR.forEach((d) => add(d.x, d.y, () => this.decor(d), 260));
     OBSTACLES.forEach((o) => add(o.x, o.y + 0.01, () => this.obstacle(o), 200));
-    add(0, 0, () => this.tower(V, now), 300);
+    if (this.tg) add(0, 0, () => this.tower(V, now), 300);
     V.stones.forEach((s) => { s.y2 = s.y; add(s.x, s.y, () => this.looseStone(s, now), 80); });
     V.frisbees.forEach((f) => add(f.x, f.y, () => this.frisbee(f, now), 80));
-    V.players.forEach((p) => { if (p.on) add(p.x, p.y + 0.02, () => this.player(V, p, now), 100); });
+    V.players.forEach((p) => {
+      if (!p.on) { this.steps.delete(p.n); return; }
+      const step = this.builderStep(V, p, now, dt);
+      const feet = p.y + 0.02;
+      add(p.x, p.y, () => this.player(V, p, now, { step }), 100, step ? Math.max(0.02, feet) : feet);
+    });
     ents.sort((a, b) => a.y - b.y).forEach((e) => { ctx.globalAlpha = e.a; e.f(); ctx.globalAlpha = 1; });
     this.hiddenGlow(V, now);
     this.tags(V, now);
@@ -242,7 +254,8 @@ export class Renderer {
     const pw = rad(3.0, 0); ctx.drawImage(pad, P0.x - pw / 2, P0.y - pw * pad.height / pad.width * 0.62, pw, pw * pad.height / pad.width);
     const rr = C.RING_R, prog = Math.min(1, V.tower.ct / C.FINAL_STAND);
     ctx.save(); ctx.lineCap = 'butt';
-    const goalRing = V.guide?.target?.tower && onFloor(P0); // the highlighted placement boundary replaces the decorative ring
+    const goalRing = V.guide?.target?.tower && onFloor(P0); // keep the highlighted boundary behind the tower and its builders
+    if (goalRing) guideRing(ctx, 0, 0, rr + C.PLACE_SLACK);
     for (const [lw, col] of goalRing ? [] : [[16, 'rgba(255,200,60,.3)'], [8, prog > 0 ? '#fff2a8' : '#ffd24a']]) {
       ctx.lineWidth = lw; ctx.strokeStyle = col;
       for (let q = 0; q < 4; q++) {
@@ -288,12 +301,13 @@ export class Renderer {
     const top = out.length ? out[out.length - 1].y - out[out.length - 1].h : P0.y;
     return { items: out, x: P0.x, base: P0.y, top, w: out.length ? out[0].w : 0 };
   }
+  stoneCenter(V, s, now) {
+    return this.tg.x + (V.tower.wb ? Math.sin(now * 17 + s.i * 0.7) * 5.5 * (s.i + 1) / 7 : 0);
+  }
   tower(V, now) {
-    const ctx = this.ctx, g = this.towerGeom(V); this.tg = g;
-    const wob = V.tower.wb ? 1 : 0;
+    const ctx = this.ctx, g = this.tg;
     g.items.forEach((s) => {
-      const k = (s.i + 1) / 7, off = wob ? Math.sin(now * 17 + s.i * 0.7) * 5.5 * k : 0;
-      const x = g.x + off;
+      const x = this.stoneCenter(V, s, now);
       ctx.fillStyle = 'rgba(5,25,70,.25)'; if (s.i === 0) { ctx.beginPath(); ctx.ellipse(g.x, g.base + 4, s.w * 0.52, s.w * 0.14, 0, 0, 6.3); ctx.fill(); }
       ctx.drawImage(s.im, x - s.w / 2, s.y - s.h, s.w, s.h);
       if (s.i < g.items.length - 1) {   // the next stone hides the painted number: write it on the front rim
@@ -418,6 +432,29 @@ export class Renderer {
     return 'idle';
   }
 
+  // Stage an occluded builder on the top stone while they hold PLACE. The server
+  // position, collision, minimap and camera stay on the ice.
+  builderStep(V, p, now, dt) {
+    const g = this.tg, top = g?.items.at(-1), P = proj(p.x, p.y);
+    const old = this.steps.get(p.n);
+    const overlapping = top && p.y < -0.02 && P.y > g.top && P.y - BASE_H * P.s < g.base &&
+      Math.abs(P.x - g.x) < g.w * 0.5 + 16 * P.s;
+    const building = V.ph === 'playing' && p.fz <= 0 && p.j === JOB.place && p.pr > 0 && overlapping;
+    const support = building ? top : g?.items[old?.index];
+    const mix = reducedMotion.matches ? Number(!!building) : building
+      ? Math.min(1, (old?.mix ?? 0) + dt * 9)
+      : Math.max(0, (old?.mix ?? 0) - dt * 6);
+    if (!mix || !support || p.fz > 0 || V.ph !== 'playing') { this.steps.delete(p.n); return null; }
+    this.steps.set(p.n, { index: support.i, mix });
+    const center = this.stoneCenter(V, support, now), margin = support.w * 0.24;
+    const x = Math.min(center + margin, Math.max(center - margin, P.x));
+    const y = support.y - support.h * 0.76;
+    // If the tower is high enough to push the sprite offscreen, use foreground depth without lifting.
+    if (y < BASE_H * P.s + 48) return { x: P.x, y: P.y, contact: 0 };
+    const t = mix * mix * (3 - 2 * mix);
+    return { x: P.x + (x - P.x) * t, y: P.y + (y - P.y) * t, contact: t };
+  }
+
   player(V, p, now, opts = {}) {
     const ctx = this.ctx, P = proj(p.x, p.y), { pose, lift, tilt, stretch } = this.gestureFor(V, p, now);
     const im = IMG[`${p.tm}/${pose}.png`];
@@ -430,7 +467,8 @@ export class Renderer {
     this.dir[p.n] = dir; const fl = dir < 0;
     const bob = -lift * P.s;
     const visualH = h * stretch, lean = fl ? -tilt : tilt;
-    p.sx = P.x; p.sy = P.y; p.hh = visualH; p.sw = w;
+    const step = opts.step, sx = step?.x ?? P.x, sy = step?.y ?? P.y;
+    p.sx = sx; p.sy = sy; p.hh = visualH; p.sw = w; p.onStone = !!step;
     ctx.save();
     if (p.fz > 0) {
       const blockH = Math.max(h * 1.14, BASE_H * P.s);
@@ -443,13 +481,17 @@ export class Renderer {
       this.thawRing(V, p, now);
       return;
     }
-    ctx.translate(P.x, P.y + bob);
+    if (step?.contact > 0) {
+      ctx.fillStyle = `rgba(21,22,30,${.36 * step.contact})`;
+      ctx.beginPath(); ctx.ellipse(sx, sy, w * .29, w * .08, 0, 0, 6.3); ctx.fill();
+    }
+    ctx.translate(sx, sy + bob * (1 - (step?.contact ?? 0)));
     if (opts.glow) { ctx.shadowColor = '#9fefff'; ctx.shadowBlur = 18; ctx.globalAlpha = .7; }
     ctx.rotate(lean); ctx.scale(fl ? -1 : 1, stretch);
     const ox = pose === 'kick' ? w * 0.06 : 0;
     ctx.drawImage(im, -w / 2 + ox, -h, w, h);
     if (!opts.glow) {
-      p.top = P.y - visualH + bob;
+      p.top = sy - visualH + bob * (1 - (step?.contact ?? 0));
       if (p.c) {   // keep the stone in the character's hands through every pose
         const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
         ctx.drawImage(sim, -sw / 2 + w * .02, -h - shh * .55 + sc * 14, sw, shh);
@@ -460,15 +502,15 @@ export class Renderer {
     if (opts.glow) return;
     // snail when stuck in a puddle
     if (V.puddles.some((q) => hyp(q.x - p.x, q.y - p.y) < q.r * 0.9)) {
-      const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, P.x + w * 0.28, P.y - h * 0.9, z, z * sn.height / sn.width);
+      const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, sx + w * 0.28, sy - h * 0.9, z, z * sn.height / sn.width);
     }
     // progress ring for hold actions
     if (p.pr > 0.01 && p.pr < 1) {
       const rx = rad(0.58, p.y), ry = rx * 0.4;
       ctx.save(); ctx.lineWidth = 6; ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
-      ctx.strokeStyle = p.j === 5 ? '#29b6f6' : '#ffe14a';
-      ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + p.pr * 6.283); ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = 'rgba(10,30,70,.5)'; ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, 0, 0, 6.3); ctx.stroke();
+      ctx.strokeStyle = p.j === JOB.thaw ? '#29b6f6' : '#ffe14a';
+      ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + p.pr * 6.283); ctx.stroke(); ctx.restore();
     }
   }
 
@@ -490,7 +532,7 @@ export class Renderer {
   }
   thawRing(V, p, now) {
     const ctx = this.ctx; let prog = 0;
-    for (const q of V.players) if (q.j === 5 && q.tm === p.tm && q !== p && hyp(q.x - p.x, q.y - p.y) < 2.1) prog = Math.max(prog, q.pr);
+    for (const q of V.players) if (q.j === JOB.thaw && q.tm === p.tm && q !== p && hyp(q.x - p.x, q.y - p.y) < 2.1) prog = Math.max(prog, q.pr);
     const P = proj(p.x, p.y), rx = rad(0.66, p.y), ry = rx * 0.4;
     ctx.save(); ctx.lineWidth = 7; ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(210,245,255,.55)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
@@ -501,7 +543,7 @@ export class Renderer {
   hiddenGlow(V, now) {   // a player hiding behind the tower gets a glow so everyone can see him
     const g = this.tg; if (!g || !g.items.length) return;
     for (const p of V.players) {
-      if (!p.on || p.fz > 0 || p.y >= 0.02 || Math.abs(p.x) > 1.7) continue;
+      if (!p.on || p.onStone || p.fz > 0 || p.y >= 0.02 || Math.abs(p.x) > 1.7) continue;
       const P = proj(p.x, p.y), hh = p.hh || 150;
       if (P.y - hh < g.base && P.y > g.top && Math.abs(P.x - g.x) < g.w * 0.75) this.player(V, p, now, { glow: true });
     }
@@ -516,7 +558,7 @@ export class Renderer {
       if (p.shl > 0 && p.fz <= 0) {   // shield bubble (flickers during the last second)
         const left = p.shl, h = p.hh || 110, r = Math.max(h * 0.62, 40);
         let a = 1; if (left < C.SHIELD_FLICKER) a = 0.35 + 0.65 * Math.abs(Math.sin(now * 22));
-        ctx.save(); ctx.globalAlpha = a; ctx.translate(P.x, P.y - h * 0.48);
+        ctx.save(); ctx.globalAlpha = a; ctx.translate(p.sx, p.sy - h * 0.48);
         const g = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r); g.addColorStop(0, 'rgba(150,230,255,.05)'); g.addColorStop(0.8, 'rgba(140,225,255,.28)'); g.addColorStop(1, 'rgba(210,250,255,.75)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.8, r, 0, 0, 6.3); ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 3; ctx.stroke();
@@ -527,7 +569,7 @@ export class Renderer {
       const label = p.n.length > 10 ? p.n.slice(0, 9) + '…' : p.n;
       const fs = Math.round(13 + 3 * P.s);
       ctx.font = `800 ${fs}px Baloo, sans-serif`; const tw = ctx.measureText(label).width + 22, th = fs + 8;
-      ctx.save(); ctx.translate(P.x, top);
+      ctx.save(); ctx.translate(p.sx, top);
       const g = ctx.createLinearGradient(0, -th, 0, 0);
       if (p.tm === 'red') { g.addColorStop(0, '#f0584c'); g.addColorStop(1, '#b3201c'); } else { g.addColorStop(0, '#4aa0f5'); g.addColorStop(1, '#1b5fc9'); }
       ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
@@ -676,11 +718,9 @@ export class Renderer {
     if (!onFloor(P)) return;
     const c = this.octx;
     c.save(); c.lineJoin = 'round';
-    groundCircle(c, target.x, target.y, target.tower ? C.RING_R + C.PLACE_SLACK : 0.74);
-    c.lineWidth = 10; c.strokeStyle = INK; c.stroke();
-    c.lineWidth = 5; c.strokeStyle = GOLD; c.stroke();
+    if (!target.tower) guideRing(c, target.x, target.y, 0.74);
     if (!target.tower || hyp(V.me.x, V.me.y) > C.RING_R + C.PLACE_SLACK) {
-      const top = target.tower ? this.towerGeom(V).top - 22 : P.y - 24;
+      const top = target.tower ? (this.tg?.top ?? P.y) - 22 : P.y - 24;
       this.goalTag(target.label, Math.min(W - 76, Math.max(76, P.x)), Math.max(84, top - 26), true);
     }
     c.restore();

@@ -1,25 +1,28 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
-import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R } from '../shared/constants.js';
-import { botThink } from './bots.js';
+import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamLimits } from '../shared/constants.js';
+import { botThink, planSoloBots } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const hyp = Math.hypot;
 const r2 = (v) => Math.round(v * 100) / 100;
 const other = (t) => (t === RED ? BLUE : RED);
+const BOT_NAMES = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
 // Defender lesson: keep the fetch-and-build routes on the same open side as the learner.
 const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
-export const JOB = { none: 0, pickup: 1, drop: 2, place: 3, takeoff: 4, thaw: 5 };
 
 export class Room {
-  constructor(code) {
+  constructor(code, { frisbeeCount, min, max } = {}) {
     this.code = code;
     this.players = new Map();       // lower-case name -> player
     this.phase = 'lobby';           // lobby | intro | countdown | playing | ending | roundEnd | final
     this.phaseT = 0;
     this.round = 0;
     this.firstStriker = null;
-    this.frisbeeCount = this.matchFrisbees = C.FRISBEES_DEFAULT;
+    this.frisbeeCount = this.matchFrisbees = validFrisbeeCount(frisbeeCount) ? frisbeeCount : C.FRISBEES_DEFAULT;
+    const validLimits = validTeamLimits(min, max);
+    this.minTeam = validLimits ? min : C.MIN_TEAM;
+    this.maxTeam = validLimits ? max : C.MAX_TEAM;
     this.roles = { red: 'striker', blue: 'defender' };
     this.results = [];
     this.lastActive = Date.now();
@@ -28,7 +31,8 @@ export class Room {
     this.w = null;
     this.final = null;
     this.endReason = '';
-    this.practice = null;       // 'striker' | 'defender' when this is a one-player practice room (no clock, gentle bots)
+    this.practice = null;       // legacy one-role lesson (no clock, gentle bots)
+    this.solo = false;          // private match with one human and regular bots filling both teams
   }
 
   // ------------------------------------------------------------------ lobby
@@ -40,9 +44,8 @@ export class Room {
 
   addPlayer(name, { admin = false, bot = false } = {}) {
     const r = this.list(RED).length, b = this.list(BLUE).length;
-    let team = r < b ? RED : b < r ? BLUE : (Math.random() < 0.5 ? RED : BLUE);
-    if (this.list(team).length >= C.MAX_TEAM) team = other(team);
-    if (this.list(team).length >= C.MAX_TEAM) return null;
+    if (Math.min(r, b) >= this.maxTeam) return null;
+    const team = r < b ? RED : b < r ? BLUE : (Math.random() < 0.5 ? RED : BLUE);
     const p = {
       name, team, admin, bot, ws: null, connected: bot, inLobby: true, joinedAt: bot ? Date.now() : 0, ready: false,
       x: 0, y: 0, face: 0, moving: false, aim: 0, input: { mx: 0, my: 0, act: false, kick: false },
@@ -53,13 +56,29 @@ export class Room {
     return p;
   }
 
+  addBot() {
+    const name = BOT_NAMES.find((n) => !this.players.has(n.toLowerCase()));
+    return name ? this.addPlayer(name, { bot: true }) : null;
+  }
+
+  returnToLobby(p) {
+    if (p.inLobby) return true;
+    if (this.list(p.team).length >= this.maxTeam) {
+      const alternate = other(p.team);
+      if (this.list(alternate).length >= this.maxTeam) return false;
+      p.team = alternate;
+    }
+    p.inLobby = true;
+    return true;
+  }
+
   lobbyMsg() {
     const now = Date.now();
     const pl = [...this.players.values()].filter((p) => p.inLobby).map((p) => ({
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
       sw: p.joinedAt ? Math.max(0, C.SWITCH_WINDOW - (now - p.joinedAt) / 1000) : C.SWITCH_WINDOW,
     }));
-    return { t: 'lobby', code: this.code, players: pl, max: C.MAX_TEAM, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount };
+    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: this.minTeam, frisbeeCount: this.frisbeeCount };
   }
   sendLobby() {
     const m = JSON.stringify(this.lobbyMsg());
@@ -71,7 +90,7 @@ export class Room {
   setFrisbeeCount(p, count) {
     const error = (msg) => this.send(p, { t: 'error', field: 'frisbeeCount', msg });
     if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the frisbee count');
-    if (!Number.isInteger(count) || count < C.FRISBEES_MIN || count > C.FRISBEES_MAX) {
+    if (!validFrisbeeCount(count)) {
       return error(`Choose a frisbee count from ${C.FRISBEES_MIN} to ${C.FRISBEES_MAX}`);
     }
     this.frisbeeCount = count;
@@ -79,11 +98,23 @@ export class Room {
     else this.broadcast(this.settingsMsg());
   }
 
+  setTeamLimits(p, min, max) {
+    const error = (msg) => this.send(p, { t: 'error', field: 'teamLimits', msg });
+    if (this.phase !== 'lobby' || !p.inLobby || !p.admin || this.practice) return error('Only the host can change team limits in the lobby.');
+    if (!validTeamLimits(min, max)) {
+      return error(`Choose a minimum and maximum from ${C.MIN_TEAM} to ${C.MAX_TEAM}. The minimum cannot exceed the maximum.`);
+    }
+    const largest = Math.max(this.list(RED).length, this.list(BLUE).length);
+    if (max < largest) return error(`A team already has ${largest} players. The maximum cannot be lower.`);
+    this.minTeam = min; this.maxTeam = max;
+    this.sendLobby();
+  }
+
   switchTeam(p) {
     if (this.phase !== 'lobby' || !p.inLobby) return;
     if (p.joinedAt && (Date.now() - p.joinedAt) / 1000 > C.SWITCH_WINDOW) return this.send(p, { t: 'error', msg: 'Team is locked' });
     const to = other(p.team);
-    if (this.list(to).length >= C.MAX_TEAM) return this.send(p, { t: 'error', msg: 'That team is full' });
+    if (this.list(to).length >= this.maxTeam) return this.send(p, { t: 'error', msg: 'That team is full' });
     p.team = to; this.sendLobby();
   }
 
@@ -127,19 +158,32 @@ export class Room {
     this.nextRound();
   }
 
+  startSolo(human) {
+    this.solo = true;
+    this.maxTeam = C.SOLO_TEAM_SIZE;
+    for (let i = 1; i < 2 * C.SOLO_TEAM_SIZE; i++) this.addBot();
+    this.tryStart(human);
+  }
+
   tryStart(p) {
     if (this.phase !== 'lobby' || !p.admin) return;
     const r = this.list(RED).length, b = this.list(BLUE).length;
-    if (r < C.MIN_TEAM || b < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player${C.MIN_TEAM > 1 ? 's' : ''}` });
+    if (r < this.minTeam || b < this.minTeam) return this.send(p, { t: 'error', msg: `Each team needs at least ${this.minTeam} player${this.minTeam > 1 ? 's' : ''}` });
     for (const q of [...this.players.values()]) {
       if (!q.inLobby) { this.send(q, { t: 'left' }); this.players.delete(q.name.toLowerCase()); }
     }
+    this.startMatch();
+  }
+
+  startMatch() {
     this.matchFrisbees = this.frisbeeCount;
-    this.round = 0; this.results = []; this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
+    this.round = 0; this.results = []; this.final = null;
+    this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
     this.nextRound();
   }
 
   playAgain(p) {
+    if (this.phase === 'final' && this.solo) { this.startMatch(); return; }
     if (this.phase === 'final') {
       this.phase = 'lobby'; this.w = null; this.round = 0; this.results = []; this.final = null;
       for (const q of [...this.players.values()]) {
@@ -148,7 +192,8 @@ export class Room {
       }
     }
     if (this.phase === 'lobby') {
-      p.inLobby = true; p.joinedAt = 0; p.ready = false;
+      if (!this.returnToLobby(p)) return this.send(p, { t: 'error', msg: 'Game is full' });
+      p.joinedAt = 0; p.ready = false;
       if (!this.admin) p.admin = true;
       this.sendLobby();
     }
@@ -282,7 +327,10 @@ export class Room {
   tick(dt) {
     this.tickN++;
     if (this.phase === 'lobby' || this.phase === 'final' || this.checkForfeit()) return;
-    if (this.phase === 'playing') for (const p of this.players.values()) if (p.bot) botThink(this, p, dt);
+    if (this.phase === 'playing') {
+      if (this.solo && !process.env.SS_DUMB) planSoloBots(this);
+      for (const p of this.players.values()) if (p.bot) botThink(this, p, dt);
+    }
     switch (this.phase) {
       case 'intro': this.phaseT -= dt; if (this.phaseT <= 0) { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; } break;
       case 'countdown': this.phaseT -= dt; if (this.phaseT <= 0) this.startPlaying(); break;

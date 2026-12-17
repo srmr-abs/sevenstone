@@ -31,7 +31,7 @@ try {
   await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true });
   await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
   await p.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
-  await p.click('#btn-create'); await p.waitForSelector('#btn-join-admin', { visible: true }); await p.click('#btn-join-admin');
+  await p.click('#btn-multi'); await p.click('#btn-create'); await p.waitForSelector('#btn-join-admin', { visible: true }); await p.click('#btn-join-admin');
   await p.waitForSelector('#btn-start', { visible: true });
   if (await p.evaluate(() => window.__S.team === 'blue')) { await p.click('#btn-switch'); await p.waitForFunction(() => window.__S.team === 'red'); }
   for (let i = 0; i < 3; i++) await p.click('#btn-bot');

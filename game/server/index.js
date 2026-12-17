@@ -1,5 +1,6 @@
 // Seven Stone server: static files + WebSocket game rooms.
 import http from 'http';
+import { randomUUID } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -33,6 +34,19 @@ const validName = (s) => s.length >= 1 && /^[\p{L}\p{N}_ \-.]+$/u.test(s);
 const newCode = () => { for (;;) { const c = 'ICE-' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
 const err = (ws, msg, field) => ws.send(JSON.stringify({ t: 'error', msg, field }));
 
+function attachPlayer(ws, r, p) {
+  p.ws = ws; p.connected = true; p.awayUntil = 0;
+  ws.player = p; ws.room = r;
+  const room = r.solo ? { soloId: r.code } : { code: r.code };
+  ws.send(JSON.stringify({ t: 'joined', ...room, you: p.name, admin: p.admin, team: p.team, phase: r.phase, practice: r.practice }));
+  if (r.phase === 'lobby') return r.sendLobby();
+  ws.send(JSON.stringify(r.settingsMsg()));
+  if (r.phase === 'final') return ws.send(JSON.stringify(r.final));
+  if (r.phase === 'intro') ws.send(JSON.stringify(r.introMsg));
+  if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify({ ...r.roundEndMsg, ready: p.ready, left: r.phaseT }));
+  if (r.w) ws.send(JSON.stringify(r.snapshot()));
+}
+
 wss.on('connection', (ws, req) => {
   try { req.socket.setNoDelay(true); } catch { }       // no waiting: send every small packet immediately
   ws.isAlive = true;
@@ -44,12 +58,27 @@ wss.on('connection', (ws, req) => {
       case 'create': {
         const name = cleanName(m.name);
         if (!validName(name)) return err(ws, 'Please enter a name', 'name');
-        const r = new Room(newCode()); rooms.set(r.code, r);
+        const r = new Room(newCode(), m); rooms.set(r.code, r);
         r.addPlayer(name, { admin: true });
         ws.send(JSON.stringify({ t: 'created', code: r.code, name }));
         break;
       }
-      case 'practice': {                                  // one player + bots, no code, no clock
+      case 'solo': {
+        if (room) return err(ws, 'Leave your current match before starting another.', 'solo');
+        const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount }); rooms.set(r.code, r);
+        const human = r.addPlayer('You', { admin: true }); human.connected = true;
+        r.startSolo(human);
+        attachPlayer(ws, r, human);
+        break;
+      }
+      case 'resumeSolo': {
+        if (room) return;
+        const r = rooms.get(m.id);
+        if (!r?.solo || r.admin.connected) return err(ws, 'Your solo match is no longer available.');
+        attachPlayer(ws, r, r.admin);
+        break;
+      }
+      case 'practice': {                                  // legacy single-role lesson
         if (ws.room) return;
         const name = cleanName(m.name);
         if (!validName(name)) return err(ws, 'Please enter a name', 'name');
@@ -66,10 +95,11 @@ wss.on('connection', (ws, req) => {
         const name = cleanName(m.name), code = String(m.code ?? '').trim().toUpperCase();
         if (!validName(name)) return err(ws, 'Please enter a username', 'name');
         const r = rooms.get(code);
-        if (!r) return err(ws, 'Wrong game code', 'code');
+        if (!r || r.solo) return err(ws, 'Wrong game code', 'code');
         let pl = r.players.get(name.toLowerCase());
         if (pl) {
           if (pl.connected || pl.bot) return err(ws, 'User already exists', 'name');
+          if (r.phase === 'lobby' && !r.returnToLobby(pl)) return err(ws, 'Game is full', 'code');
           if (!pl.joinedAt) pl.joinedAt = Date.now();     // the Admin's first join
         } else {
           if (r.phase !== 'lobby') return err(ws, 'Game already started', 'code');
@@ -77,23 +107,12 @@ wss.on('connection', (ws, req) => {
           if (!pl) return err(ws, 'Game is full', 'code');
           pl.joinedAt = Date.now();
         }
-        pl.ws = ws; pl.connected = true; pl.awayUntil = 0; pl.inLobby = pl.inLobby || r.phase === 'lobby';
-        ws.player = pl; ws.room = r;
-        ws.send(JSON.stringify({ t: 'joined', you: pl.name, code: r.code, admin: pl.admin, team: pl.team, phase: r.phase, practice: r.practice || null }));
-        if (r.phase === 'lobby') r.sendLobby();
-        else {                                              // coming back in the middle of a match
-          ws.send(JSON.stringify(r.settingsMsg()));
-          if (r.phase === 'final') ws.send(JSON.stringify(r.final));
-          else {
-            if (r.introMsg && r.phase === 'intro') ws.send(JSON.stringify(r.introMsg));
-            if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify({ ...r.roundEndMsg, ready: pl.ready, left: r.phaseT }));
-            if (r.w) ws.send(JSON.stringify(r.snapshot()));
-          }
-        }
+        attachPlayer(ws, r, pl);
         break;
       }
       case 'switch': if (p) room.switchTeam(p); break;
       case 'frisbeeCount': if (p) room.setFrisbeeCount(p, m.count); break;
+      case 'teamLimits': if (p) room.setTeamLimits(p, m.min, m.max); break;
       case 'start': if (p) room.tryStart(p); break;
       case 'in': if (p && room.phase === 'playing') {
         const f = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
@@ -105,11 +124,9 @@ wss.on('connection', (ws, req) => {
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;
-      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
+      case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice || rr.solo) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {
-        const names = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal', 'Bot Owl', 'Bot Hare', 'Bot Wolf', 'Bot Bear', 'Bot Lynx', 'Bot Moose', 'Bot Orca'];
-        const nm = names.find((n) => !room.players.has(n.toLowerCase()));
-        if (nm) { const b = room.addPlayer(nm, { bot: true }); if (!b) err(ws, 'Teams are full'); else room.sendLobby(); }
+        if (room.addBot()) room.sendLobby(); else err(ws, 'Teams are full');
       } break;
       case 'dbg': if (process.env.SS_DEBUG && p && room.w) {   // test helper: stage a situation for screenshots
         const w = room.w, byName = (nm) => room.players.get(String(nm).toLowerCase()) || p;
@@ -140,7 +157,7 @@ setInterval(() => {
     if (r.phase === 'lobby') r.sendLobby();
     const humans = [...r.players.values()].some((q) => q.connected && !q.bot);
     if (humans) r.lastActive = Date.now();
-    else if (Date.now() - r.lastActive > (r.practice ? 60 : 600) * 1000) rooms.delete(code);
+    else if (Date.now() - r.lastActive > (r.practice || r.solo ? 60 : 600) * 1000) rooms.delete(code);
   }
 }, 1000);
 

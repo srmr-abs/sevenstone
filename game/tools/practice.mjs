@@ -1,4 +1,4 @@
-// Practice mode, in a phone-size browser: both roles, the coach steps, the finish box.
+// Legacy tutorial protocol, in a phone-size browser: both roles, the coach steps, the finish box.
 // Server: SS_DEBUG=1 SS_DUMB=1 PORT=3206 node server/index.js     node tools/practice.mjs 3206
 import puppeteer from 'puppeteer-core';
 const port = process.argv[2] || 3206, out = '/tmp/work/shots';
@@ -33,7 +33,9 @@ await p.evaluate(async () => {
 });
 await p.screenshot({ path: `${out}/p0-menu.png` });
 // ---------------- Striker practice
-await tap('#btn-prac-s');
+await tap('#btn-multi'); // unlock sound through a real tap
+const practice = (role) => p.evaluate((role) => window.__S.ws.send(JSON.stringify({ t: 'practice', name: 'Learner', role })), role);
+await practice('striker');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 let s = await state();
 ok(s.roles.red === 'striker' && s.p.length === 4, 'striker practice: I am a Striker, 4 players (me, a helper, 2 bots)');
@@ -65,8 +67,8 @@ await dbg({ op: 'time', v: 1 });   // no effect in practice (clock is huge) - ju
 await wait(800); s = await state(); ok(s.ph === 'playing', 'practice never times out');
 // ---------------- Defender practice (via Settings → Leave game)
 await tap('#tb-settings'); await tap('#tb-leave'); await tap('#lv-go'); await wait(500);
-ok(await p.evaluate(() => window.__S.screen === 's-create' && !document.body.classList.contains('practice')), 'leaving practice goes home');
-await tap('#btn-prac-d');
+ok(await p.evaluate(() => window.__S.screen === 's-home' && !document.body.classList.contains('practice')), 'leaving practice goes home');
+await practice('defender');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 s = await state(); ok(s.roles.red === 'defender', 'defender practice: I am a Defender');
 const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.every((q) => q.mv), 'both opposing Strikers immediately run toward their stones');

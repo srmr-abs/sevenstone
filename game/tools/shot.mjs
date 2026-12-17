@@ -10,7 +10,7 @@ const snap = async (n) => { await p.screenshot({ path: `${out}/${n}.png` }); con
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
 await wait(500); await snap('01-create');
-await p.click('#btn-create'); await wait(600); await snap('02-created');
+await p.click('#btn-multi'); await p.click('#btn-create'); await wait(600); await snap('02-created');
 await p.click('#btn-join-admin'); await wait(600);
 for (let i = 0; i < 5; i++) { await p.click('#btn-bot'); await wait(120); }
 await wait(300); await snap('03-lobby');

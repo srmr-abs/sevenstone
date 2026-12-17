@@ -29,6 +29,14 @@ const forbidden = await P[0].next('error');
 ok(forbidden?.field === 'frisbeeCount' && A.last.lobby.frisbeeCount === 2, 'a guest cannot change the count over WebSockets');
 A.send({ t: 'frisbeeCount', count: 4 }); await A.next('lobby');
 ok([A, ...P].every((c) => c.last.lobby?.frisbeeCount === 4), 'host frisbee settings propagate to all lobby clients');
+P[0].send({ t: 'teamLimits', min: 1, max: 4 });
+const limitsForbidden = await P[0].next('error');
+ok(limitsForbidden?.field === 'teamLimits', 'guests cannot set team limits over WebSockets');
+A.send({ t: 'teamLimits', min: 2, max: 2 }); await A.next('lobby');
+ok([A, ...P].every((c) => c.last.lobby?.min === 2 && c.last.lobby?.max === 2), 'both team limits propagate to every lobby client');
+const Extra = await mk('Extra');
+const full = await Extra.next('error');
+ok(full?.field === 'code' && full.msg === 'Game is full', 'joining a lobby at its configured cap is rejected');
 A.send({ t: 'start' }); const custom = await A.next('s');
 ok(custom?.fr.length === 4, 'the configured count appears in the match snapshot');
 // a fresh room to test the minimum + uneven teams

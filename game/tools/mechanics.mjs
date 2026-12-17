@@ -1,6 +1,6 @@
 // Rule checks against the authoritative simulation (no network). node tools/mechanics.mjs
-import { Room, JOB } from '../server/room.js';
-import { C } from '../shared/constants.js';
+import { Room } from '../server/room.js';
+import { C, JOB } from '../shared/constants.js';
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL:', msg); } else console.log('ok  :', msg); };
 const DT = 1 / 60;
@@ -136,6 +136,40 @@ for (const ns of [1, 2, 6]) {
   ok(r.w.frisbees.length === 6 && r.settingsMsg().frisbeeCount === 1, 'in-game changes are queued, not applied to the current match');
   r.finishMatch('red', 'team-left'); r.playAgain(R[0]);
   ok(r.lobbyMsg().frisbeeCount === 1, 'the queued count carries into the rematch lobby'); }
+// ---- lobby team limits and rematch capacity
+{
+  const r = new Room('LIMITS'), host = r.addPlayer('Host', { admin: true }), guest = r.addPlayer('Guest');
+  host.connected = guest.connected = true;
+  const limits = () => [r.lobbyMsg().min, r.lobbyMsg().max].join('/');
+  ok(limits() === '1/6', 'room defaults to one to six players per team');
+  r.setTeamLimits(guest, 2, 3);
+  for (const [min, max] of [[0, 2], [1, 7], [3, 2], [1.5, 3], [1, '3']]) r.setTeamLimits(host, min, max);
+  ok(limits() === '1/6', 'non-host and invalid team-limit values are rejected');
+  r.setTeamLimits(host, 2, 2);
+  r.tryStart(host);
+  ok(limits() === '2/2' && r.phase === 'lobby', 'new minimum prevents starting with only one per team');
+  const third = r.addPlayer('Third'); third.connected = true;
+  const smaller = [host, guest].find((p) => p.team !== third.team);
+  const original = smaller.team;
+  r.switchTeam(smaller);
+  ok(smaller.team === original, 'switching into a team at its configured capacity is rejected');
+  r.setTeamLimits(host, 1, 1);
+  ok(limits() === '2/2', 'cannot lower the maximum below existing team size');
+  const fourth = r.addPlayer('Fourth'); fourth.connected = true;
+  ok(r.addPlayer('Extra') === null && r.addPlayer('Extra Bot', { bot: true }) === null, 'configured maximum applies to joins and bots');
+  r.tryStart(host);
+  r.setTeamLimits(host, 1, 3);
+  ok(r.phase === 'intro' && limits() === '2/2', 'match starts once the minimum is met, and limits are locked while playing');
+
+  r.finishMatch('red', 'team-left'); r.playAgain(host);
+  ok(limits() === '2/2', 'both limits persist into a rematch');
+  r.setTeamLimits(host, 1, 1);
+  const pastTeam = [third, fourth].find((p) => p.team === host.team);
+  r.playAgain(pastTeam);
+  ok(pastTeam.inLobby && pastTeam.team !== host.team, 'a returning player can take a seat on the other team');
+  r.playAgain(guest);
+  ok(!guest.inLobby && r.list('red').length === 1 && r.list('blue').length === 1, 'returning players cannot exceed the new rematch cap');
+}
 // ---- 16. scoring, score secrecy, freeze highlights and match flow
 { const { r } = setup();
   r.results = [
@@ -245,5 +279,45 @@ for (const role of ['striker', 'defender']) {
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
   ok(!a.carry && r.w.stones.length === 1 && b.frozen > 0, 'tap next to a frozen friend while carrying: drops the stone');
   press(a, true); run(r, 0.3); ok(a.prog > 0.1 && b.frozen > 0, 'holding there still thaws'); }
+
+// ---- 26. 4v4 solo bots split jobs instead of running as a pack, in both role assignments.
+{ const prevDumb = process.env.SS_DUMB; delete process.env.SS_DUMB;
+  try {
+    const r = new Room('SOLO'); r.broadcast = () => {};
+    const h = r.addPlayer('You', { admin: true }); h.connected = true; r.startSolo(h);
+    r.firstStriker = h.team; r.round = 0; // the rescue check needs the human to be a builder in round 1
+    for (const round of [1, 2]) {
+      r.nextRound(); r.startPlaying();
+      const bots = [...r.players.values()].filter((p) => p.bot);
+      const builders = bots.filter((p) => r.striker(p)), defenders = bots.filter((p) => !r.striker(p));
+      const sign = round === 1 ? -1 : 1, label = `solo round ${round}`;
+      builders.forEach((p, i) => put(p, sign * 10, -6 + i * 4));
+      defenders.forEach((p, i) => put(p, -sign * 12, -6 + i * 4));
+      put(h, -17, 12);
+      r.w.stones = builders.map((p, i) => ({ n: 7 - i, x: p.x - sign * 3, y: p.y, fly: 0 }));
+      r.w.frisbees = defenders.slice(0, 2).map((p) => ({ x: p.x + sign * 4, y: p.y, vx: 0, vy: 0, harmless: false, stuckT: 0 }));
+      r.tick(DT);
+      ok(new Set(builders.map((p) => p.ai.job?.target.n)).size === builders.length &&
+         builders.every((p) => p.ai.job?.kind === 'stone' && p.moving), `${label}: builders run for different stones`);
+      const kickers = defenders.filter((p) => p.ai.job?.kind === 'disc'), patrol = defenders.filter((p) => !p.ai.job);
+      ok(kickers.length === 2 && new Set(kickers.map((p) => p.ai.job.target)).size === 2 && patrol.every((p) => p.moving),
+         `${label}: only one defender chases each disc; the others patrol`);
+      run(r, 0.4);
+      ok(patrol.every((p) => defenders.every((q) => q === p || Math.hypot(q.x - p.x, q.y - p.y) > 1.5)),
+         `${label}: patrols stay apart from the disc chasers and each other`);
+      r.w.frisbees = []; // isolate the building and rescue checks from incoming kicks
+      r.freeze(h);
+      r.tick(DT);
+      if (round === 1) {
+        ok(builders.filter((p) => p.ai.job?.target === h).length === 1, `${label}: only one teammate goes to thaw you`);
+        h.frozen = 0; // let the construction test continue with all builders available
+      }
+      run(r, 12);
+      ok(r.w.tower.stones.join() === builders.map((_, i) => 7 - i).join() &&
+         new Set(r.events.filter((e) => e.k === 'place').map((e) => e.name)).size === builders.length,
+         `${label}: different builders bring their stones back and place them in order`);
+    }
+  } finally { if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
+}
 
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

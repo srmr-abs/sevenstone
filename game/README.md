@@ -11,8 +11,16 @@ npm install
 npm start            # http://localhost:3000   (PORT=8080 npm start for another port)
 ```
 
-Open the page, **Create Game**, share the code (`ICE-1234`) with the other players, everybody **JOIN GAME**.
-Before starting, the Admin can use **Settings** in the lobby to choose 1–6 frisbees per round (default: 2). The same count applies to everyone for the entire match. Changes made in the in-game Settings apply to the next match.
+Open the page and choose a mode:
+
+- **Single Player** starts a private 4-vs-4 match immediately. Three bots join your team and four bots play against you. No username, room code or lobby is needed, but the game still needs a connection to the server. All three rounds use the regular match rules: teams swap roles in round two, and round three is drawn by chance.
+- **Multiplayer**: choose **Create Game** and share the code (`ICE-1234`), or use **I have a code** to enter a friend's room.
+
+**Home → Settings** shows Sound, Full screen, Help and match defaults. Choose 1–6 frisbees per round (default: 2) for new solo matches and multiplayer rooms you create. Multiplayer team limits set the minimum to start and maximum seats per team (1–6); solo stays 4-vs-4. Home preferences are saved in this browser. Joining a room uses the host's settings instead.
+
+The host can override these defaults in **Lobby → Settings**. Room settings apply to both teams and carry over to rematches. The host cannot lower the maximum below the size of an existing lineup. Frisbee changes made during a match apply on rematch.
+
+The door-and-arrow icon leaves a lobby or match and returns you to the menu. On the main menu it exits immediately: it closes the window if the browser allows it, otherwise it leaves the game page.
 Works on phones in landscape (touch joystick + buttons) and on desktop:
 
 | Key | Action |
@@ -25,14 +33,11 @@ The original ice arena has a quieter background breeze. Footsteps still use snow
 
 In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Frisbees are gold so they stand out on the blue ice. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Players brace before a kick, recoil and huddle when frozen, hop with their arms raised after successful plays, and slump when a nearby tower falls. Short, quiet sound accents follow these gestures and respect the Sound setting. The reactions are cosmetic and don't give away scores. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
 
-Practice: the first screen has two practice buttons (build the tower / kick frisbees): one player + bots, no clock, a coach box with gold arrows. In Defender practice, both opposing Strikers fetch and stack stones in order, starting toward different stones as soon as play begins. They keep building until you freeze them or they finish the tower.
-
-On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in practice and matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
+On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in solo and multiplayer matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
 
 To look around without moving, drag empty space on the right (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge. The sky follows the far wall instead of clipping the tower platform or play area.
 
-Playing alone to try it: open `http://localhost:3000/?dev`, create a game and press the small **+ Bot** button
-in the lobby until both teams have at least 1 player (bots are practice players; `?dev` only shows the button).
+To test a multiplayer lobby by yourself, open `http://localhost:3000/?dev`, create a game and press **+ Bot** until both teams have enough players. The button is only visible with `?dev`.
 
 ## How it is built
 
@@ -56,8 +61,9 @@ node tools/selftest.mjs 3       # a whole 3-round match played by bots
 ```
 Browser checks (start a server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red PORT=3203 node server/index.js` first):
 `node tools/predtest.mjs 3203 120` (exact stop, with a fake 120 ms network), `holdtest.mjs` (ACTION hold / lock / quick tap), `facetest.mjs` (left / right flip),
-`pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (practice mode, both roles, coach steps; server `SS_DEBUG=1`), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (floating joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
+`pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (legacy tutorial protocol), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (floating joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
 `node tools/camera.mjs 3211` checks panning and the tower ring; `node tools/results.mjs 3212` checks phone/desktop parity, both award names, reconnect and the final reveal; `node tools/frisbees.mjs 3213` checks shared Settings, the queued frisbee count and disc contrast. Start their servers with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=blue`.
+`node tools/solo.mjs 3249` checks the three-round solo flow, using active bots. Start that server with `SS_DEBUG=1` and without `SS_DUMB`.
 `tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
 Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB` (stationary bots in main matches only), `SS_FIRST`, `SS_DEBUG` - never set them in production.
 
@@ -68,6 +74,6 @@ Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB` (stationary bots in 
 * Every round ends with a tower and two freeze highlights: the player(s) with the most time on ice and the Defender(s) whose hits caused the most total time on ice. Time counts only while play is active, so thawing early reduces both durations.
 * The recap advances when everyone is ready, or automatically after 15 seconds. After Round 3, **REVEAL SCORES** opens the trophy ceremony with both teams' points by round and the winner. Early forfeits are labelled separately, with no points or score-based poses. Once Round 3 is complete, the points decide the winner even if someone leaves before the reveal.
 * A Defender who knocks down the tower gets an impact cue, not a points pop-up.
-* The Admin can start only if each team has 1 to 6 players; players who press TRY AGAIN come back to the lobby of the same game code.
+* Both teams must meet the lobby's configured minimum before the host can start. TRY AGAIN returns players to the same room, subject to the room's team capacity.
 
 Install as an app: `public/manifest.webmanifest`, `public/sw.js` and `public/pwa/` make the game installable (fullscreen, landscape). It needs https (for example the ngrok link). The INSTALL APP button is in `main.js` (bottom).

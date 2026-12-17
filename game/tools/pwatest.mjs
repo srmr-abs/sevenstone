@@ -17,7 +17,7 @@ ok(inst.installabilityErrors.length === 0 || inst.installabilityErrors.every((e)
 ok(await p.evaluate(() => getComputedStyle(document.querySelector('#btn-install')).display !== 'none'), 'INSTALL APP button shows on a phone');
 await p.screenshot({ path: '/tmp/work/shots/pwa-menu.png' });
 // after a reload the pictures come from the service-worker cache and the game still starts
-await p.reload({ waitUntil: 'networkidle0' }); await p.click('#btn-prac-s'); await p.waitForFunction(() => window.__S && window.__S.ph === 'playing', { timeout: 20000 });
+await p.reload({ waitUntil: 'networkidle0' }); await p.click('#btn-solo'); await p.waitForFunction(() => window.__S && window.__S.ph === 'playing', { timeout: 20000 });
 ok(true, 'game still starts after reload with the service worker');
 const keys = await p.evaluate(() => caches.keys().then((k) => Promise.all(k.map((n) => caches.open(n).then((c) => c.keys().then((r) => r.length)))))); ok(keys[0] > 20, `pictures and sounds cached: ${keys[0]} files`);
 await b.close(); console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);

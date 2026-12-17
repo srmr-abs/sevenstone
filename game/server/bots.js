@@ -1,13 +1,71 @@
-// Simple practice bots (used for testing and for the hidden "+ Bot" lobby button, ?dev=1).
+// Bots for solo matches, practice lessons, and the multiplayer dev lobby.
 import { C } from '../shared/constants.js';
 const hyp = Math.hypot;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const PRACTICE_STRIKER_SPEED = 0.60;  // steady, readable targets for learning to lead a shot
+const TOWER_CENTER = { x: 0, y: 0 };
 
 function go(inp, p, tx, ty, stop = 0.3) {
   const dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy);
   if (d > stop) { inp.mx = dx / d; inp.my = dy / d; }
   return d;
+}
+
+// Assign jobs once for the whole solo lineup, so teammates don't chase the same target.
+export function planSoloBots(room) {
+  const w = room.w, players = [...room.players.values()], jobs = new Map();
+  for (const team of ['red', 'blue']) {
+    const mates = players.filter((p) => p.team === team);
+    const bots = mates.filter((p) => p.bot && p.connected && p.frozen <= 0);
+    const claim = (kind, target, eligible) => {
+      let best = null, score = Infinity;
+      for (const p of bots) {
+        if (jobs.has(p) || !eligible(p)) continue;
+        const keep = p.ai.job?.kind === kind && p.ai.job.target === target;
+        const d = hyp(p.x - target.x, p.y - target.y) - (keep ? 2 : 0);
+        if (d < score) { best = p; score = d; }
+      }
+      if (best) jobs.set(best, { kind, target });
+    };
+
+    if (room.roles[team] === 'striker') {
+      const needed = 7 - w.tower.stones.length;
+      const wrong = room.towerWrong();
+      for (const mate of mates) {
+        if (mate.connected && mate.frozen > 0) {
+          claim('thaw', mate, (p) => (!p.carry || p.carry !== needed) && hyp(p.x - mate.x, p.y - mate.y) < mate.frozen * C.SPEED);
+        }
+      }
+      if (wrong) claim('takeoff', TOWER_CENTER, (p) => !p.carry);
+      else {
+        // Send one bot for the next stone and the others for later stones in order.
+        const loose = w.stones.filter((s) => s.n <= needed && s.fly <= 0).sort((a, b) => b.n - a.n);
+        for (const stone of loose) claim('stone', stone, (p) => !p.carry);
+      }
+    } else {
+      // A bot winding up keeps its disc. Everyone else picks a different ready disc or patrols.
+      for (const p of bots) if (p.kickHeld) jobs.set(p, p.ai.job);
+      for (const disc of w.frisbees) {
+        if (hyp(disc.vx, disc.vy) >= C.KICKABLE_SPEED || bots.some((p) => p.kickHeld && p.ai.job?.target === disc)) continue;
+        claim('disc', disc, (p) => !p.ai.cool);
+      }
+    }
+    for (const p of bots) p.ai.job = jobs.get(p) ?? null;
+  }
+}
+
+function soloLane(room, p, inp, radius, stop) {
+  if (p.ai.lane === undefined) {
+    const mates = [...room.players.values()].filter((q) => q.team === p.team);
+    p.ai.lane = (mates.indexOf(p) - (mates.length - 1) / 2) * 0.68;
+  }
+  const x = (p.team === 'red' ? -1 : 1) * Math.cos(p.ai.lane);
+  return go(inp, p, x * radius, Math.sin(p.ai.lane) * radius, stop);
+}
+
+function soloPatrol(room, p, inp) {
+  const outer = p.ai.outer ?? false;
+  if (soloLane(room, p, inp, outer ? 9.5 : 6.4, 0.35) <= 0.35) p.ai.outer = !outer;
 }
 
 export function botThink(room, p, dt) {
@@ -32,6 +90,7 @@ function striker(room, p, inp, w) {
       if (c < 1.3 && Math.random() < 0.55) { const s = c > 0.01 ? 1 / c : 1; inp.mx = (c > 0.01 ? cx * s : -f.vy / sp); inp.my = (c > 0.01 ? cy * s : f.vx / sp); return; }
     }
   }
+  if (room.solo) return soloStriker(room, p, inp, w);
   const inRing = hyp(p.x, p.y) <= C.RING_R + C.PLACE_SLACK, atPad = hyp(p.x, p.y) <= C.RING_R + 0.15;   // atPad: clearly inside, safe to start a hold
   // thaw a frozen friend
   let fr = null, bd = 99;
@@ -65,6 +124,26 @@ function striker(room, p, inp, w) {
   go(inp, p, 0, 3.2, 0.5);
 }
 
+function soloStriker(room, p, inp, w) {
+  const job = p.ai.job, needed = 7 - w.tower.stones.length, wrong = room.towerWrong();
+  if (job?.kind === 'thaw') {
+    const q = job.target;
+    if (go(inp, p, q.x, q.y, 0.9) < C.REACH + 0.3) inp.act = !p.needRel;
+  } else if (job?.kind === 'takeoff' || (p.carry && p.carry === needed && !wrong)) {
+    soloLane(room, p, inp, 1.6, 0.2);
+    inp.act = hyp(p.x, p.y) <= C.RING_R + 0.15 && !p.needRel;
+  } else if (p.carry) {
+    // Bring future stones nearby, but wait in separate lanes outside the placement ring.
+    if (wrong || p.carry > needed) {
+      if (hyp(p.x, p.y) <= C.RING_R + C.PLACE_SLACK) soloLane(room, p, inp, 3.8, 0.2);
+      else inp.act = !p.actWas;
+    } else soloLane(room, p, inp, 3.8, 0.2);
+  } else if (job?.kind === 'stone') {
+    const s = job.target, d = go(inp, p, s.x, s.y, 0.15);
+    if (d < C.REACH && room.jobFor(p).stone === s) inp.act = !p.actWas;
+  } else soloPatrol(room, p, inp);
+}
+
 function defender(room, p, inp, ai, w) {
   if (room.practice && p.team === 'red') return;      // practice: the helper on the learner's team stays out of the way
   const strikers = [...room.players.values()].filter((q) => room.roles[q.team] === 'striker' && q.connected);
@@ -74,10 +153,16 @@ function defender(room, p, inp, ai, w) {
     if (!inp.kick) ai.cool = room.practice ? rnd(5, 8) : rnd(0.8, 1.6);
     return;
   }
-  if (ai.cool > 0 || !w.frisbees.length) return;
   let fr = null, bd = 99;
-  for (const f of w.frisbees) { if (hyp(f.vx, f.vy) > 2.5) continue; const d = hyp(f.x - p.x, f.y - p.y); if (d < bd) { bd = d; fr = f; } }
-  if (!fr) return;
+  if (room.solo) {
+    fr = ai.job?.target;
+    if (!fr) return soloPatrol(room, p, inp);
+    bd = hyp(fr.x - p.x, fr.y - p.y);
+  } else {
+    if (ai.cool > 0 || !w.frisbees.length) return;
+    for (const f of w.frisbees) { if (hyp(f.vx, f.vy) > 2.5) continue; const d = hyp(f.x - p.x, f.y - p.y); if (d < bd) { bd = d; fr = f; } }
+    if (!fr) return;
+  }
   if (bd < C.KICK_REACH - 0.25) {
     let tg = null, td = 99;
     for (const q of strikers) { if (q.shield > 0 || q.frozen > 0) continue; const d = hyp(q.x - fr.x, q.y - fr.y); if (d < td) { td = d; tg = q; } }

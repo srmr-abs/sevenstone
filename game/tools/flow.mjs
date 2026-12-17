@@ -7,7 +7,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const screen = () => p.evaluate(() => window.__S.screen);
 let fails = 0; const ok = (c, m) => { console.log(c ? 'ok  :' : 'FAIL:', m); if (!c) fails++; };
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
-await p.click('#btn-create'); await wait(300); await p.click('#btn-join-admin'); await wait(400);
+await p.click('#btn-multi'); await p.click('#btn-create'); await wait(300); await p.click('#btn-join-admin'); await wait(400);
 for (let i = 0; i < 5; i++) { await p.click('#btn-bot'); await wait(80); }
 await p.click('#btn-start'); await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 20000 }); await wait(2000);
 await p.reload({ waitUntil: 'networkidle0' }); await wait(1500);

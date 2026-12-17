@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { if (!c) fails++; console.log(c ? 'ok  :' :
 await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
 const rect = (sel) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
 const tap = async (sel) => { const c = await rect(sel); await touch('touchStart', [c]); await touch('touchEnd', []); await wait(350); };
-await tap('#btn-create'); await tap('#btn-join-admin');
+await tap('#btn-multi'); await tap('#btn-create'); await tap('#btn-join-admin');
 if ((await p.evaluate(() => window.__S.team)) !== 'red') await tap('#btn-switch');
 for (let i = 0; i < 5; i++) { await tap('#btn-bot'); }
 await tap('#btn-start');
@@ -67,5 +67,5 @@ ok(await p.evaluate(() => window.testSteps) === stepsAtWall, 'holding movement a
 await tap('#tb-settings'); await tap('#tb-leave'); ok(await open('#leave-box'), 'Leave asks first');
 await tap('#lv-stay'); ok(!await open('#leave-box'), 'STAY closes it and the game goes on');
 await tap('#tb-settings'); await tap('#tb-leave'); await tap('#lv-go'); await wait(400);
-console.log('screen', await p.evaluate(() => window.__S.screen + ' ' + window.__S.ph)); ok(await p.evaluate(() => window.__S.screen === 's-create'), 'LEAVE goes back to the start screen');
+console.log('screen', await p.evaluate(() => window.__S.screen + ' ' + window.__S.ph)); ok(await p.evaluate(() => window.__S.screen === 's-home'), 'LEAVE goes back to the start screen');
 await b.close(); console.log(fails ? `${fails} FAILED` : 'all ok'); process.exit(fails ? 1 : 0);

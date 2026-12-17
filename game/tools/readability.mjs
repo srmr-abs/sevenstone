@@ -22,7 +22,7 @@ const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png` });
 try {
   const s = await open('/?dev');
   console.log('Opening a test match');
-  await s.click('#btn-create'); await s.waitForSelector('#btn-join-admin', { visible: true }); await s.click('#btn-join-admin');
+  await s.click('#btn-multi'); await s.click('#btn-create'); await s.waitForSelector('#btn-join-admin', { visible: true }); await s.click('#btn-join-admin');
   await s.waitForSelector('#btn-start', { visible: true });
   if (await s.evaluate(() => window.__S.team === 'blue')) {
     await s.click('#btn-switch'); await s.waitForFunction(() => window.__S.team === 'red');
@@ -81,6 +81,21 @@ try {
   assert.equal(await s.evaluate(() => window.reviewView.guide.target.n), 6);
   await s.waitForFunction(() => window.bodyMoves['joy:cheer']?.lift >= 16);
   await shot(s, 'striker-cheer-hop');
+
+  await stage(s, { op: 'carry', n: 6 }); await stage(s, { op: 'pos', x: 0, y: -1.1 });
+  await readout(s, 'Hold ACTION to place 6');
+  await s.waitForFunction(() => window.reviewView.me.y < -1 && !window.reviewView.me.onStone);
+  await s.keyboard.down('Space');
+  await s.waitForFunction(() => {
+    const me = window.reviewView.me, cap = window.__R.tg?.items.at(-1);
+    return cap?.n === 7 && me.c === 6 && me.y < -1 && me.onStone && Math.abs(me.sy - (cap.y - cap.h * .76)) < 1;
+  });
+  await shot(s, 'striker-on-stone-seven');
+  await s.waitForFunction(() => window.reviewView.tower.s.join(',') === '7,6');
+  await s.keyboard.up('Space');
+  await s.waitForFunction(() => !window.reviewView.me.onStone);
+  console.log('OK: the builder is visible on stone 7 while stacking 6 and returns to the ice on release');
+
   await stage(s, { op: 'tower', stones: [7, 4] });
   await readout(s, 'Remove the wrong stone');
   await s.waitForFunction(() => window.reviewView?.guide?.target?.tower);

@@ -15,6 +15,15 @@
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+<svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9.5 3-.7 2.7-1.6.9-2.7-.7-2 3.5 2 2v1.7l-2 2 2 3.5 2.7-.7 1.6.9.7 2.7h4l.7-2.7 1.6-.9 2.7.7 2-3.5-2-2v-1.7l2-2-2-3.5-2.7.7-1.6-.9-.7-2.7z"/><circle cx="11.5" cy="12.25" r="3"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M11 3H4v18h7m-1-9h11m-4-4 4 4-4 4"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zm12 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zm13 0 5 6m0-6-5 6"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
 <div id="rotate">Please turn your phone sideways<br><small>Seven Stone is played in landscape</small></div>
 <div id="stage" tabindex="-1">
   <canvas id="game" width="1536" height="864"></canvas>
@@ -45,30 +54,56 @@
       <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span><div id="kick-label"></div></div>
       <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
     </div>
-    <button id="tb-settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false">
-      <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-        <path d="m9.5 3-.7 2.7-1.6.9-2.7-.7-2 3.5 2 2v1.7l-2 2 2 3.5 2.7-.7 1.6.9.7 2.7h4l.7-2.7 1.6-.9 2.7.7 2-3.5-2-2v-1.7l2-2-2-3.5-2.7.7-1.6-.9-.7-2.7z"/>
-        <circle cx="11.5" cy="12.25" r="3"/>
-      </svg>
-    </button>
+    <div id="game-tools">
+      <button id="tb-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+      <button id="btn-game-exit" class="arena-icon exit-action" title="Leave game" aria-label="Leave game" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
+    </div>
     <div id="away">Reconnecting…</div>
   </div>
   <div id="settings-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="box">
-        <div class="menu-heading"><h2 id="settings-title">Settings</h2><button id="tb-close" aria-label="Close settings">×</button></div>
-        <div class="settings-actions">
-          <button id="tb-sound" aria-pressed="true">Sound <span id="tb-sound-state" aria-hidden="true">On</span></button>
-          <button id="tb-help">Help · Controls</button>
-          <button id="tb-full">Full screen</button>
-          <button id="tb-leave">Leave game</button>
+        <div class="menu-heading">
+          <div><p class="arena-kicker">Ice Arena</p><h2 id="settings-title">Settings</h2></div>
+          <button class="arena-icon" id="tb-close" title="Close settings" aria-label="Close settings"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
         </div>
-        <div class="disc-setting">
-          <img src="/assets/props/frisbee-gold.png" alt="">
-          <span id="match-disc-label">Frisbees per round</span><b id="match-disc-count" aria-live="polite"></b>
+        <div class="match-settings-cards">
+          <section class="match-settings-card" aria-labelledby="match-disc-label">
+            <div class="settings-art disc-art" aria-hidden="true"><img src="/assets/props/frisbee-gold.png" alt=""></div>
+            <h3 id="match-disc-label">Frisbees per round <b id="match-disc-count" aria-live="polite"></b></h3>
+            <div id="match-disc-choices" role="group" aria-labelledby="match-disc-label"></div>
+            <p id="match-disc-note"></p>
+          </section>
+          <section class="match-settings-card" id="team-setting" aria-labelledby="team-setting-title" hidden>
+            <div class="settings-art team-art" aria-hidden="true"><img src="/assets/red/head.png" alt=""><b>VS</b><img src="/assets/blue/head.png" alt=""></div>
+            <h3 id="team-setting-title">Players per team</h3>
+            <div class="team-limit-grid">
+              <div class="team-limit" role="group" aria-labelledby="team-min-label">
+                <span id="team-min-label">Needed to start</span>
+                <div class="team-stepper">
+                  <button type="button" data-limit="min" data-step="-1" aria-label="Decrease minimum players">−</button>
+                  <b id="team-min" aria-live="polite"></b>
+                  <button type="button" data-limit="min" data-step="1" aria-label="Increase minimum players">+</button>
+                </div>
+              </div>
+              <div class="team-limit" role="group" aria-labelledby="team-max-label">
+                <span id="team-max-label">Team capacity</span>
+                <div class="team-stepper">
+                  <button type="button" data-limit="max" data-step="-1" aria-label="Decrease maximum players">−</button>
+                  <b id="team-max" aria-live="polite"></b>
+                  <button type="button" data-limit="max" data-step="1" aria-label="Increase maximum players">+</button>
+                </div>
+              </div>
+            </div>
+            <p id="team-limit-note"></p>
+          </section>
         </div>
-        <div id="match-disc-choices" role="group" aria-labelledby="match-disc-label"></div>
-        <p id="match-disc-note"></p>
         <p id="match-settings-error" role="alert" hidden></p>
+        <div class="settings-actions" role="group" aria-label="Arena shortcuts">
+          <button id="tb-sound" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sound"/></svg><span>Sound <b id="tb-sound-state" aria-hidden="true">On</b></span></button>
+          <button id="tb-full"><svg aria-hidden="true"><use href="#i-full"/></svg><span>Full screen</span></button>
+          <button id="tb-help"><img src="/assets/ui/joy_base.png" alt=""><span>How to play</span></button>
+          <button id="tb-leave" class="exit-action"><svg aria-hidden="true"><use href="#i-exit"/></svg><span>Leave game</span></button>
+        </div>
       </div>
     </div>
     <div id="controls-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="controls-title">
@@ -97,67 +132,122 @@
   <div id="devinfo"></div>
 
   <!-- ============ menu screens ============ -->
-  <section id="s-create" class="screen">
-    <img class="logo" src="/assets/logo.png" alt="Seven Stone">
-    <div class="panel" style="left:440px;top:352px;width:656px;height:398px">
-      <div class="p-title" style="top:6px">Create Game</div>
-      <div class="p-label" style="top:90px">Your Name</div>
-      <div class="field" style="left:32px;top:132px;width:592px;height:66px"><input id="in-create-name" maxlength="16" readonly spellcheck="false" autocomplete="off"><button class="pencil" data-edit="in-create-name" aria-label="Edit name"></button></div>
-      <button id="btn-create" class="btn orange" style="left:15px;top:232px;width:342px;height:96px">CREATE GAME</button>
-      <button id="btn-havecode" class="btn blue" style="left:368px;top:232px;width:272px;height:96px">I Have a Code</button>
-      <div class="p-hint" style="top:344px">You get one code - share it with your team</div>
-      <div id="err-create" class="err" style="top:200px"></div>
+  <section id="s-home" class="screen arena-ui entry-screen" aria-labelledby="home-title">
+    <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+    <div class="entry-copy">
+      <p class="arena-kicker">Seven Stone · Ice arena</p>
+      <h1 id="home-title">Choose your mode</h1>
+      <p class="entry-lede">Build the tower. Kick frisbees. Play both roles.</p>
+      <p id="solo-status" role="status"></p>
     </div>
-    <div class="p-hint" style="top:758px;left:440px;right:auto;width:656px;font-size:22px;color:#cfe4ff;text-shadow:0 2px 0 #0a1f4a">New here? Try a practice round - no code, no clock:</div>
-    <button id="btn-prac-s" class="btn blue prac" style="left:440px;top:790px;width:322px;height:54px">BUILD THE TOWER</button>
-    <button id="btn-prac-d" class="btn blue prac" style="left:774px;top:790px;width:322px;height:54px">KICK FRISBEES</button>
-    <button id="btn-install" class="btn blue prac" style="left:1110px;top:790px;width:230px;height:54px;display:none">INSTALL APP</button>
-    <div id="install-note"></div>
+    <div id="mode-choices">
+      <button id="btn-solo" class="mode-card">
+        <img src="/assets/icons/pebbles.png" alt="">
+        <span><small>3 rounds · No code</small><strong>Single Player</strong><span>Play 4 vs 4 with bots</span></span>
+        <b aria-hidden="true">›</b>
+      </button>
+      <button id="btn-multi" class="mode-card">
+        <img src="/assets/props/frisbee-gold.png" alt="">
+        <span><small>Play with friends</small><strong>Multiplayer</strong><span>Create or join a room</span></span>
+        <b aria-hidden="true">›</b>
+      </button>
+    </div>
+    <div class="home-tools">
+      <button id="btn-install" class="arena-action" style="display:none">Install app</button>
+      <button id="btn-home-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+      <button id="btn-exit" class="arena-icon exit-action" title="Exit game" aria-label="Exit game"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
+    </div>
+    <div id="install-note" role="status"></div>
   </section>
 
-  <section id="s-created" class="screen">
-    <img class="logo" src="/assets/logo.png" alt="Seven Stone">
-    <div class="panel" style="left:516px;top:352px;width:504px;height:395px">
-      <div class="p-label big" style="top:16px">Username</div>
-      <div class="field" style="left:32px;top:66px;width:440px;height:68px"><input id="created-name" class="center" readonly></div>
-      <div class="p-label big" style="top:150px">Game Code</div>
-      <div class="field" style="left:32px;top:200px;width:440px;height:68px"><input id="created-code" class="center code" readonly><button class="pencil copy" id="btn-copy" aria-label="Copy code"></button></div>
-      <button id="btn-join-admin" class="btn orange" style="left:12px;top:288px;width:480px;height:92px">JOIN GAME</button>
+  <section id="s-create" class="screen arena-ui entry-screen" aria-labelledby="create-title">
+    <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+    <div class="entry-copy">
+      <p class="arena-kicker">Multiplayer · Ice arena</p>
+      <h1 id="create-title">Create a game</h1>
+      <p class="entry-lede">Host a match. Share the code with friends.</p>
+      <label class="arena-label" for="in-create-name">Player name</label>
+      <div class="field"><input id="in-create-name" maxlength="16" readonly spellcheck="false" autocomplete="off" aria-describedby="err-create"><button class="pencil" data-edit="in-create-name" aria-label="Edit name"></button></div>
+      <p id="err-create" class="entry-error" role="alert"></p>
+      <div class="entry-actions">
+        <button id="btn-create" class="arena-action primary">Create game <span aria-hidden="true">›</span></button>
+        <button id="btn-havecode" class="arena-action">I have a code</button>
+      </div>
+    </div>
+    <button id="btn-mode-back" class="arena-action">‹ Modes</button>
+  </section>
+
+  <section id="s-created" class="screen arena-ui entry-screen" aria-labelledby="created-title">
+    <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+    <div class="entry-copy">
+      <p class="arena-kicker">Multiplayer · Ice arena</p>
+      <h1 id="created-title">Room created!</h1>
+      <p class="entry-lede">Share this code so friends can join your match.</p>
+      <label class="arena-label" for="created-name">Host</label>
+      <input id="created-name" readonly>
+      <label class="arena-label" for="created-code">Game code</label>
+      <div class="field code-field"><input id="created-code" readonly><button class="pencil copy" id="btn-copy" aria-label="Copy game code" title="Copy game code"></button></div>
+      <div class="entry-actions"><button id="btn-join-admin" class="arena-action primary">Enter lobby <span aria-hidden="true">›</span></button></div>
     </div>
   </section>
 
-  <section id="s-join" class="screen">
-    <img class="logo" src="/assets/logo.png" alt="Seven Stone" style="top:14px;left:568px;width:400px">
-    <div class="panel frost" style="left:465px;top:262px;width:604px;height:528px">
-      <div class="p-title join" style="top:24px"><i class="flake">❄</i>JOIN GAME<i class="flake">❄</i></div>
-      <div class="p-label left" style="top:112px;left:54px">USERNAME</div>
-      <div class="field outline" style="left:48px;top:160px;width:508px;height:68px"><input id="in-join-name" maxlength="16" readonly spellcheck="false" autocomplete="off" class="left"><button class="pencil" data-edit="in-join-name" aria-label="Edit name"></button></div>
-      <div id="err-join-name" class="err left" style="top:232px;left:56px"></div>
-      <div class="p-label left" style="top:238px;left:54px">GAME CODE</div>
-      <div class="field outline" style="left:48px;top:286px;width:508px;height:68px"><input id="in-join-code" maxlength="12" placeholder="Enter game code" spellcheck="false" autocomplete="off" class="left" style="text-transform:uppercase"></div>
-      <div id="err-join-code" class="err left" style="top:358px;left:56px"></div>
-      <button id="btn-join" class="btn orange" style="left:54px;top:395px;width:496px;height:92px">JOIN GAME</button>
-      <button id="btn-join-back" class="linkback">‹ Back</button>
+  <section id="s-join" class="screen arena-ui entry-screen" aria-labelledby="join-title">
+    <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+    <div class="entry-copy">
+      <p class="arena-kicker">Multiplayer · Ice arena</p>
+      <h1 id="join-title">Join a game</h1>
+      <p class="entry-lede">Enter the code your host shared.</p>
+      <label class="arena-label" for="in-join-name">Player name</label>
+      <div class="field"><input id="in-join-name" maxlength="16" readonly spellcheck="false" autocomplete="off" aria-describedby="err-join-name"><button class="pencil" data-edit="in-join-name" aria-label="Edit name"></button></div>
+      <p id="err-join-name" class="entry-error" role="alert"></p>
+      <label class="arena-label" for="in-join-code">Game code</label>
+      <div class="field code-field"><input id="in-join-code" maxlength="12" placeholder="ICE-0000" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="err-join-code"></div>
+      <p id="err-join-code" class="entry-error" role="alert"></p>
+      <div class="entry-actions">
+        <button id="btn-join" class="arena-action primary">Join game <span aria-hidden="true">›</span></button>
+        <button id="btn-join-back" class="arena-action">‹ Back</button>
+      </div>
     </div>
   </section>
+
+  <div class="entry-art" aria-hidden="true">
+    <div class="arena-halo"></div>
+    <img class="arena-runner" src="/assets/red/run1.png" alt="">
+    <div class="stone-stack"></div>
+    <img class="arena-kicker-art" src="/assets/blue/kick.png" alt="">
+    <img class="arena-disc" src="/assets/props/frisbee-gold.png" alt="">
+  </div>
 
   <!-- ============ lobby ============ -->
-  <section id="s-lobby" class="screen">
+  <section id="s-lobby" class="screen arena-ui" aria-labelledby="lobby-title">
     <div id="lobby-content">
-    <div class="pill logo-pill">Seven Stone</div>
-    <button id="btn-match-settings" class="btn blue" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false">
-      <img src="/assets/props/frisbee-gold.png" alt=""> Settings
-    </button>
-    <div id="code-chip"><img src="/assets/icons/chip_red.png" alt=""><div class="cc"><small>CODE</small><b id="lobby-code">ICE-0000</b></div></div>
-    <div class="team-panel red" id="tp-red"><div class="th"><img src="/assets/icons/chip_red.png" class="tri" alt=""><span class="tn">RED TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-red">0 / 6</b></span></div><div class="rows" id="rows-red"></div></div>
-    <div class="team-panel blue" id="tp-blue"><div class="th"><img src="/assets/icons/chip_blue.png" class="tri" alt=""><span class="tn">BLUE TEAM</span><span class="cnt"><img src="/assets/icons/pebbles.png" alt=""><b id="cnt-blue">0 / 6</b></span></div><div class="rows" id="rows-blue"></div></div>
-    <div id="sw-ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" class="trk"/><circle cx="50" cy="50" r="42" class="arc" id="sw-arc" pathLength="100"/></svg><div id="sw-time">10s</div></div>
-    <button id="btn-switch-ico"><img src="/assets/icons/swap.png" alt=""></button>
-    <button id="btn-switch" class="btn blue">SWITCH<br>TEAM</button>
-    <button id="btn-start" class="btn orange">START GAME</button>
-    <div id="lobby-wait">Waiting for the Admin to start…</div>
-    <button id="btn-bot" class="devbtn">+ Bot</button>
-    <div id="lobby-err" class="err"></div>
+      <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+      <header class="lobby-heading"><p class="arena-kicker">Multiplayer · Ice arena</p><h1 id="lobby-title">Match lobby</h1></header>
+      <div class="lobby-tools">
+        <button id="btn-match-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+        <button id="btn-lobby-exit" class="arena-icon exit-action" title="Leave lobby" aria-label="Leave lobby" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
+      </div>
+      <button id="code-chip" class="pencil copy" aria-label="Copy game code" title="Copy game code"><small>Game code</small><b id="lobby-code"></b></button>
+      <div class="lineup red">
+        <div class="lineup-heading"><img src="/assets/icons/chip_red.png" alt=""><h2 id="lineup-red">Red team</h2><span id="cnt-red"></span></div>
+        <ul class="lineup-slots" id="rows-red" aria-labelledby="lineup-red"></ul>
+      </div>
+      <div class="lineup blue">
+        <div class="lineup-heading"><img src="/assets/icons/chip_blue.png" alt=""><h2 id="lineup-blue">Blue team</h2><span id="cnt-blue"></span></div>
+        <ul class="lineup-slots" id="rows-blue" aria-labelledby="lineup-blue"></ul>
+      </div>
+      <div class="lobby-showpiece" aria-hidden="true"><span>VS</span><div class="arena-halo"></div><div class="stone-stack"></div></div>
+      <button id="btn-switch" class="arena-action">
+        <span id="sw-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" class="trk"/><circle cx="50" cy="50" r="40" id="sw-arc" pathLength="100"/></svg><span id="sw-time"></span></span>
+        <span id="sw-label">Switch team</span>
+      </button>
+      <footer class="lobby-footer">
+        <p id="lobby-err" role="alert"></p>
+        <button id="btn-start" class="arena-action primary" hidden>Start game <span aria-hidden="true">›</span></button>
+        <p id="lobby-wait" role="status" hidden>Waiting for the host to start<span aria-hidden="true">…</span></p>
+        <p id="lobby-min"></p>
+      </footer>
+      <button id="btn-bot" class="devbtn">+ Bot</button>
     </div>
   </section>
 
@@ -172,6 +262,7 @@
     <div class="role-card red" id="rc-red"><img class="chip" src="/assets/icons/chip_red.png" alt=""><div class="rh">RED Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
     <div class="role-card blue" id="rc-blue"><img class="chip" src="/assets/icons/chip_blue.png" alt=""><div class="rh">BLUE Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
     <div id="intro-runners"></div>
+    <button class="arena-icon exit-action round-exit" title="Leave match" aria-label="Leave match" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </section>
 
   <!-- ============ round complete ============ -->
@@ -204,6 +295,7 @@
     <button id="btn-next" class="btn orange"></button>
     <p id="re-wait" hidden>Waiting for the other players…</p>
     <p class="re-next"><span id="re-next"></span> <span aria-hidden="true">·</span> <span id="re-auto"></span></p>
+    <button class="arena-icon exit-action round-exit" title="Leave match" aria-label="Leave match" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </section>
 
   <!-- ============ final ============ -->
@@ -229,7 +321,7 @@
     <button id="btn-home" class="btn blue">HOME</button>
   </section>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-atomic="true"></div>
   <div id="conn">Connecting…</div>
 </div>
 <script type="module" src="/js/main.js"></script>
