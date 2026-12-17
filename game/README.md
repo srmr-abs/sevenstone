@@ -18,7 +18,7 @@ Open the page and choose a mode:
 
 **Home → Settings** shows Sound, Full screen, Help and match defaults. Choose 1–6 frisbees per round (default: 2) for new solo matches and multiplayer rooms you create. Multiplayer always needs at least one player per team to start. Choose a team capacity of 2–6 seats (default: 6); solo stays 4-vs-4. Home preferences are saved in this browser. Joining a room uses the host's settings instead.
 
-The host can override these defaults in **Lobby → Settings**. Room settings apply to both teams and carry over to rematches. The host cannot lower the maximum below the size of an existing lineup. Frisbee changes made during a match apply on rematch.
+The host can override these defaults in **Lobby → Settings**. Room settings apply to both teams and carry over to rematches. The host cannot lower the maximum below the size of an existing lineup. Anyone can use **Switch team** any time before the match starts, as long as the other team has a free seat. Frisbee changes made during a match apply on rematch.
 
 The door-and-arrow icon leaves a lobby or match and returns you to the menu. On the main menu it exits immediately: it closes the window if the browser allows it, otherwise it leaves the game page.
 Works on phones in landscape (touch joystick + buttons) and on desktop:
@@ -31,9 +31,11 @@ Works on phones in landscape (touch joystick + buttons) and on desktop:
 
 The original ice arena has a quieter background breeze. Footsteps still use snow recordings, and celebrations use short clips of real crowds. Credits are in `public/assets/audio/CREDITS.txt`. The quiet eight-bar instrumental is in `SCORE` / `bar()` in `public/js/sfx.js`. Open `/soundboard.html` to preview the sounds and music.
 
-In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Frisbees are gold so they stand out on the blue ice. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Players brace before a kick, recoil and huddle when frozen, hop with their arms raised after successful plays, and slump when a nearby tower falls. Short, quiet sound accents follow these gestures and respect the Sound setting. The reactions are cosmetic and don't give away scores. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
+In a match, the top cue and gold marker point Strikers to the next numbered stone or to the tower when they carry it. Each loose stone has its own color and a large, bold number. Gold brackets and a foot ring highlight your player even in a crowd. Frisbees are gold so they stand out on the blue ice. Only a disc last kicked by a Defender can freeze a Striker or knock down the tower; a Striker's own kick stays harmless after rebounds. A cyan diamond marks the disc you can kick; double arrows and a solid danger ring mark a dangerous disc, and a dashed ring marks one rolling harmlessly but not yet ready. A personal freeze notice works even when muted. Players brace before a kick, recoil and huddle when frozen, hop with their arms raised after successful plays, and slump when a nearby tower falls. Short, quiet sound accents follow these gestures and respect the Sound setting. The reactions are cosmetic and don't give away scores. Run `node tools/readability.mjs 3208` against a test server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red` to check that flow.
 
 Weather starts early in both match modes: one short event at 12 seconds and the other at 36 seconds if the round is still running. Each has a five-second warning, and the opening type alternates across rounds. The legacy practice lesson has no weather.
+
+Defender aim assist nudges a near miss toward an unshielded Striker within range; deliberate misses, clean hits, and blocked shots are not redirected toward that target. A gold ring on the target shows the assist before release.
 
 On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in solo and multiplayer matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
 
@@ -46,6 +48,7 @@ To test a multiplayer lobby by yourself, open `http://localhost:3000/?dev`, crea
 * `server/` - Node + `ws`. The server is authoritative: it runs the whole game at 60 Hz (`room.js`) and sends snapshots at 30 Hz. A brief connection drop has an eight-second grace period before an absent team forfeits.
   `index.js` = static files + rooms (create / join / switch / start / rejoin). `bots.js` = practice bots.
 * `shared/move.js` - the walking code (speed, walls, bushes, tower, circle, puddles). **The server and every phone use the same code**, so a phone can move its own player at once (prediction) and the server only corrects it.
+* `shared/frisbee.js` - first-flight geometry and near-miss aim assist shared by the server and shot preview.
 * `shared/constants.js` - **every timing, speed, distance and point value in one file** (round 300 s, freeze 8 s, thaw 1.5 s,
   shield 5 s, place 1 s, take off 0.7 s, wrong tower falls after 10 s, finished tower stands 4 s, ...). Change a number, restart.
 * `public/` - the client (plain ES modules, no build step). `js/render.js` draws the 3/4 arena on a canvas with a **camera that follows you**, mini map, arrows and markers for hidden items (a second canvas above the buttons). `js/predict.js` = prediction of your own player.

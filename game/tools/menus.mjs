@@ -106,8 +106,12 @@ try {
     assert.equal((await host.$$(`#rows-${side} .lineup-slot:not(.vacant)`)).length, 6);
   }
   assert.equal(await host.$eval('.lineup-slot.me .slot-tag', (e) => e.textContent), 'You · Host');
-  await host.waitForFunction(() => document.querySelector('#btn-switch').disabled);
-  assert.equal(await host.$eval('#sw-label', (e) => e.textContent), 'Teams locked');
+  assert.equal(await host.$eval('#btn-switch', (e) => e.disabled), false);
+  assert.equal((await host.$eval('#btn-switch', (e) => e.textContent)).trim(), 'Switch team');
+  const side = await host.evaluate(() => window.__S.team);
+  await host.click('#btn-switch');
+  await host.waitForFunction(() => document.querySelector('#lobby-err').textContent.includes('That team is full'));
+  assert.equal(await host.evaluate(() => window.__S.team), side);
   await snapshot(host, 'full-lobby-desktop');
   await host.click('#btn-match-settings');
   assert.equal(await host.$eval('#team-setting [data-step="-1"]', (e) => e.disabled), true, 'cannot reduce capacity below the current lineup');
@@ -115,5 +119,5 @@ try {
   await host.click('#btn-start');
   await Promise.all([host, guest].map((page) => page.waitForSelector('#s-intro.on')));
   assert.deepEqual(errors, []);
-  console.log('OK: create, join, copy codes, team switch and lock, configurable team limits, full lineups, and match start');
+  console.log('OK: create, join, copy codes, always-available team switch with capacity checks, configurable team limits, full lineups, and match start');
 } finally { await browser.close(); }

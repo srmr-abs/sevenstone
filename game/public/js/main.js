@@ -1,4 +1,5 @@
 import { C, validFrisbeeCount, validTeamCapacity } from '/shared/constants.js';
+import { assistedKick, kickSpeed } from '/shared/frisbee.js';
 import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
@@ -15,7 +16,7 @@ if (params.has('dev')) document.body.classList.add('dev');
 
 // ------------------------------------------------------------------ state
 const S = {
-  ws: null, you: null, code: null, admin: false, team: null, lobby: null, lobbyAt: 0,
+  ws: null, you: null, code: null, admin: false, team: null, lobby: null,
   snaps: [], ph: '', intro: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
   prevCount: 0, pendingName: '', reconnect: 0, solo: false, practice: null, cf: {}, coachI: -1, coachDone: false,
 };
@@ -110,7 +111,7 @@ function onMsg(m) {
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
       else sessionStorage.setItem('ss_sess', JSON.stringify(m.soloId ? { soloId: m.soloId } : { name: m.you, code: m.code }));
       break;
-    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.lobbyAt = performance.now(); S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
+    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
     case 'error': onError(m); break;
     case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; if (gamePanel === settings) paintSettings(); break;
@@ -247,6 +248,11 @@ function view() {
   else if (me) { P.x = me.x; P.y = me.y; }
   const kick = me && last.ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
   const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
+  if (L.kick && kick.inReach) {
+    const bodies = players.filter((p) => p.on && V.roles[p.tm] === 'striker')
+      .map((p) => ({ x: p.x, y: p.y, blocked: p.fz > 0 || p.shl > 0 }));
+    V.shot = assistedKick(kick.disc, L.aim, kickSpeed(L.charge), bodies, V.puddles);
+  }
   V.guide = roundGuide(V);
   return V;
 }
@@ -709,18 +715,7 @@ function renderLobby() {
   $('#lobby-wait').hidden = S.admin;
   setText('#lobby-min', `At least ${L.min} player${L.min === 1 ? '' : 's'} per team to start`);
   if (gamePanel === settings) paintSettings();
-  tickLobby();
 }
-function tickLobby() {
-  const L = S.lobby; if (!L || S.screen !== 's-lobby') return;
-  const me = L.players.find((p) => p.name === S.you); if (!me) return;
-  const left = Math.max(0, me.sw - (performance.now() - S.lobbyAt) / 1000);
-  setText('#sw-time', `${Math.ceil(left)}s`);
-  $('#sw-arc').style.strokeDashoffset = String(100 - 100 * left / C.SWITCH_WINDOW);
-  $('#btn-switch').disabled = left <= 0;
-  setText('#sw-label', left > 0 ? 'Switch team' : 'Teams locked');
-}
-setInterval(tickLobby, 100);
 
 // ------------------------------------------------------------------ round intro
 const ROLE = {
@@ -868,7 +863,8 @@ function sendInput(force = false) {
   if (!same && !big && !force && now - lastSent < 33) return;         // tiny stick change: wait for the 33 ms timer
   localAdvance(now / 1000);                                            // walk up to this very moment with the OLD input
   const q = noteSent(cur, now / 1000);
-  send({ t: 'in', ...cur, q }); lastIn = cur; lastSent = now;
+  const aim = lastIn?.kick && !cur.kick ? Input.aim : null;
+  send({ t: 'in', ...cur, q, ...(aim !== null ? { aim } : {}) }); lastIn = cur; lastSent = now;
 }
 Input.onChange = () => sendInput(false);
 setInterval(() => sendInput(false), 33);
@@ -886,7 +882,7 @@ function localStep(dt) {
   if (!env.striker && Input.kick) {
     if (!L.kick) { L.kick = true; L.charge = 0; L.aim = hyp(P.x, P.y) > 0.1 ? Math.atan2(-P.y, -P.x) : P.aim; }
     L.charge = Math.min(1, L.charge + dt / C.CHARGE_T);
-    if (hyp(Input.mx, Input.my) > 0.25) L.aim = Math.atan2(Input.my, Input.mx);
+    if (Input.aim !== null) L.aim = Input.aim;
   } else { L.kick = false; L.charge = 0; }
   stepLocal(performance.now() / 1000, env);
 }

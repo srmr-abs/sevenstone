@@ -2,6 +2,7 @@
 import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity } from '../shared/constants.js';
 import { botThink, planSoloBots } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
+import { aimFromInput, assistedKick, kickSpeed } from '../shared/frisbee.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const hyp = Math.hypot;
@@ -48,7 +49,7 @@ export class Room {
     const p = {
       name, team, admin, bot, ws: null, connected: bot, inLobby: true, joinedAt: bot ? Date.now() : 0, ready: false,
       x: 0, y: 0, face: 0, moving: false, aim: 0, input: { mx: 0, my: 0, act: false, kick: false },
-      actWas: false, kickWas: false, holdT: 0, relT: 0, edgeT: 0, actLatch: false, kickLatch: false, lock: null, needRel: false, inSeq: 0, inAt: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
+      actWas: false, kickWas: false, holdT: 0, relT: 0, edgeT: 0, actLatch: false, kickLatch: false, kickAim: null, lock: null, needRel: false, inSeq: 0, inAt: 0, kickHeld: false, charge: 0, carry: 0, frozen: 0, shield: 0, prog: 0, progJob: 0, job: 0,
       kickAnim: 0, stats: {}, ai: {},
     };
     this.players.set(name.toLowerCase(), p);
@@ -72,10 +73,8 @@ export class Room {
   }
 
   lobbyMsg() {
-    const now = Date.now();
     const pl = [...this.players.values()].filter((p) => p.inLobby).map((p) => ({
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
-      sw: p.joinedAt ? Math.max(0, C.SWITCH_WINDOW - (now - p.joinedAt) / 1000) : C.SWITCH_WINDOW,
     }));
     return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount };
   }
@@ -110,7 +109,6 @@ export class Room {
 
   switchTeam(p) {
     if (this.phase !== 'lobby' || !p.inLobby) return;
-    if (p.joinedAt && (Date.now() - p.joinedAt) / 1000 > C.SWITCH_WINDOW) return this.send(p, { t: 'error', msg: 'Team is locked' });
     const to = other(p.team);
     if (this.list(to).length >= this.maxTeam) return this.send(p, { t: 'error', msg: 'That team is full' });
     p.team = to; this.sendLobby();
@@ -127,7 +125,7 @@ export class Room {
     p.connected = p.bot; p.ws = null; p.input = { mx: 0, my: 0, act: false, kick: false };
     if (this.phase === 'lobby') { if (p.joinedAt) this.removePlayer(p); return; }
     if (this.w) this.dropCarry(p);
-    p.prog = 0; p.lock = null; p.kickHeld = false; p.charge = 0;
+    p.prog = 0; p.lock = null; p.kickHeld = false; p.kickLatch = false; p.kickAim = null; p.charge = 0;
     if (left) this.checkForfeit();
   }
 
@@ -240,7 +238,7 @@ export class Room {
         spot = { x, y };
       }
       if (!spot) spot = this.freeSpot(C.CIRCLE_R + 0.8, C.CIRCLE_R + 4, w.frisbees);
-      w.frisbees.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, harmless: false, stuckT: 0, kicker: null });
+      w.frisbees.push({ x: spot.x, y: spot.y, vx: 0, vy: 0, stuckT: 0, kicker: null });
     }
     // start positions: Red on the left edge, Blue on the right edge
     for (const t of [RED, BLUE]) {
@@ -254,7 +252,7 @@ export class Room {
     }
     for (const p of players) {
       p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.edgeT = 0; p.kickHeld = false; p.charge = 0;
-      p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.inSeq = 0; p.inAt = 0;
+      p.actLatch = false; p.kickLatch = false; p.kickAim = null; p.lock = null; p.needRel = false; p.inSeq = 0; p.inAt = 0;
       p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
       p.aim = p.face; p.moving = false; p.ai = {};
       p.frozenBy = null; p.stats = { frozenFor: null, frozeFor: null };
@@ -404,6 +402,8 @@ export class Room {
 
   // ---------------------------------------------------------------- players
   striker(p) { return this.roles[p.team] === 'striker'; }
+  // Only a Defender's last kick arms a disc. Bounces never change who last kicked it.
+  armedFrisbee(f) { return !!f.kicker && this.roles[f.kicker.team] === 'defender'; }
 
   movePlayer(p, dx, dy) { moveBody(p, dx, dy, this.striker(p)); }
 
@@ -422,17 +422,19 @@ export class Room {
       return;
     }
     if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
-    const mag = hyp(inp.mx, inp.my);
     const isStriker = this.striker(p);
     p.moving = false;
     if (!isStriker && kickNow) {                 // defender: hold = aim + charge
       if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
       p.charge = Math.min(1, p.charge + dt / C.CHARGE_T);
-      if (mag > 0.25) p.aim = Math.atan2(inp.my, inp.mx);
+      p.aim = p.kickAim ?? aimFromInput(inp.mx, inp.my) ?? p.aim;
       p.face = p.aim;
       return;
     }
-    if (!isStriker && p.kickHeld) { this.defenderKick(p); p.kickHeld = false; p.charge = 0; }
+    if (!isStriker && p.kickHeld) {
+      p.aim = p.kickAim ?? p.aim;
+      this.defenderKick(p); p.kickHeld = false; p.kickAim = null; p.charge = 0;
+    }
     if (isStriker && kickNow && !p.kickWas) this.strikerKick(p);
     p.kickWas = inp.kick;
     p.moving = stepMove(p, inp, dt, { striker: isStriker, carry: !!p.carry, puddles: this.w.puddles });
@@ -447,15 +449,22 @@ export class Room {
   defenderKick(p) {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
     if (!f) return;
-    const sp = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, p.charge);
-    f.vx = Math.cos(p.aim) * sp; f.vy = Math.sin(p.aim) * sp; f.harmless = false; f.kicker = p; f.stuckT = 0;
+    const sp = kickSpeed(p.charge);
+    let a = p.aim;
+    if (!p.bot) {
+      const bodies = [...this.players.values()].filter((q) => q.connected && this.striker(q))
+        .map((q) => ({ x: q.x, y: q.y, blocked: q.frozen > 0 || q.shield > 0 }));
+      a = assistedKick(f, a, sp, bodies, this.w.puddles).angle;
+    }
+    p.face = a;
+    f.vx = Math.cos(a) * sp; f.vy = Math.sin(a) * sp; f.kicker = p; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
   }
   strikerKick(p) {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
     if (!f) return;
     const a = p.face;
-    f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.harmless = true; f.kicker = null; f.stuckT = 0;
+    f.vx = Math.cos(a) * C.STRIKER_KICK; f.vy = Math.sin(a) * C.STRIKER_KICK; f.kicker = p; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, 4, p.name);
   }
 
@@ -620,7 +629,7 @@ export class Room {
       }
     }
     sp = hyp(f.vx, f.vy);
-    const fast = sp >= C.FAST && !f.harmless;
+    const fast = sp >= C.FAST && this.armedFrisbee(f);
     {                                        // the tower
       const dx = f.x, dy = f.y, d = hyp(dx, dy), m = C.TOWER_R + R;
       if (d < m && d > 0.0001) {
@@ -744,7 +753,7 @@ export class Room {
         ch: r2(p.charge), a: r2(p.aim), mv: p.moving ? 1 : 0, ka: p.kickAnim > 0 ? 1 : 0, on: p.connected ? 1 : 0, kh: p.kickHeld ? 1 : 0,
       })),
       st: w.stones.map((s) => ({ n: s.n, x: r2(s.x), y: r2(s.y), fl: r2(s.fly) })),
-      fr: w.frisbees.map((f) => ({ x: r2(f.x), y: r2(f.y), vx: r2(f.vx), vy: r2(f.vy), h: f.harmless ? 1 : 0, sk: f.stuckT > 0 ? r2(f.stuckT) : 0 })),
+      fr: w.frisbees.map((f) => ({ x: r2(f.x), y: r2(f.y), vx: r2(f.vx), vy: r2(f.vy), h: this.armedFrisbee(f) ? 0 : 1, sk: f.stuckT > 0 ? r2(f.stuckT) : 0 })),
       tw: { s: w.tower.stones, wb: w.tower.wobble ? 1 : 0, wt: r2(w.tower.wrongT), ct: r2(w.tower.completeT) },
       wx: { type: wx.type, st: wx.state, left: r2(wx.left), ang: r2(wx.ang) },
       pd: w.puddles.map((q) => ({ x: r2(q.x), y: r2(q.y), r: r2(q.r) })),

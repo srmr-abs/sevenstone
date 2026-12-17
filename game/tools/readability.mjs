@@ -60,7 +60,27 @@ try {
       return g;
     };
   })));
+  const ally = await s.evaluate(() => window.reviewView.players.find((p) => p.tm === window.__S.team && p.n !== window.__S.you).n);
   await stage(s, { op: 'pos', x: -16, y: 8 });
+  await stage(s, { op: 'pos', name: ally, x: -16, y: 8.35 });
+  await stage(s, { op: 'stones', list: Array.from({ length: 7 }, (_, i) => ({ n: i + 1, x: -19 + i * 1.6, y: 4 })) });
+  await s.waitForFunction(() => window.reviewView.stones.length === 7 && window.reviewView.stones.every((s) => s.y === 4 && s.fl === 0) && window.reviewView.me.sx !== undefined && window.reviewView.me.x < -15);
+  const pixels = await s.evaluate(async () => {
+    const { proj, IMG } = await import('/js/render.js'), r = window.__R, { me, stones } = window.reviewView;
+    const pixel = (x, y) => [...r.octx.getImageData(Math.round(x * r.k), Math.round(y * r.k), 1, 1).data].join(',');
+    return {
+      ring: pixel(me.sx + Math.max(me.sw * 0.65, 31), me.sy + 4),
+      badges: stones.map(({ n, x, y }) => {
+        const p = proj(x, y), im = IMG[`stones/s${n}.png`], w = (0.5 + 0.07 * n) * p.u;
+        const size = Math.max(39, w * 0.72);
+        return pixel(p.x + 14, p.y - w * im.height / im.width * 0.82 - size * 0.38);
+      }),
+    };
+  });
+  await shot(s, 'stones-and-player-highlight-phone');
+  assert.equal(pixels.ring, '255,224,130,255', 'gold local-player foot ring is drawn over the overlapping teammate');
+  assert.equal(new Set(pixels.badges).size, 7, `all seven stones have different badge colors on a small phone: ${pixels.badges.join(' | ')}`);
+  await stage(s, { op: 'pos', name: ally, x: -11, y: -8 });
   await stage(s, { op: 'stones', list: [{ n: 7, x: 5, y: 0 }, { n: 6, x: -15, y: 8 }] });
   await readout(s, 'Find stone 7');
   await s.waitForFunction(() => window.reviewView?.guide?.target?.x === 5);
@@ -142,6 +162,28 @@ try {
     const r = el.getBoundingClientRect(), clock = document.querySelector('#clock').getBoundingClientRect();
     return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right < clock.left;
   }), 'readout fits next to the clock on phone and desktop');
+  // A near miss shows its correction before release, then hits over the real connection.
+  await d.bringToFront();
+  await stage(d, { op: 'time', v: 300 }); // isolate aim from weather already exercised by other checks
+  await stage(s, { op: 'pos', x: 0, y: 9.25 });
+  await stage(d, { op: 'pos', x: -6.5, y: 8 });
+  await stage(d, { op: 'frisbee', x: -6, y: 8 });
+  await d.waitForFunction(() => window.reviewView.kick.inReach && window.reviewView.kick.disc.x === -6);
+  await d.keyboard.down('k'); await d.keyboard.down('ArrowLeft');
+  await d.waitForFunction(() => window.reviewView.local.charge >= 0.99);
+  // Simulate a final direction change that the held-input throttle hasn't delivered yet.
+  await d.evaluate(() => {
+    const ws = window.__S.ws, send = ws.send.bind(ws);
+    ws.send = (data) => {
+      const m = JSON.parse(data);
+      if (!(m.t === 'in' && m.kick && m.mx > 0)) send(data);
+    };
+  });
+  await d.keyboard.up('ArrowLeft'); await d.keyboard.down('ArrowRight');
+  await d.waitForFunction(() => window.reviewView.shot?.target?.y === 9.25);
+  await shot(d, 'defender-aim-assist');
+  await d.keyboard.up('k'); await d.keyboard.up('ArrowRight'); await s.bringToFront();
+  await readout(s, 'Frisbee hit · Frozen');
   assert.deepEqual(errors, []);
-  console.log('All readability checks passed');
+  console.log('All readability checks passed, including aim assist preview and real hit');
 } finally { await b.close(); }

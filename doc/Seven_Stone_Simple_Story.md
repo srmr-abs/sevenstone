@@ -6,7 +6,7 @@
 
 **The floor:** The arena floor is **smooth**, like a polished floor. Things **slide** on it. This is how the frisbees move.
 
-**Team signs:** Team Red has a **triangle** (on the shirts and on the badge). Team Blue has a **square**. Every player has a **name tag** over his head, red for Red and blue for Blue. Your own player has a **"YOU"** marker and a gold ring on the floor.
+**Team signs:** Team Red has a **triangle** (on the shirts and on the badge). Team Blue has a **square**. Every player has a **name tag** over his head, red for Red and blue for Blue. Your own player has a **"YOU"** marker, gold brackets around the body, and a gold ring on the floor so you can spot yourself in a crowd.
 
 **Snow bushes and rocks:** Snow bushes and rocks stand on the ice. A player can **crouch behind one to hide**. They **block frisbees**: a frisbee cannot go through them, it **bounces off** and goes another way. Some stones also lie or stand behind them.
 
@@ -14,12 +14,12 @@
 
 ## Before step 1: how players join the game
 
-- **The Admin creates the game.** On the **Create Game** screen his name is already filled in with a **random name**. He can change it with the **pencil button** next to it. He presses **CREATE GAME**, and the game gives him **one code**. The next screen shows the code with a **copy button**, and he presses **JOIN GAME** to enter the lobby. The Admin **plays too**, like every other player. He gets a team and the same 10 seconds to switch.
+- **The Admin creates the game.** On the **Create Game** screen his name is already filled in with a **random name**. He can change it with the **pencil button** next to it. He presses **CREATE GAME**, and the game gives him **one code**. The next screen shows the code with a **copy button**, and he presses **JOIN GAME** to enter the lobby. The Admin **plays too**, like every other player. He gets a team and can switch any time before the game starts.
 - **The Admin shares that code** with all the players (the copy button helps). It is **the same code for everybody**. There is no separate code for each team.
 - **A player joins with his username and the code.** On the join screen his username is already filled in with a **random name**, and a **pencil button** next to it lets him change it. He types the code and presses **JOIN GAME**. A wrong code does not let him in. A person who already has a code can also press **"I Have a Code"** on the Create Game screen, and it takes him to this join screen.
 - **Every username is used by one player only.** The **first** player who enters a username gets it. If a **second** player enters the same username, the game says **"User already exists"** and does not let him in. He must pick another username (this is true for the random name too, and he changes it with the pencil button).
 - **The game puts each player in a team by itself.** It puts him in the team that has **fewer players**. If both teams are equal, it picks Red or Blue at random.
-- **Each player gets 10 seconds to switch teams.** The 10 seconds start **the moment he joins**. If he does not like his team, he can **switch** to the other team, inside the game, like in a "bomb squad" game. After 10 seconds he is **locked** in his team. In the lobby, a ring shows his 10 seconds counting down, and the **SWITCH TEAM** button is right under it.
+- **Each player can switch teams until the match starts.** The **SWITCH TEAM** button stays available throughout the lobby. The other team must have a free seat.
 - **You cannot switch to a full team.** A team can have at most 6 players (see step 1).
 - **The teams do not have to be equal.** Uneven teams are allowed from the start, for example Blue 1 and Red 3, or Red 6 and Blue 4. Each team must have **at least 1 player** and **at most 6 players**.
 - **The Admin starts the game** only when each team has at least 1 player. If a team has no players, the game does not start, and it tells the Admin **"Each team needs at least 1 player"**.
@@ -46,7 +46,7 @@
    - **Round 3:** the game **picks again at random**, like in round 1. One team is Strikers and the other is Defenders. Nobody knows before who it will be.
 
 3. **The tower stands in the middle.**
-   It is a pile of 7 stones, like in the street game. The 7 stones are all **different sizes**, and each stone has a **number** written on it. The **biggest stone is 7**, the next one is 6, then 5, 4, 3, 2, and the **smallest stone is 1**.
+   It is a pile of 7 stones, like in the street game. The 7 stones are all **different sizes**, and each loose stone has a **large, bold number** and its own color. The **biggest stone is 7**, the next one is 6, then 5, 4, 3, 2, and the **smallest stone is 1**.
 
 4. **Two circles are drawn around the tower. Defenders cannot go inside the big one.**
    - The **tower ring** is the small glowing ring right around the tower. This is where Strikers **stack stones and take stones off**.
@@ -86,10 +86,10 @@
     | 5 | 2 |
     | 6 | 3 |
 
-    The frisbees lie on the floor, so nobody has to pick them up. A Defender walks next to a frisbee and uses the **Kick** button. **Hold it to charge** (the longer you hold, the stronger the kick). An **aim line** of dots on the floor shows where the frisbee will go, **until its first bounce** (it is drawn on top of everything, so a button can never hide it). The line is as long as the kick will really fly: **bright dots with a red edge = still dangerous**, **grey dots = it only rolls**. On a phone you can aim with the joystick **or by dragging the KICK button** in the direction you want. Choose the direction, let go, and the frisbee slides away. A Striker who stands next to a frisbee sees a (grey, harmless) preview line in the direction he faces.
-    A kicked frisbee goes in a straight line. It **bounces off the arena walls** and **slowly gets slower** until it stops. It **stops at the first Striker or the tower it touches**. A **snow bush or a rock blocks it**: the frisbee **bounces off** it and moves away in another direction, like it does at a wall. It never hits two players with one kick.
+    The frisbees lie on the floor, so nobody has to pick them up. A Defender walks next to a frisbee and uses the **Kick** button. **Hold it to charge** (the longer you hold, the stronger the kick). An **aim line** of dots on the floor shows where the frisbee will go, **until its first bounce** (it is drawn on top of everything, so a button can never hide it). The line is as long as the kick will really fly: **bright dots with a red edge = still dangerous**, **grey dots = it only rolls**. On a phone you can aim with the joystick **or by dragging the KICK button** in the direction you want. Choose the direction, let go, and the frisbee slides away. A gold target ring shows when aim assist is nudging a near miss toward a Striker in reach. A Striker who stands next to a frisbee sees a (grey, harmless) preview line in the direction he faces.
+    A kicked frisbee goes in a straight line. It **bounces off the arena walls** and **slowly gets slower** until it stops. A dangerous frisbee stops when it freezes a Striker or hits the tower. A **snow bush or a rock blocks it**: the frisbee **bounces off** it and moves away in another direction, like it does at a wall. It never hits two players with one kick.
     **A fast Defender frisbee is dangerous.** It can freeze a Striker or knock down the tower. Look for **double arrows and a solid danger ring**. The ring shows the hit area tested against your feet. A **dashed ring** marks a disc rolling harmlessly that is not ready to kick yet, and a **cyan diamond** marks the one you can kick. A direct hit shows **Frisbee hit** with your freeze countdown, even with sound off.
-    **Strikers cannot pick frisbees up, but they can kick one that is lying near them.** A Striker uses the **Kick** button to send a frisbee far away, so the Defenders must **run after it**.
+    **Strikers cannot pick frisbees up, but they can kick one that is lying near them.** A Striker uses the **Kick** button to send a frisbee far away, so the Defenders must **run after it**. That kick cannot freeze the kicker or a teammate, even after a bounce. It becomes dangerous again only if a Defender kicks it.
     **If a frisbee stops inside the big dashed circle, it comes out by itself.** Defenders cannot go in, so after **3 seconds** the frisbee is pushed out to the **edge of the circle**. Now a Defender can kick it again.
 
 11. **If a fast ice frisbee hits a Striker, that Striker freezes.**
@@ -142,7 +142,7 @@
 | Round clock | **300 seconds (5 minutes)** |
 | Round intro screen | 4 seconds |
 | Countdown before the round | 3 seconds |
-| Lobby: team switch | 10 seconds |
+| Lobby: team switch | Until the match starts |
 | **Freeze** (frozen Striker cannot move) | **8 seconds** |
 | **Thaw** (friend holds Action) | **1.5 seconds** |
 | **Shield after freeze ends** | **5 seconds** (flickers in the last 1 second; frisbees bounce off) |
@@ -171,7 +171,7 @@ There are two kinds of weather. **Sticky Rain** takes the place of the old Mud.
 ## The big arena, the camera and the mini map
 
 - **The arena is big** (about 40 x 28 steps; the first version was 18 x 15). The screen shows **only the area around you**: the camera follows your player. Near a wall the camera stops, and there is snow bank, pine trees and crystals outside the wall.
-- **Players are small** (the picture is about half of the first version), so there is room to run and to hide. The camera is a little zoomed out so you see more of the arena. Only the picture is small: a frisbee that visibly touches a Striker freezes him.
+- **Players are small** (the picture is about half of the first version), so there is room to run and to hide. The camera is a little zoomed out so you see more of the arena. Only the picture is small: a dangerous frisbee that visibly touches an unshielded Striker freezes him.
 - **Walk in any direction** (360 degrees), like in Among Us. The picture only **flips left or right**: it faces the last way you walked sideways. Walking up or down keeps the facing, with a small lean.
 - **You stop exactly where you let go.** Your own player moves on your own phone at once, and the server only corrects small differences.
 - **The mini map** (top left, in the sky, so it never covers the floor) shows **you (yellow dot and a box for what the camera sees), your teammates, the stones lying on the ground, and the frisbees**. **Defenders also see the Strikers** (small triangles) so they know where to aim; **Strikers never see the Defenders**. A frozen teammate blinks. The big circle and the tower are drawn faintly so you can find your way.
@@ -261,7 +261,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 01 Create Game | "Create Game" panel. Your name is filled in with a random name, with a pencil button to change it. Two buttons: **CREATE GAME** and **I Have a Code**. A line says "You get one code - share it with your team". |
 | 02 Join (Admin) | The Admin's screen after creating the game: his username and the **game code with a copy button**, and **JOIN GAME**. |
 | 02 Join (player) | "JOIN GAME" panel. The username is filled in with a random name and has a pencil button. A Game Code box and **JOIN GAME**. |
-| 03 Lobby | The code on top. Red team (triangle) on the left, Blue team (square) on the right, with player counts like 4/6 (the two counts can be different). The Admin has a crown. In the middle, a ring counts your 10 seconds, and **SWITCH TEAM** is under it. **START GAME** is at the bottom. |
+| 03 Lobby | The code on top. Red team (triangle) on the left, Blue team (square) on the right, with player counts like 4/6 (the two counts can be different). The Admin has a crown. The **SWITCH TEAM** button is in the middle, with no countdown. **START GAME** is at the bottom. |
 | 04 Round 1 intro | "ROUND 1 / 3". The Strikers card says "Build the tower, big to small". The Defenders card says "Kick frisbees, stay out of the circle". |
 | 05 Countdown | A big "3" and "GET READY!". The tower still stands whole. The clock shows 5:00, the player counts show (for example 4 VS 4), and the stones counter shows 0/7. |
 | 06 Striker play | The clock is top right. Your Striker ("YOU") carries a stone. Stones lie around. You see the big dashed circle and the snow bushes and rocks. Joystick on the left, **KICK** and **ACTION** on the right. |

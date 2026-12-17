@@ -197,14 +197,7 @@ body.dev .devbtn{display:block}
 .lobby-showpiece .stone-stack { bottom:0;transform:translateX(-50%) scale(.60);transform-origin:50% 100%; }
 #btn-switch { position:absolute;top:595px;left:50%;transform:translateX(-50%);min-width:257px;padding:5px 18px;font-size:30px; }
 #btn-switch:not(:disabled):active { transform:translate(-50%,3px); }
-#btn-switch:disabled { background:#142943;border-color:#637c96;color:#cad9e8; }
-#sw-ring { position:relative;display:grid;place-items:center;flex:none;width:60px;height:60px;color:var(--gold);font-size:22px;font-variant-numeric:tabular-nums; }
-#sw-ring svg { position:absolute;width:100%;height:100%;transform:rotate(-90deg); }
-#sw-ring circle { fill:none;stroke-width:9; }
-#sw-ring .trk { stroke:#527194; }
-#sw-arc { stroke:#ffd775;stroke-linecap:round;stroke-dasharray:100 100;transition:stroke-dashoffset .25s linear; }
-#btn-switch:disabled #sw-ring { color:inherit; }
-@media (prefers-reduced-motion:reduce) { #sw-arc { transition:none; } }
+#btn-switch .switch-icon { width:42px;height:42px;object-fit:contain;flex:none; }
 .lobby-footer { position:absolute;inset:auto 146px 38px;height:91px;display:grid;place-items:center; }
 #btn-start { min-width:355px;font-size:38px; }
 #lobby-wait { color:#e0f2ff;font-size:33px;line-height:1.15;text-shadow:0 3px 0 #061530; }

@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { C } from '../shared/constants.js';
+import { aimFromInput } from '../shared/frisbee.js';
 import { Room } from './room.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,8 +119,11 @@ wss.on('connection', (ws, req) => {
         const f = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
         const act = !!m.act, kick = !!m.kick;
         if (act && !p.input.act) p.actLatch = true;        // remember a press even if it is released before the next tick
-        if (kick && !p.input.kick) p.kickLatch = true;
-        p.input = { mx: f(m.mx), my: f(m.my), act, kick };
+        if (kick && !p.input.kick) { p.kickLatch = true; p.kickAim = null; }
+        const mx = f(m.mx), my = f(m.my);
+        if (kick) p.kickAim = aimFromInput(mx, my) ?? p.kickAim;
+        else if (p.input.kick && Number.isFinite(m.aim) && Math.abs(m.aim) <= Math.PI) p.kickAim = m.aim;
+        p.input = { mx, my, act, kick };
         p.inSeq = Number.isFinite(m.q) ? m.q | 0 : p.inSeq; p.inAt = Date.now();
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
@@ -137,7 +141,10 @@ wss.on('connection', (ws, req) => {
         else if (m.op === 'carry') { q.carry = m.n; w.stones = w.stones.filter((s2) => s2.n !== m.n); }
         else if (m.op === 'time') { w.time = m.v; }
         else if (m.op === 'tower') { w.tower.stones = m.stones; w.stones = w.stones.filter((s2) => !m.stones.includes(s2.n)); }
-        else if (m.op === 'frisbee') { w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, harmless: false, stuckT: 0, kicker: m.name ? byName(m.name) : null }); }
+        else if (m.op === 'frisbee') {
+          const kicker = m.name ? byName(m.name) : [...room.players.values()].find((q) => !room.striker(q));
+          w.frisbees.push({ x: m.x, y: m.y, vx: m.vx || 0, vy: m.vy || 0, stuckT: 0, kicker });
+        }
         else if (m.op === 'weather') {
           if (m.type === 'wind' || m.type === 'rain') w.weather.first = m.type;
           if (Number.isFinite(m.ang)) w.weather.ang = m.ang;

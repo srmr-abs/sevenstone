@@ -1,5 +1,7 @@
 // Joystick + ACTION / KICK buttons (touch, mouse) and keyboard.
-export const Input = { mx: 0, my: 0, act: false, kick: false, defender: false, onChange: null };   // onChange: called at once when anything changes
+import { aimFromInput } from '/shared/frisbee.js';
+
+export const Input = { mx: 0, my: 0, act: false, kick: false, aim: null, defender: false, onChange: null };   // onChange: called at once when anything changes
 const keys = new Set();
 let joy = { id: null, cx: 0, cy: 0, r: 70 }, scale = 1;
 export function setStageScale(k) { scale = k; }
@@ -21,7 +23,10 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     Input.mx = jx || kv[0]; Input.my = jy || kv[1];
     // Defenders: drag the KICK button to aim with one thumb (no stick needed)
     if (Input.defender && btnK && (kdx || kdy) && !jx && !jy && !kv[0] && !kv[1]) { Input.mx = kdx; Input.my = kdy; }
-    Input.act = btnA || keyA; Input.kick = btnK || keyK;
+    const kick = btnK || keyK;
+    if (kick && !Input.kick) Input.aim = null;
+    if (kick) Input.aim = aimFromInput(Math.round(Input.mx * 100) / 100, Math.round(Input.my * 100) / 100) ?? Input.aim;
+    Input.act = btnA || keyA; Input.kick = kick;
     btnKick.classList.toggle('press', Input.kick); btnAction.classList.toggle('press', Input.act);
     if (Input.onChange) Input.onChange();
   };
@@ -53,10 +58,11 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     if (drag) el.addEventListener('pointermove', (e) => {
       if (blocked || !btnK || e.pointerId !== id) return;
       const dx = e.clientX - sx, dy = e.clientY - sy, l = Math.hypot(dx, dy);
-      const nx = l > 14 * scale ? dx / l : 0, ny = l > 14 * scale ? dy / l : 0;
+      const dead = Math.max(e.pointerType === 'touch' ? 9 : 5, 22 * scale);
+      const nx = l > dead ? dx / l : 0, ny = l > dead ? dy / l : 0;
       if (nx !== kdx || ny !== kdy) { kdx = nx; kdy = ny; refresh(); }
     });
-    const up = (e) => { if (e.pointerId !== id) return; id = null; kdx = kdy = 0; set(false); refresh(); };
+    const up = (e) => { if (e.pointerId !== id) return; id = null; if (drag) kdx = kdy = 0; set(false); refresh(); };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   };
   hold(btnAction, (v) => { btnA = v; });

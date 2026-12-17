@@ -48,21 +48,24 @@ const B0 = client(); await B0.open; B0.send({ t: 'create', name: 'Boss' }); cons
 B0.send({ t: 'start' }); const er = await B0.next('error'); ok(er && /at least 1 player/.test(er.msg), 'start refused with an empty team: "Each team needs at least 1 player"');
 const B1 = await mk('Q1', cr2.code); await B1.next('joined'); await wait(200);
 const B2 = await mk('Q2', cr2.code); await B2.next('joined'); const B3 = await mk('Q3', cr2.code); await B3.next('joined'); await wait(300);
-// make teams uneven 2 v 3 using the switch window (everyone is within 10 s)
+// Make teams uneven 2 v 3 and verify switching has no time limit.
 let L2 = B0.last.lobby; const red = L2.players.filter((p) => p.team === 'red').length, blue = L2.players.filter((p) => p.team === 'blue').length;
 ok(red + blue === 4, 'four players');
 const B4 = await mk('Q4', cr2.code); await B4.next('joined'); await wait(200); L2 = B0.last.lobby;
 const r5 = L2.players.filter((p) => p.team === 'red').length; ok(L2.players.length === 5, 'five players, teams ' + r5 + ' / ' + (5 - r5));
 ok(r5 === 2 || r5 === 3, 'uneven teams (2 v 3) are allowed from the start');
-// switch inside window works, after 10 s it is locked
-B4.send({ t: 'switch' }); await wait(200); const before = r5; L2 = B0.last.lobby; const r6 = L2.players.filter((p) => p.team === 'red').length; ok(r6 !== before, 'SWITCH TEAM works inside the 10 s window');
-await wait(10200); B4.send({ t: 'switch' }); const lk = await B4.next('error'); ok(lk && lk.msg === 'Team is locked', 'team is locked after 10 s');
+const original = L2.players.find((p) => p.name === 'Q4').team;
+B4.send({ t: 'switch' }); const switched = await B4.next('lobby');
+ok(switched && switched.players.find((p) => p.name === 'Q4').team !== original, 'SWITCH TEAM works on joining');
+await wait(10200); B4.send({ t: 'switch' }); const lateSwitch = await B4.next('lobby');
+ok(lateSwitch?.players.find((p) => p.name === 'Q4').team === original, 'SWITCH TEAM still works after the old 10 s limit');
 // start 2 v 3 or 3 v 2
-await wait(100); L2 = B0.last.lobby; const rr = L2.players.filter((p) => p.team === 'red').length;
 B0.send({ t: 'start' }); const intro = await B0.next('intro'); ok(!!intro && intro.counts.red + intro.counts.blue === 5, `match starts with uneven teams ${intro && intro.counts.red} v ${intro && intro.counts.blue}`);
 ok(intro.roles.red !== intro.roles.blue, 'one team Strikers, the other Defenders');
 const snap = await B0.next('s'); ok(!!snap && snap.p.length === 5, 'snapshots stream to every player');
 ok(snap?.fr.length === 2, 'another room still starts with the default count');
+B4.send({ t: 'switch' }); const running = await B4.next('s');
+ok(running?.p.find((p) => p.n === 'Q4').tm === original, 'switching teams is not allowed once the match starts');
 // late joiner
 const Late = await mk('Late', cr2.code); const el = await Late.next('error'); ok(el && el.msg === 'Game already started', 'cannot join a running game with a new name');
 // leave and come back

@@ -83,7 +83,7 @@ function striker(room, p, inp, w) {
   const T = w.tower;
   // In Defender practice, keep running toward the stone or tower without last-second dodges.
   if (!room.practice) for (const f of w.frisbees) {
-    const sp = hyp(f.vx, f.vy); if (sp < C.FAST || f.harmless) continue;
+    const sp = hyp(f.vx, f.vy); if (sp < C.FAST || !room.armedFrisbee(f)) continue;
     const rx = p.x - f.x, ry = p.y - f.y, t = (rx * f.vx + ry * f.vy) / (sp * sp);
     if (t > 0 && t < 1.1 && p.shield <= 0) {
       const cx = rx - f.vx * t, cy = ry - f.vy * t, c = hyp(cx, cy);

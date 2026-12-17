@@ -6,7 +6,6 @@ export const C = {
   COUNTDOWN: 3,           // 3,2,1 GET READY
   REJOIN_GRACE_MS: 8000,  // brief network loss is not an immediate forfeit
   NEXT_AUTO: 15,          // round-complete screen auto-advance
-  SWITCH_WINDOW: 10,      // lobby team switch
   ROUNDS: 3,
   MIN_TEAM: 1, MIN_TEAM_CAPACITY: 2, MAX_TEAM: 6, SOLO_TEAM_SIZE: 4,
   // ---- timings from doc ----
@@ -26,6 +25,7 @@ export const C = {
   KICKABLE_SPEED: 2.5,   // below this speed a frisbee can be kicked again
   HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker
   BOUNCE: 0.86,
+  AIM_DEADZONE: 0.25, AIM_ASSIST_ANGLE: Math.PI / 18, AIM_ASSIST_SLACK: 0.65,
   // ---- weather ----
   WEATHER_WINDOWS: [{ start: 12, end: 24 }, { start: 36, end: 56 }], // seconds since play began
   WARN_LEN: 5, CLEARED_SHOW: 3,

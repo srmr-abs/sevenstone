@@ -1,5 +1,6 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
 import { C, OBSTACLES, FRISBEE_HIT_R, JOB } from '/shared/constants.js';
+import { kickSpeed, shotPath } from '/shared/frisbee.js';
 import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
@@ -83,6 +84,18 @@ const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
 const DISC_COLOR = { ready: '#ffde82', danger: '#ff9772', spent: '#c1ccd8' };
 const GOLD = '#ffe082', INK = '#101d35';
+const STONE_COLORS = [null, '#ff8f9e', '#ffaf63', '#f5db68', '#a9e974', '#66e4db', '#84b9ff', '#c6a2ff'];
+const groundStones = [];
+function groundStoneImage(n) {
+  if (groundStones[n]) return groundStones[n];
+  const im = IMG[`stones/s${n}.png`], c = document.createElement('canvas');
+  c.width = im.width; c.height = im.height;
+  const g = c.getContext('2d');
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.48;
+  g.fillStyle = STONE_COLORS[n]; g.fillRect(0, 0, c.width, c.height);
+  return (groundStones[n] = c);
+}
 
 function groundCircle(ctx, x, y, radius) {
   ctx.beginPath();
@@ -229,7 +242,7 @@ export class Renderer {
     }
   }
 
-  // ---- floor decorations: big circle, tower ring, puddles, YOU ring
+  // ---- floor decorations: big circle, tower ring, puddles
   floor(V, now) {
     const ctx = this.ctx;
     // puddles
@@ -270,14 +283,6 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.restore();
-    // YOU ring
-    const me = V.me;
-    if (me && me.on) {
-      const P = proj(me.x, me.y), rx = rad(0.52, me.y), ry = rx * 0.4;
-      ctx.save(); ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(P.x, P.y - 2, rx, ry, 0, 0, 6.3); ctx.stroke();
-      ctx.globalAlpha = .35; ctx.lineWidth = 10; ctx.stroke(); ctx.restore();
-    }
     // shadows
     const sh = (x, y, rw) => { const P = proj(x, y); ctx.fillStyle = 'rgba(5,25,70,.30)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rad(rw, y), rad(rw, y) * 0.3, 0, 0, 6.3); ctx.fill(); };
     V.players.forEach((p) => p.on && sh(p.x, p.y, p.fz > 0 ? 0.45 : 0.32));
@@ -318,7 +323,7 @@ export class Renderer {
   }
 
   looseStone(s, now) {
-    const ctx = this.ctx, im = IMG[`stones/s${s.n}.png`];
+    const ctx = this.ctx, im = groundStoneImage(s.n);
     let x = s.x, y = s.y, lift = 0;
     if (s.fl > 0) { const dur = s.dur || 0.7, t = 1 - s.fl / dur; x = s.x * t; y = s.y * t; lift = Math.sin(Math.PI * Math.min(1, t)) * 150; }
     s.y2 = y;
@@ -326,6 +331,17 @@ export class Renderer {
     if (lift) { ctx.fillStyle = 'rgba(5,25,70,.25)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, w * .4, w * .12, 0, 0, 6.3); ctx.fill(); }
     ctx.save(); ctx.translate(P.x, P.y - lift); if (s.fl > 0) ctx.rotate((1 - s.fl) * 6 * (s.n % 2 ? 1 : -1));
     ctx.drawImage(im, -w / 2, -h * 0.82, w, h); ctx.restore();
+  }
+
+  stoneBadge(s) {
+    const ctx = this.octx, P = proj(s.x, s.y);
+    if (!seen(P, 0) || P.y > H + 10) return;
+    const w = rad(looseW(s.n), s.y), im = IMG[`stones/s${s.n}.png`];
+    const size = Math.max(39, w * 0.72), y = P.y - w * im.height / im.width * 0.82 - size * 0.38;
+    ctx.save(); ctx.fillStyle = STONE_COLORS[s.n]; ctx.strokeStyle = INK; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.roundRect(P.x - size / 2, y - size / 2, size, size, size * 0.32); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${Math.round(size * 0.86)}px Baloo, sans-serif`;
+    ctx.fillStyle = INK; ctx.fillText(s.n, P.x, y + 1); ctx.restore();
   }
 
   frisbee(f, now) {
@@ -549,10 +565,30 @@ export class Renderer {
     }
   }
 
-  // ---- bubbles / name tags / YOU marker (always on top)
+  // Local player's frame is drawn above the crowd, including when they're frozen or behind the tower.
+  localMarker(me) {
+    if (!me.on || me.sx === undefined) return;
+    const ctx = this.octx, x = me.sx, y = me.sy, top = me.top - 3;
+    if (x < -30 || x > W + 30 || y < floorTop - 28 || top > H) return;
+    const half = Math.max((me.sw || 0) * (me.fz > 0 ? 0.81 : 0.65), 31), arm = 16;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+    // Corner brackets follow the body; the wider ring anchors them to the player's feet.
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      const bx = x + side * half, by = end < 0 ? top : y - 18;
+      ctx.moveTo(bx - side * arm, by); ctx.lineTo(bx, by); ctx.lineTo(bx, by - end * arm);
+    }
+    ctx.moveTo(x + half, y + 4); ctx.ellipse(x, y + 4, half, 15, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = INK; ctx.lineWidth = 11; ctx.stroke();
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 5; ctx.stroke();
+    ctx.font = '800 23px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.fillStyle = GOLD;
+    ctx.strokeText('YOU', x, top - 45); ctx.fillText('YOU', x, top - 45); ctx.restore();
+  }
+
+  // ---- bubbles and name tags, with the local name drawn last
   tags(V, now) {
     const ctx = this.ctx;
-    for (const p of V.players) {
+    for (const p of [...V.players.filter((q) => q !== V.me), ...(V.me ? [V.me] : [])]) {
       if (!p.on || p.sx === undefined) continue;
       const P = proj(p.x, p.y); if (!seen(P, 80)) continue;
       if (p.shl > 0 && p.fz <= 0) {   // shield bubble (flickers during the last second)
@@ -575,39 +611,21 @@ export class Renderer {
       ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(-tw / 2, -th, tw, th, th / 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 2; ctx.fillText(label, 0, -th / 2 + 1);
-      ctx.shadowBlur = 0;
-      if (V.me && p.n === V.me.n) {
-        const bounce = Math.sin(now * 5) * 3;
-        ctx.font = `800 ${fs + 4}px Baloo, sans-serif`; ctx.lineWidth = 5; ctx.strokeStyle = '#4a2c00'; ctx.fillStyle = '#ffd83a';
-        ctx.strokeText('YOU', 0, -th - 20 + bounce); ctx.fillText('YOU', 0, -th - 20 + bounce);
-        ctx.beginPath(); ctx.moveTo(-11, -th - 8 + bounce); ctx.lineTo(11, -th - 8 + bounce); ctx.lineTo(0, -th + 2 + bounce); ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
       ctx.restore();
     }
   }
 
   // ---- KICK: highlight the frisbee you can kick, and while KICK is held ALWAYS show where the kick will go
-  bounceT(f, dx, dy) {               // distance the frisbee flies from f along (dx,dy) until its first wall / bush / rock / tower
-    let t = 1e9; const R = C.FR_R;
-    if (dx > 0) t = Math.min(t, (C.AX - R - f.x) / dx); else if (dx < 0) t = Math.min(t, (-C.AX + R - f.x) / dx);
-    if (dy > 0) t = Math.min(t, (C.AY_MAX - R - f.y) / dy); else if (dy < 0) t = Math.min(t, (C.AY_MIN + R - f.y) / dy);
-    for (const o of OBSTACLES) {
-      const ox = o.x - f.x, oy = o.y - f.y, b = ox * dx + oy * dy, r = o.r + R, c = ox * ox + oy * oy - r * r, disc = b * b - c;
-      if (disc >= 0) { const tt = b - Math.sqrt(disc); if (tt > 0.05) t = Math.min(t, tt); }
-    }
-    { const b = -(f.x * dx + f.y * dy), r = C.TOWER_R + R, c = f.x * f.x + f.y * f.y - r * r, disc = b * b - c; if (disc >= 0) { const tt = b - Math.sqrt(disc); if (tt > 0.05) t = Math.min(t, tt); } }
-    return Math.max(0.5, t);
-  }
   ring(f, col, now, lw = 6) {
     const ctx = this.ctx, P = proj(f.x, f.y), rx = rad(0.7, f.y) * (1 + 0.06 * Math.sin(now * 8)), ry = rx * 0.42;
     ctx.save(); ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(10,30,70,.45)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
     ctx.strokeStyle = col; ctx.lineWidth = lw - 2; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke(); ctx.restore();
   }
   // dotted line from frisbee f in direction (dx,dy). sp0 = speed it will leave with. Bright dots = still dangerous (freezes a Striker), grey dots = it is only rolling.
-  trajectory(f, dx, dy, sp0, now, harmless) {
-    const ctx = this.ctx, t = this.bounceT(f, dx, dy), total = sp0 * sp0 / (2 * C.FRICTION);
-    const dang = harmless ? 0 : Math.max(0, (sp0 * sp0 - C.FAST * C.FAST) / (2 * C.FRICTION));
-    const len = Math.min(t, total), step = 0.6, off = (now * 1.6) % step, n = Math.min(60, Math.floor((len + off) / step));
+  trajectory(f, dx, dy, sp0, now, harmless, puddles) {
+    const ctx = this.ctx, { bounce, roll: len, danger } = shotPath(f, dx, dy, sp0, puddles);
+    const dang = harmless ? 0 : danger;
+    const step = 0.6, off = (now * 1.6) % step, n = Math.min(60, Math.floor((len + off) / step));
     ctx.save();
     for (let i = 0; i <= n; i++) {
       const d = i * step - off; if (d < 0.35 || d > len) continue;
@@ -618,7 +636,7 @@ export class Renderer {
       if (hot) { ctx.strokeStyle = '#ff6a55'; ctx.lineWidth = 2.5; ctx.stroke(); }
     }
     const E = proj(f.x + dx * len, f.y + dy * len), s2 = 14 * E.s + 6;
-    if (len >= t - 0.01) {   // hits a wall / bush / rock / the tower here
+    if (len >= bounce - 0.01) {   // hits a wall / bush / rock / the tower here
       ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(E.x - s2, E.y - s2 * 0.6); ctx.lineTo(E.x + s2, E.y + s2 * 0.6); ctx.moveTo(E.x + s2, E.y - s2 * 0.6); ctx.lineTo(E.x - s2, E.y + s2 * 0.6);
       ctx.strokeStyle = 'rgba(8,25,60,.8)'; ctx.lineWidth = 9; ctx.stroke(); ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 5; ctx.stroke();
     } else {                 // it stops rolling here
@@ -637,11 +655,12 @@ export class Renderer {
       ctx.beginPath(); ctx.moveTo(P.x, y - 10); ctx.lineTo(P.x + 10, y); ctx.lineTo(P.x, y + 10); ctx.lineTo(P.x - 10, y); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
     }
     if (role === 'striker') {                                                          // Striker: a kick goes the way you face (and it is harmless)
-      if (reach) this.trajectory(best, Math.cos(me.f), Math.sin(me.f), C.STRIKER_KICK, now, true);
+      if (reach) this.trajectory(best, Math.cos(me.f), Math.sin(me.f), C.STRIKER_KICK, now, true, V.puddles);
       return;
     }
     if (!held) return;
-    const a = L.aim, dx = Math.cos(a), dy = Math.sin(a), ch = L.charge, col = reach ? '#ffffff' : '#ff8a8a';
+    const a = V.shot?.angle ?? L.aim, dx = Math.cos(a), dy = Math.sin(a), ch = L.charge;
+    const col = V.shot?.target ? GOLD : reach ? '#ffffff' : '#ff8a8a';
     // 1. an arrow from the player's feet: always there, so you always see which way you aim
     const A = proj(me.x, me.y), len = 2.4 + 1.6 * ch;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -664,7 +683,8 @@ export class Renderer {
     const P = proj(best.x, best.y), rx = rad(0.8, best.y), ry = rx * 0.42;
     ctx.save(); ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(10,30,70,.55)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, 0, 6.3); ctx.stroke();
     ctx.strokeStyle = `hsl(${55 - ch * 55},100%,58%)`; ctx.beginPath(); ctx.ellipse(P.x, P.y, rx, ry, 0, -Math.PI / 2, -Math.PI / 2 + Math.max(0.03, ch) * 6.283); ctx.stroke(); ctx.restore();
-    this.trajectory(best, dx, dy, C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, ch), now, false);
+    this.trajectory(best, dx, dy, kickSpeed(ch), now, false, V.puddles);
+    if (V.shot?.target) guideRing(ctx, V.shot.target.x, V.shot.target.y, 0.6);
   }
 
   // =============================================================== OVERLAY (above the controls)
@@ -673,7 +693,6 @@ export class Renderer {
     const ctx = this.octx; ctx.setTransform(this.k, 0, 0, this.k, 0, 0); ctx.clearRect(0, 0, W, H);
     if (!V || !V.ready || !V.me) return;
     if (V.ph !== 'countdown') this.minimap(V, now);
-    { const c0 = this.ctx; this.ctx = this.octx; try { this.aim(V, now); } finally { this.ctx = c0; } }      // the kick aim is drawn ABOVE the controls: a button can never hide it
     this.pingTick(V, now, dt);
     this.hiddenMarks(V, now);
     this.targetMark(V, now);
@@ -681,7 +700,11 @@ export class Renderer {
       this.arrows(V);
       this.goalMark(V);
     }
+    V.stones.forEach((s) => { if (s.fl <= 0) this.stoneBadge(s); });
+    // Both the shot preview and the personal marker stay above the controls.
+    { const c0 = this.ctx; this.ctx = this.octx; try { this.aim(V, now); } finally { this.ctx = c0; } }
     this.hitMark(now);
+    this.localMarker(V.me);
   }
 
   hiddenBy(P, wy) {      // is the screen point P (world depth wy) under a control, the mini map, a bush / rock, or the tower?
@@ -709,7 +732,6 @@ export class Renderer {
       ctx.restore();
     };
     V.frisbees.forEach((f) => { if (!V.kick?.inReach || V.kick.disc !== f) mark(f, DISC_COLOR[frisbeeState(f)], 12); });
-    V.stones.forEach((s) => { if (s.fl <= 0 && s.n !== V.guide?.target?.n) mark(s, '#e1dfd4', 8); });
   }
   goalMark(V) {
     const target = V.guide?.target;
@@ -718,10 +740,9 @@ export class Renderer {
     if (!onFloor(P)) return;
     const c = this.octx;
     c.save(); c.lineJoin = 'round';
-    if (!target.tower) guideRing(c, target.x, target.y, 0.74);
-    if (!target.tower || hyp(V.me.x, V.me.y) > C.RING_R + C.PLACE_SLACK) {
-      const top = target.tower ? (this.tg?.top ?? P.y) - 22 : P.y - 24;
-      this.goalTag(target.label, Math.min(W - 76, Math.max(76, P.x)), Math.max(84, top - 26), true);
+    if (!target.tower) guideRing(c, target.x, target.y, 0.74); // the stone already has a number badge
+    else if (hyp(V.me.x, V.me.y) > C.RING_R + C.PLACE_SLACK) {
+      this.goalTag(target.label, Math.min(W - 76, Math.max(76, P.x)), Math.max(84, (this.tg?.top ?? P.y) - 48), true);
     }
     c.restore();
   }
@@ -767,15 +788,14 @@ export class Renderer {
   }
   arrows(V) {
     const ctx = this.octx, me = V.me, role = V.roles[me.tm], list = [], used = [];
-    if (me.fz > 0) return;
     const near = (arr, n) => arr.map((o) => ({ o, d: hyp(o.x - me.x, o.y - me.y) })).sort((a, b) => a.d - b.d).slice(0, n).map((e) => e.o);
     if (V.panning) list.push({ x: me.x, y: me.y, label: 'YOU', c: GOLD });
-    if (V.guide?.target) list.push({ ...V.guide.target, c: GOLD });
-    else if (this.tgt) list.push({ ...this.tgt, c: GOLD });
-    if (role === 'striker') {
+    const target = V.guide?.target ?? this.tgt;
+    if (me.fz <= 0 && target) list.push({ ...target, c: GOLD });
+    if (me.fz <= 0 && role === 'striker') {
       near(V.players.filter((p) => p.on && p.tm === me.tm && p.fz > 0), 1).forEach((p) => list.push({ ...p, c: '#bfeeff' }));
       near(V.frisbees.filter((f) => frisbeeState(f) === 'danger'), 1).forEach((f) => list.push({ ...f, c: DISC_COLOR.danger, danger: true }));
-    } else {
+    } else if (me.fz <= 0) {
       const disc = V.kick?.disc;
       if (disc) list.push({ ...disc, c: DISC_COLOR.ready });
       near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 1).forEach((p) => list.push({ ...p, c: p.tm === 'red' ? '#ff9187' : '#9bd1ff' }));
@@ -821,9 +841,8 @@ export class Renderer {
     // the area the camera shows
     const vr = viewRect(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(vr.x0), my(vr.y0), (vr.x1 - vr.x0) * sc, (vr.y1 - vr.y0) * sc);
     if (V.panning && V.local.kick && V.kick?.inReach) {
-      const f = V.kick.disc, dx = Math.cos(V.local.aim), dy = Math.sin(V.local.aim);
-      const speed = C.KICK_MIN + (C.KICK_MAX - C.KICK_MIN) * Math.max(0.1, V.local.charge);
-      const len = Math.min(this.bounceT(f, dx, dy), (speed * speed - C.FAST * C.FAST) / (2 * C.FRICTION));
+      const f = V.kick.disc, a = V.shot?.angle ?? V.local.aim, dx = Math.cos(a), dy = Math.sin(a);
+      const len = shotPath(f, dx, dy, kickSpeed(V.local.charge), V.puddles).danger;
       ctx.beginPath(); ctx.moveTo(mx(f.x), my(f.y)); ctx.lineTo(mx(f.x + dx * len), my(f.y + dy * len));
       ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
       ctx.setLineDash([4, 3]); ctx.strokeStyle = '#fff1a6'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.setLineDash([]);
@@ -831,7 +850,7 @@ export class Renderer {
     for (const s of V.stones) {
       if (s.fl > 0) continue;
       const marked = s.n === target?.n;
-      ctx.fillStyle = marked ? GOLD : '#c4cfdb'; ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+      ctx.fillStyle = STONE_COLORS[s.n]; ctx.strokeStyle = marked ? GOLD : INK; ctx.lineWidth = marked ? 2.5 : 1.5;
       ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), marked ? 5.5 : 2.6, 0, 6.3); ctx.fill(); ctx.stroke();
     }
     for (const f of V.frisbees) {

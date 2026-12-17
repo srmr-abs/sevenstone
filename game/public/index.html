@@ -117,7 +117,7 @@
             <p>In the gold ring, hold with empty hands to take a misplaced stone off the tower.</p>
           </section>
           <section><h3><img src="/assets/ui/btn_kick.png" alt=""><span>KICK <small>K · Both roles</small></span></h3>
-            <p><b>Defender:</b> Get near a frisbee. Hold KICK to charge, drag KICK or use the movement controls to aim, then release to kick.</p>
+            <p><b>Defender:</b> Get near a frisbee. Hold KICK, drag or use movement keys to aim, then release. A gold ring shows aim assist.</p>
             <p><b>Striker:</b> Tap KICK near a frisbee to nudge it out of the way. Dodge frisbees with double arrows and a solid danger ring.</p>
           </section>
         </div>
@@ -236,9 +236,9 @@
         <ul class="lineup-slots" id="rows-blue" aria-labelledby="lineup-blue"></ul>
       </div>
       <div class="lobby-showpiece" aria-hidden="true"><span>VS</span><div class="arena-halo"></div><div class="stone-stack"></div></div>
-      <button id="btn-switch" class="arena-action">
-        <span id="sw-ring" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" class="trk"/><circle cx="50" cy="50" r="40" id="sw-arc" pathLength="100"/></svg><span id="sw-time"></span></span>
-        <span id="sw-label">Switch team</span>
+      <button id="btn-switch" class="arena-action" type="button">
+        <img class="switch-icon" src="/assets/icons/swap.png" alt="">
+        <span>Switch team</span>
       </button>
       <footer class="lobby-footer">
         <p id="lobby-err" role="alert"></p>
