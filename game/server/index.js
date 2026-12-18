@@ -43,7 +43,7 @@ function attachPlayer(ws, r, p) {
   if (r.phase === 'lobby') return r.sendLobby();
   ws.send(JSON.stringify(r.settingsMsg()));
   if (r.phase === 'final') return ws.send(JSON.stringify(r.final));
-  if (r.phase === 'intro') ws.send(JSON.stringify(r.introMsg));
+  if (r.phase === 'intro' && r.introMsg) ws.send(JSON.stringify(r.introMsg));
   if (r.phase === 'roundEnd' && r.roundEndMsg) ws.send(JSON.stringify({ ...r.roundEndMsg, ready: p.ready, left: r.phaseT }));
   if (r.w) ws.send(JSON.stringify(r.snapshot()));
 }

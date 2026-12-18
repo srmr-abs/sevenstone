@@ -30,25 +30,25 @@
 
   <!-- ============ in-game HUD ============ -->
   <div id="hud" class="layer">
-    <div id="hud-logo" class="pill logo-pill">Seven Stone</div>
-    <div id="hud-bar">
-      <div class="bar-track"><div id="bar-red"></div><div id="bar-blue"></div></div>
-      <div id="bar-clock" class="clockpill small"><span id="bar-time">5:00</span></div>
-      <div class="bar-stones"><img src="/assets/icons/pebbles.png" alt=""><span id="bar-stones">0/7</span></div>
-      <div id="bar-vs"><img src="/assets/icons/chip_red.png" alt=""><i class="person"></i><b id="vs-red">4</b><span>VS</span><img src="/assets/icons/chip_blue.png" alt=""><i class="person"></i><b id="vs-blue">4</b></div>
+    <div id="camera-zone" aria-hidden="true"></div>
+    <div id="countdown">
+      <div class="opening-matchup">
+        <span class="opening-team"><img src="/assets/icons/chip_red.png" alt="Red team"><b id="opening-red"></b></span>
+        <span id="opening-round"></span>
+        <span class="opening-team"><img src="/assets/icons/chip_blue.png" alt="Blue team"><b id="opening-blue"></b></span>
+      </div>
+      <div id="cd-num" hidden></div>
+      <div id="cd-text"></div>
     </div>
     <div id="clock" class="clockpill"><img src="/assets/icons/clock.png" alt=""><span id="clock-time">5:00</span></div>
     <div id="banner"></div>
-    <div id="countdown"><div id="cd-num">3</div><div id="cd-text">GET READY!</div></div>
     <div id="endtext"></div>
     <div id="readout" hidden><span id="readout-kind"></span><b id="readout-message"></b></div>
     <div id="hint"></div>
     <div id="coach"><div class="cs"></div><div class="ct"></div></div>
     <div id="keys"></div>
-    <div id="camera-zone" aria-hidden="true"></div>
     <div id="camera-map" hidden aria-hidden="true" title="Jump camera to this spot"></div>
     <button id="camera-home" hidden type="button" title="Recenter camera (C)">Recenter</button>
-    <div id="joyzone"></div>
     <div id="joystick"><img class="base" src="/assets/ui/joy_base.png" alt=""><img class="knob" id="knob" src="/assets/ui/joy_knob.png" alt=""></div>
     <div id="btns">
       <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span><div id="kick-label"></div></div>
@@ -109,7 +109,7 @@
       <div class="box">
         <h2 id="controls-title">How to play</h2>
         <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — Drag on the lower left, or use <b>WASD / arrow keys</b>.</span></div>
-        <div class="look-guide"><b>Look</b> — Drag empty space on the right (or right-drag with a mouse). Tap the minimap to jump. Move or tap Recenter to follow yourself again.</div>
+        <div class="look-guide"><b>Look</b> — Drag empty space on either side (or right-drag with a mouse). Use the fixed stick at bottom left to move. Tap the minimap to jump, or tap Recenter to follow yourself again.</div>
         <div class="control-guide">
           <section><h3><img src="/assets/ui/btn_action.png" alt=""><span>ACTION <small>Space · Striker</small></span></h3>
             <p><b>Tap</b> near a stone to pick it up. Tap away from the tower to drop it.</p>

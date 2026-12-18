@@ -1,4 +1,4 @@
-// Browser weather flow. Run with SS_DUMB=1 SS_SPEED=3, then node tools/weather.mjs [port] [screenshot-directory].
+// Browser weather flow. Run with SS_DEBUG=1 SS_DUMB=1 SS_SPEED=3, then node tools/weather.mjs [port] [screenshot-directory].
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import puppeteer from 'puppeteer-core';
@@ -30,12 +30,33 @@ try {
     const s = await snapshot(), elapsed = C.ROUND_TIME - s.time;
     assert.ok(elapsed >= wave.start - 0.05 && elapsed < wave.end);
     assert.equal(s.pd.length, type === 'rain' ? C.PUDDLES : 0);
-    if (type === 'rain') await waitForBanner('.bn-active.rain small', 'Movement slowed');
+    if (type === 'rain') {
+      await waitForBanner('.bn-active.rain small', 'Movement slowed');
+      await p.evaluate(() => window.__S.ws.send(JSON.stringify({ t: 'dbg', op: 'pos', x: 0, y: 13.6 })));
+      await p.waitForFunction(() => window.__S.snaps.at(-1).p.some((p) => p.n === window.__S.you && p.y === 13.6));
+      await p.keyboard.down('d');
+      await p.waitForFunction(() => window.__P.wet === 1 && window.__S.snaps.at(-1).p.some((p) => p.n === window.__S.you && p.wet === 1));
+      await p.keyboard.up('d');
+    }
     if (out) await p.screenshot({ path: `${out}/${type}.png` });
     await waitForBanner('.bn-clear', 'WEATHER CLEARED');
-    assert.equal((await snapshot()).pd.length, 0);
+    const cleared = await snapshot();
+    assert.equal(cleared.pd.length, 0);
+    if (type === 'rain') {
+      const name = await p.evaluate(() => window.__S.you), before = cleared.p.find((q) => q.n === name);
+      assert.equal(before.wet, 1, 'rain residue stays on the player after the puddles clear');
+      assert.equal(await p.evaluate(() => window.__P.wet), 1, 'the phone agrees while standing still');
+      await p.keyboard.down('d');
+      await p.waitForFunction(() => window.__P.wet > 0 && window.__P.wet < 1 &&
+        window.__S.snaps.at(-1).p.some((p) => p.n === window.__S.you && p.wet > 0 && p.wet < 1));
+      await p.waitForFunction(() => window.__P.wet === 0 && window.__P.mud === 0 &&
+        window.__S.snaps.at(-1).p.some((p) => p.n === window.__S.you && p.wet === 0 && p.mud === 0));
+      await p.keyboard.up('d');
+      const after = (await snapshot()).p.find((q) => q.n === name);
+      assert.ok(after.x - before.x >= C.STICKY_TRAIL - 0.03, 'full speed returns after walking the trail distance');
+    }
     await p.waitForFunction(() => window.__S.snaps.at(-1)?.wx.st === 'none' && !document.querySelector('#banner > div'));
   }
   assert.deepEqual(errors, []);
-  console.log('OK: both weather warnings, active effects, puddle cleanup and clear ice between events');
+  console.log('OK: both weather events, puddle cleanup, and distance-based residue on the phone and server');
 } finally { await browser.close(); }

@@ -53,7 +53,7 @@ function show(id) {
   else { camera.recenter(); if (wake) { wake.release().catch(() => {}); wake = null; } }
   $$('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   document.body.classList.toggle('ingame', id === 'game');
-  if (id !== 'game') { document.body.classList.remove('cd'); sfx.music(id === 's-final' ? 'off' : 'menu'); sfx.ambient(null); sfx.charge(null); sfx.hold(null); sfx.muffle(false); A.amb = null; A.mode = ''; }
+  if (id !== 'game') { openingShot = null; expectOpening = false; goPending = false; document.body.classList.remove('cd'); sfx.music(id === 's-final' ? 'off' : 'menu'); sfx.ambient(null); sfx.charge(null); sfx.hold(null); sfx.muffle(false); A.amb = null; A.mode = ''; }
 }
 
 // ------------------------------------------------------------------ layout
@@ -106,6 +106,7 @@ function onMsg(m) {
       finishSoloStart();
       S.you = m.you; S.code = m.code ?? null; S.admin = m.admin; S.team = m.team; S.solo = !!m.soloId;
       S.resuming = false; S.ph = m.phase === 'lobby' ? 'lobby' : '';
+      openingShot = null; expectOpening = m.phase === 'countdown';
       R.reactions.clear();
       setPractice(m.practice || null);
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
@@ -115,7 +116,9 @@ function onMsg(m) {
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
     case 'error': onError(m); break;
     case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; if (gamePanel === settings) paintSettings(); break;
-    case 'intro': S.intro = m; S.matchFrisbees = m.matchFrisbees; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; renderIntro(); show('s-intro'); sfx.click(); break;
+    case 'intro':
+      S.intro = m; S.matchFrisbees = m.matchFrisbees; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
+      renderIntro(); show('s-intro'); expectOpening = true; sfx.click(); break;
     case 's': onSnap(m); break;
     case 'ending': onEnding(m); break;
     case 'roundEnd': S.ph = 'roundEnd'; renderRoundEnd(m); show('s-roundend'); break;
@@ -159,6 +162,7 @@ function onSnap(m) {
   syncMe(m, Math.max(0.01, Math.min(0.2, (now - prevAt) / 1000)));
   if (S.lastEv < 0) S.lastEv = (m.ev.length ? m.ev[m.ev.length - 1].id : 0);
   if (m.ph !== S.ph) onPhase(m.ph, m);
+  if (openingShot?.start.rn === m.rn && !openingShot.plan) openingShot.plan = openingPlan(m);
   S.ph = m.ph;
   if (m.ph === 'roundEnd' && S.screen === 's-roundend') updateRecapClock(m.pt);
   for (const e of m.ev) if (e.id > S.lastEv) { S.lastEv = e.id; onEvent(e, m); }
@@ -174,16 +178,38 @@ function syncMe(m, dtSnap) {
   reconcile(me, m.q, m.qa, envOf(m, me), performance.now() / 1000, dtSnap);
 }
 
+let openingShot = null, expectOpening = false, goPending = false;
+const TOWER_STACK = [7, 6, 5, 4, 3, 2, 1];
+const TOWER_COUNT_TIME = C.COUNTDOWN - (C.OPENING_SCATTER + C.OPENING_SETTLE);
+function openingPlan(m) {
+  if (m.op?.length === TOWER_STACK.length) return m.op;
+  // Older running servers do not announce a plan: their first scatter snapshot carries the destinations.
+  if (m.tw.s.length === 0 && m.st.length === TOWER_STACK.length) return m.st.map(({ n, x, y }) => ({ n, x, y }));
+  return null;
+}
+function beginOpening(m) {
+  openingShot = { start: m, plan: openingPlan(m), elapsed: 0, lastFrame: null, playedScatter: false };
+  expectOpening = false;
+  R.hit = null; R.shake = 0; R.parts.length = 0; R.pops.length = 0; R.reactions.clear();
+  show('game'); document.body.classList.add('cd');
+  $('#endtext').classList.remove('show'); $('#hint').classList.remove('show'); $('#banner').replaceChildren();
+  S.cdLast = null;
+  buildCountdownHud(m);
+}
 function onPhase(ph, m) {
-  if (ph === 'intro') { show('s-intro'); return; }
-  if (ph === 'countdown') { R.hit = null; R.reactions.clear(); show('game'); document.body.classList.add('cd'); $('#endtext').classList.remove('show'); S.cdLast = 99; buildCountdownHud(m); return; }
-  if (ph === 'playing') { show('game'); document.body.classList.remove('cd'); sfx.go(); S.wxLast = ''; if (S.practice) coachStart(m); else roleHint(m); resetPred(); syncMe(m, 0.033); lastIn = null; sendInput(true); return; }
-  if (ph === 'ending') { show('game'); document.body.classList.remove('cd'); return; }
+  if (ph === 'countdown') { goPending = false; beginOpening(m); return; }
+  if (ph === 'playing') {
+    if (expectOpening && !openingShot) beginOpening(m); // even if the first received snapshot is already playing
+    expectOpening = false;
+    show('game'); goPending = true; S.wxLast = ''; if (S.practice) coachStart(); resetPred(); syncMe(m, 0.033); lastIn = null; return;
+  }
+  if (ph === 'ending') { openingShot = null; show('game'); goPending = false; document.body.classList.remove('cd'); }
 }
 
 function myRole(m) { return m && S.team ? m.roles[S.team] : null; }
 
 function onEvent(e, m) {
+  if (e.k === 'collapse' && e.v === 2) return; // the opening shot cues its own sound on the rendered takeoff frame
   R.reactToEvent(e, m);
   if (m.ph === 'playing' || m.ph === 'ending') {
     if (e.k === 'freeze') sfx.gesture('flinch', e);
@@ -206,7 +232,7 @@ function onEvent(e, m) {
     case 'takeoff': sfx.takeoff(e); break;
     case 'block': R.burst(e.x, e.y - 0.5, 6, ['#fff', '#bff4ff']); sfx.block(e); break;
     case 'collapse':
-      sfx.collapse(e.v === 2); R.dust(0, 0); R.dust(0.5, 0); if (e.v !== 2) R.doShake(1); R.burst(0, 0, 24, ['#d8d2c4', '#a39b8c', '#fff']);
+      sfx.collapse(false); R.dust(0, 0); R.dust(0.5, 0); R.doShake(1); R.burst(0, 0, 24, ['#d8d2c4', '#a39b8c', '#fff']);
       if (e.v === 1 && myRole(m) === 'defender') { R.addPop('TOWER DOWN!', 0, 0); sfx.coin(); }
       break;
   }
@@ -222,26 +248,43 @@ function onEnding(m) {
 }
 
 // ------------------------------------------------------------------ interpolated view for the renderer
-function view() {
+function advanceOpening(ms, ph) {
+  const shot = openingShot;
+  if (!shot) return null;
+  // Don't skip the wide shot after a slow frame or while waiting for a legacy scatter packet.
+  if (shot.lastFrame !== null) shot.elapsed += Math.min(0.1, Math.max(0, (ms - shot.lastFrame) / 1000));
+  shot.lastFrame = ms;
+  if (!shot.plan) shot.elapsed = Math.min(shot.elapsed, TOWER_COUNT_TIME);
+  if (shot.elapsed >= C.COUNTDOWN && ph === 'playing') { openingShot = null; return null; }
+  const remaining = Math.max(0, C.COUNTDOWN - shot.elapsed);
+  const stage = !shot.plan || shot.elapsed < TOWER_COUNT_TIME ? 'tower' : remaining > C.OPENING_SETTLE ? 'scatter' : 'landed';
+  return { start: shot.start, plan: shot.plan, stage, remaining };
+}
+function view(ms) {
   const sn = S.snaps; if (!sn.length) return { ready: false };
   const rt = performance.now() - 70;
   let a = sn[0], b = sn[0];
   for (let i = 0; i < sn.length; i++) { if (sn[i].at <= rt) { a = sn[i]; b = sn[Math.min(i + 1, sn.length - 1)]; } }
   const last = sn[sn.length - 1];
-  let t = a === b ? 1 : Math.max(0, Math.min(1, (rt - a.at) / (b.at - a.at)));
+  const opening = advanceOpening(ms, last.ph);
+  if (opening) a = b = opening.start;
+  const t = a === b ? 1 : Math.max(0, Math.min(1, (rt - a.at) / (b.at - a.at)));
   const cur = b;
   const pa = new Map(a.p.map((p) => [p.n, p]));
   const lerp = (u, v, k) => u + (v - u) * k;
   const lerpAng = (u, v, k) => { let d = v - u; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return u + d * k; };
   const players = cur.p.map((p) => {
     const q = pa.get(p.n) || p;
-    return { n: p.n, tm: p.tm, x: lerp(q.x, p.x, t), y: lerp(q.y, p.y, t), f: lerpAng(q.f, p.f, t), c: p.c, fz: p.fz, shl: p.sh, pr: p.pr, j: p.j, ch: p.ch, a: p.a, mv: p.mv, ka: p.ka, on: p.on, kh: p.kh };
+    return { n: p.n, tm: p.tm, x: lerp(q.x, p.x, t), y: lerp(q.y, p.y, t), f: lerpAng(q.f, p.f, t), c: p.c, fz: p.fz, shl: p.sh, pr: p.pr, j: p.j, ch: p.ch, a: p.a, mv: p.mv, ka: p.ka, on: p.on, kh: p.kh,
+      wet: lerp(q.wet ?? 0, p.wet ?? 0, t), mud: lerp(q.mud ?? 0, p.mud ?? 0, t) };
   });
   const frisbees = cur.fr.map((f, i) => { const q = a.fr[i] || f; return { x: lerp(q.x, f.x, t), y: lerp(q.y, f.y, t), vx: f.vx, vy: f.vy, sk: f.sk, h: f.h }; });
-  const opening = last.ph === 'countdown' && !S.practice;
-  const field = cur.ph === last.ph ? cur : last; // don't carry a stale opening flight across GO
-  const stones = field.st.map((s) => {
-    if (s.fl > 0 && !S.flyDur[s.n]) S.flyDur[s.n] = opening ? C.OPENING_SCATTER : Math.max(0.6, s.fl);
+  const ph = opening ? 'countdown' : last.ph;
+  const field = cur.ph === last.ph ? cur : last;
+  const stones = opening ? (opening.stage === 'tower' ? [] : opening.plan.map((s) => ({
+    ...s, fl: Math.max(0, opening.remaining - C.OPENING_SETTLE), dur: C.OPENING_SCATTER,
+  }))) : field.st.map((s) => {
+    if (s.fl > 0 && !S.flyDur[s.n]) S.flyDur[s.n] = Math.max(0.6, s.fl);
     const from = a.ph === field.ph && a.st.find((q) => q.n === s.n && q.fl > 0 && q.x === s.x && q.y === s.y);
     const fl = from ? lerp(from.fl, s.fl, t) : s.fl;
     if (fl <= 0) delete S.flyDur[s.n];
@@ -249,11 +292,15 @@ function view() {
   });
   const me = players.find((p) => p.n === S.you) || null;
   if (me) me.fz = last.p.find((p) => p.n === me.n)?.fz ?? me.fz; // personal hit notice follows the latest server state
-  if (me && last.ph === 'playing' && P.ok && me.fz <= 0) { me.x = P.x; me.y = P.y; me.f = L.kick ? L.aim : P.face; me.mv = P.mv ? 1 : 0; me.kh = L.kick ? 1 : 0; me.ch = L.charge; }   // predicted: stops the moment you let go
-  else if (me) { P.x = me.x; P.y = me.y; }
-  const kick = me && last.ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
-  const pt = opening && a.ph === last.ph && b.ph === last.ph ? lerp(a.pt, b.pt, t) : last.pt;
-  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt, tower: opening ? field.tw : last.tw, wx: last.wx, puddles: last.pd, rain: stickyRain(last.wx), roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
+  if (me && ph === 'playing' && P.ok && me.fz <= 0) { // predicted: stops the moment you let go
+    me.x = P.x; me.y = P.y; me.f = L.kick ? L.aim : P.face; me.mv = P.mv ? 1 : 0; me.kh = L.kick ? 1 : 0; me.ch = L.charge;
+    me.wet = P.wet; me.mud = P.mud;
+  }
+  else if (me && last.ph !== 'playing') { P.x = me.x; P.y = me.y; }
+  const kick = me && ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
+  const tower = opening ? { s: opening.stage === 'tower' ? TOWER_STACK : [] } : last.tw;
+  const world = opening ? opening.start : last;
+  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph, time: world.time, pt: opening?.remaining ?? last.pt, opening: opening?.stage, tower, wx: world.wx, puddles: world.pd, rain: stickyRain(world.wx), roles: world.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
   if (L.kick && kick.inReach) {
     const bodies = players.filter((p) => p.on && V.roles[p.tm] === 'striker')
       .map((p) => ({ x: p.x, y: p.y, blocked: p.fz > 0 || p.shl > 0 }));
@@ -267,10 +314,12 @@ function view() {
 let hudLast = {};
 function setText(id, v) { if (hudLast[id] !== v) { hudLast[id] = v; $(id).textContent = v; } }
 function buildCountdownHud(m) {
-  const c = (S.intro && S.intro.counts) || { red: m.p.filter((p) => p.tm === 'red').length, blue: m.p.filter((p) => p.tm === 'blue').length };
-  $('#vs-red').textContent = c.red; $('#vs-blue').textContent = c.blue;
-  const tot = Math.max(1, c.red + c.blue);
-  $('#bar-red').style.width = `${Math.round(60 + 190 * c.red / tot)}px`; $('#bar-blue').style.width = `${Math.round(60 + 190 * c.blue / tot)}px`;
+  setText('#opening-round', S.practice ? 'Practice' : `Round ${m.rn} of ${C.ROUNDS}`);
+  for (const team of ['red', 'blue']) {
+    const role = m.roles[team] === 'striker' ? 'Strikers' : 'Defenders';
+    const count = m.p.filter((p) => p.tm === team && p.on).length;
+    setText(`#opening-${team}`, `${role} · ${count}${team === S.team ? ' · Your team' : ''}`);
+  }
 }
 function updateHud(V) {
   const readout = $('#readout'), guide = V.guide;
@@ -282,15 +331,14 @@ function updateHud(V) {
   } else delete readout.dataset.kind;
   if (!V.ready) return;
   const critical = V.ph === 'playing' && V.time <= 10;
-  setText('#clock-time', S.practice ? 'PRACTICE' : mmss(V.time)); setText('#bar-time', S.practice ? 'PRACTICE' : mmss(V.time));
+  setText('#clock-time', S.practice ? 'PRACTICE' : mmss(V.time));
   $('#clock').classList.toggle('red', critical); $('#clock').classList.toggle('pulse', critical);
   const clockImg = $('#clock img'); if (clockImg) clockImg.style.filter = critical ? 'hue-rotate(-20deg) saturate(2)' : '';
-  if (V.ph === 'countdown') {
-    const n = Math.max(1, Math.ceil(V.pt));
-    if (S.cdLast !== n) { S.cdLast = n; $('#cd-num').textContent = n; sfx.tick(n); $('#cd-num').style.animation = 'none'; void $('#cd-num').offsetWidth; $('#cd-num').style.removeProperty('animation'); }
-    const scattering = V.stones.some((s) => s.fl > 0);
-    setText('#cd-text', !V.towerView ? 'GET READY!' : scattering ? 'STONES SCATTERING' : V.tower.s.length ? 'CENTER TOWER' : 'GET READY!');
-    setText('#bar-stones', `${V.tower.s.length}/7`);
+  if (V.opening) {
+    const n = V.opening === 'tower' ? Math.max(0, Math.ceil(V.pt - C.OPENING_SCATTER - C.OPENING_SETTLE - 1e-6)) : 0;
+    $('#cd-num').hidden = !n;
+    if (n && n !== S.cdLast) { S.cdLast = n; setText('#cd-num', String(n)); sfx.tick(n); }
+    setText('#cd-text', { tower: n ? 'THE SEVEN-STONE TOWER' : 'GET READY', scatter: 'WATCH THE STONES SCATTER', landed: 'ALL SEVEN STONES LANDED' }[V.opening]);
   }
   // weather banners
   const wx = V.wx, key = wx ? `${wx.st}:${wx.type}:${Math.ceil(wx.left)}` : '';
@@ -545,7 +593,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) keep
 const touchOrKey = (t, k) => (isTouch ? t : k);
 const STEPS = {
   striker: [
-    { t: () => `Walk to stone <b>7</b> (the number is on it). ${touchOrKey('Touch the left side of the screen and drag.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Walk to stone <b>7</b> (the number is on it). ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7) || V.stones.some((s) => s.n === 7 && hyp(s.x - me.x, s.y - me.y) < C.REACH),
       at: (V) => V.stones.find((s) => s.n === 7) },
     { t: () => `Press <b>ACTION</b> to pick it up.${touchOrKey('', ' (<b>Space</b>)')}`,
@@ -556,7 +604,7 @@ const STEPS = {
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
   ],
   defender: [
-    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Touch the left side and drag.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
     { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
@@ -836,15 +884,15 @@ function renderFinal() {
 }
 
 // ------------------------------------------------------------------ boot + main loop
-const blockGameInput = initInput({ zone: $('#joyzone'), joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
-const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), joyzone: $('#joyzone'), map: $('#camera-map'), home: $('#camera-home'),
-  canPan: () => S.screen === 'game' && S.ph === 'playing' && !gamePanel });
+const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
+const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), joystick: $('#joystick'), map: $('#camera-map'), home: $('#camera-home'),
+  canPan: () => S.screen === 'game' && S.ph === 'playing' && !goPending && !gamePanel });
 
 // Input goes to the server AT ONCE when a button / the stick starts, stops or changes (small stick wiggles: at most every 33 ms).
 // Every message has a number (q): the server tells us the last number it got, so our prediction can be corrected exactly.
 let lastIn = null, lastSent = 0;
 function sendInput(force = false) {
-  if (S.ph !== 'playing' || !S.ws || S.ws.readyState !== 1) return;
+  if (S.ph !== 'playing' || goPending || !S.ws || S.ws.readyState !== 1) return;
   const rnd2 = (v) => Math.round(v * 100) / 100, cur = { mx: rnd2(Input.mx), my: rnd2(Input.my), act: Input.act, kick: Input.kick }, now = performance.now();
   const zero = (o) => o.mx === 0 && o.my === 0;
   const same = !!lastIn && cur.mx === lastIn.mx && cur.my === lastIn.my && cur.act === lastIn.act && cur.kick === lastIn.kick;
@@ -866,7 +914,7 @@ function localAdvance(nowS) {
   stepLocal(nowS, envOf(sn, me));
 }
 function localStep(dt) {
-  const sn = S.snaps[S.snaps.length - 1]; if (!sn || S.ph !== 'playing') { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
+  const sn = S.snaps[S.snaps.length - 1]; if (!sn || S.ph !== 'playing' || goPending) { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
   const me = sn.p.find((p) => p.n === S.you); if (!me || me.fz > 0) { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
   const env = envOf(sn, me); Input.defender = !env.striker;
   if (!env.striker && Input.kick) {
@@ -884,9 +932,17 @@ function frame(ms) {
     const dt = Math.min(0.05, (ms - lastMs) / 1000 || 0.016); lastMs = ms; fpsAvg += (1 / Math.max(dt, 0.001) - fpsAvg) * 0.05;
     if (S.screen !== 'game') return;
     localStep(dt);
-    const V = view();
+    const V = view(ms);
     const c = camera.update(V); setCam(c.x, c.y, c.zoom);
-    R.draw(V, ms / 1000); R.overlay(V, ms / 1000, dt); updateHud(V);
+    R.draw(V, ms / 1000);
+    if (V.opening === 'scatter' && !openingShot.playedScatter) { openingShot.playedScatter = true; sfx.collapse(true); }
+    if (V.ph === 'playing' && goPending) {
+      goPending = false;
+      document.body.classList.remove('cd'); sfx.go();
+      if (!S.practice) roleHint(S.snaps.at(-1));
+      sendInput(true);
+    }
+    R.overlay(V, ms / 1000, dt); updateHud(V);
     if (S.practice) coachTick(V);
     audioTick(V, dt);
     if (params.has('dev')) devInfo(V);

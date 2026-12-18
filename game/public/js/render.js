@@ -1,7 +1,7 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
 import { C, OBSTACLES, FRISBEE_HIT_R, JOB } from '/shared/constants.js';
 import { kickSpeed, shotPath } from '/shared/frisbee.js';
-import { terrainSpeed } from '/shared/move.js';
+import { inPuddle, terrainSpeed } from '/shared/move.js';
 import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
@@ -163,12 +163,11 @@ export class Renderer {
     DECOR.forEach((d) => add(d.x, d.y, () => this.decor(d), 260));
     OBSTACLES.forEach((o) => add(o.x, o.y + 0.01, () => this.obstacle(o), 200));
     if (this.tg) add(0, 0, () => this.tower(V, now), 300);
-    const launch = V.towerView && V.stones.some((s) => s.fl > 0) ? this.towerGeom([7, 6, 5, 4, 3, 2, 1]) : null;
-    V.stones.forEach((s) => {
+    if (!V.towerView) V.stones.forEach((s) => {
       // Cull and sort the stone where it is in flight, not at its eventual landing spot.
       const t = s.fl > 0 ? Math.max(0, 1 - s.fl / s.dur) : 1;
       const x = s.x * t, y = s.y * t;
-      add(x, y, () => this.looseStone(s, x, y, t, launch?.items[7 - s.n]), 80);
+      add(x, y, () => this.looseStone(s, x, y, t), 80);
     });
     V.frisbees.forEach((f) => add(f.x, f.y, () => this.frisbee(f, now), 80));
     V.players.forEach((p) => {
@@ -184,8 +183,8 @@ export class Renderer {
       add(p.x, p.y, () => this.player(V, p, now, { step }), 100, step ? Math.max(0.02, feet) : feet);
     });
     ents.sort((a, b) => a.y - b.y).forEach((e) => { ctx.globalAlpha = e.a; e.f(); ctx.globalAlpha = 1; });
-    this.hiddenGlow(V, now);
-    this.tags(V, now);
+    if (V.towerView) this.openingStones(V);
+    else { this.hiddenGlow(V, now); this.tags(V, now); }
     this.weatherFx(V, now, dt);
     this.fx(dt);
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
@@ -338,21 +337,59 @@ export class Renderer {
     });
   }
 
+  openingStones(V) {
+    if (!V.stones.length) return;
+    const ctx = this.ctx, flying = V.opening === 'scatter';
+    const launch = flying ? this.towerGeom([7, 6, 5, 4, 3, 2, 1]) : null;
+    const t = flying ? 1 - V.stones[0].fl / V.stones[0].dur : 1;
+    // Keep these draws above the scenery so no boulder or player hides a flying stone.
+    const stones = [...V.stones].sort((a, b) => t < 0.08 ? b.n - a.n : a.y - b.y);
+    if (!flying && !reducedMotion.matches) {
+      const impact = (C.OPENING_SETTLE - V.pt) / 0.45;
+      if (impact >= 0 && impact < 1) {
+        ctx.save(); ctx.lineWidth = 4; ctx.globalAlpha = 0.8 * (1 - impact);
+        for (const s of stones) {
+          const P = proj(s.x, s.y), r = 15 + 30 * impact;
+          ctx.strokeStyle = STONE_COLORS[s.n]; ctx.beginPath(); ctx.ellipse(P.x, P.y, r, r * 0.39, 0, 0, 2 * Math.PI); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    for (const s of stones) this.looseStone(s, s.x * t, s.y * t, t, launch?.items[7 - s.n]);
+  }
+
+  stoneLift(t, launch) {
+    return Math.sin(Math.PI * t) * (launch ? 178 : 150) * camZoom +
+      (launch ? (proj(0, 0).y - launch.y + launch.h * 0.18) * (1 - t) : 0);
+  }
+
   looseStone(s, x, y, t, launch) {
     const ctx = this.ctx, im = stoneImage(s.n), P = proj(x, y);
-    const w = rad(looseW(s.n), y) * t + (launch?.w ?? rad(looseW(s.n), y)) * (1 - t), h = w * im.height / im.width;
-    const lift = s.fl <= 0 ? 0 : Math.sin(Math.PI * t) * (launch ? 62 : 150) * camZoom +
-      (launch ? (proj(0, 0).y - launch.y + launch.h * 0.18) * (1 - t) : 0);
-    if (lift) { ctx.fillStyle = 'rgba(5,25,70,.25)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, w * .4, w * .12, 0, 0, 6.3); ctx.fill(); }
-    ctx.save(); ctx.translate(P.x, P.y - lift); if (s.fl > 0) ctx.rotate(t * 6 * (s.n % 2 ? 1 : -1));
+    const end = rad(looseW(s.n), y), w = end * t + (launch?.w ?? end) * (1 - t), h = w * im.height / im.width;
+    const lift = s.fl > 0 ? this.stoneLift(t, launch) : 0;
+    if (lift) { ctx.fillStyle = 'rgba(5,25,70,.32)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, w * .46, w * .14, 0, 0, 6.3); ctx.fill(); }
+    if (launch && t > 0.10 && !reducedMotion.matches) {
+      // A short color streak leads the eye from the center without obscuring the arena.
+      ctx.save(); ctx.strokeStyle = STONE_COLORS[s.n]; ctx.lineCap = 'round'; ctx.lineWidth = 5;
+      ctx.globalAlpha = 0.6 * Math.min(1, (1 - t) * 8);
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const u = t - i * 0.013, Q = proj(s.x * u, s.y * u), y = Q.y - this.stoneLift(u, launch) - h * 0.3;
+        if (i === 0) ctx.moveTo(Q.x, y); else ctx.lineTo(Q.x, y);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    ctx.save(); ctx.translate(P.x, P.y - lift);
+    if (s.fl > 0 && (!launch || !reducedMotion.matches)) ctx.rotate(t * 2 * Math.PI * (s.n % 2 ? 1 : -1));
+    if (launch) { ctx.shadowColor = '#122036'; ctx.shadowBlur = 5; }
     ctx.drawImage(im, -w / 2, -h * 0.82, w, h); ctx.restore();
   }
 
-  stoneBadge(s) {
+  stoneBadge(s, wide = false) {
     const ctx = this.octx, P = proj(s.x, s.y);
     if (!seen(P, 0) || P.y > H + 10) return;
     const w = rad(looseW(s.n), s.y), im = stoneImage(s.n);
-    const size = Math.max(39, w * 0.72), y = P.y - w * im.height / im.width * 0.82 - size * 0.38;
+    const size = Math.max(39, w * 0.72), y = P.y - w * im.height / im.width * 0.82 - size * (wide ? 0.65 : 0.38);
     ctx.save(); ctx.fillStyle = STONE_COLORS[s.n]; ctx.strokeStyle = INK; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.roundRect(P.x - size / 2, y - size / 2, size, size, size * 0.32); ctx.fill(); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${Math.round(size * 0.86)}px Baloo, sans-serif`;
@@ -512,6 +549,20 @@ export class Renderer {
       this.thawRing(V, p, now);
       return;
     }
+    const inMud = !opts.glow && inPuddle(V.puddles, p.x, p.y);
+    const trail = !opts.glow && !inMud && p.mv && V.ph === 'playing' ? Math.max(p.mud ?? 0, V.rain ? 0 : (p.wet ?? 0)) : 0;
+    // The residue leaves short green scuffs on clean ground, fading as the player walks it off.
+    if (trail > 0 && !reducedMotion.matches) {
+      const ux = Math.cos(p.f), uy = Math.sin(p.f);
+      ctx.beginPath();
+      for (const side of [-0.14, 0.14]) {
+        const x = p.x - uy * side, y = p.y + ux * side;
+        const front = proj(x - ux * 0.12, y - uy * 0.12), back = proj(x - ux * (0.12 + 0.4 * trail), y - uy * (0.12 + 0.4 * trail));
+        ctx.moveTo(front.x, front.y); ctx.lineTo(back.x, back.y);
+      }
+      ctx.lineCap = 'round'; ctx.lineWidth = 5 * P.s;
+      ctx.strokeStyle = `rgba(144,237,122,${trail * 0.82})`; ctx.stroke();
+    }
     if (step?.contact > 0) {
       ctx.fillStyle = `rgba(21,22,30,${.36 * step.contact})`;
       ctx.beginPath(); ctx.ellipse(sx, sy, w * .29, w * .08, 0, 0, 6.3); ctx.fill();
@@ -532,7 +583,7 @@ export class Renderer {
     ctx.restore();
     if (opts.glow) return;
     // snail when stuck in a puddle
-    if (V.puddles.some((q) => hyp(q.x - p.x, q.y - p.y) < q.r * 0.9)) {
+    if (inMud) {
       const sn = IMG['icons/snail.png'], z = 30 * P.s + 8; ctx.drawImage(sn, sx + w * 0.28, sy - h * 0.9, z, z * sn.height / sn.width);
     }
     // progress ring for hold actions
@@ -707,7 +758,11 @@ export class Renderer {
   overlay(V, now, dt) {
     const ctx = this.octx; ctx.setTransform(this.k, 0, 0, this.k, 0, 0); ctx.clearRect(0, 0, W, H);
     if (!V || !V.ready || !V.me) return;
-    if (V.ph !== 'countdown') this.minimap(V, now);
+    if (V.towerView) {
+      for (const s of V.stones) if (s.fl <= 0) this.stoneBadge(s, true);
+      return;
+    }
+    this.minimap(V, now);
     this.pingTick(V, now, dt);
     this.hiddenMarks(V, now);
     this.targetMark(V, now);
@@ -719,7 +774,7 @@ export class Renderer {
     // Both the shot preview and the personal marker stay above the controls.
     { const c0 = this.ctx; this.ctx = this.octx; try { this.aim(V, now); } finally { this.ctx = c0; } }
     this.hitMark(now);
-    if (!V.towerView) this.localMarker(V.me);
+    this.localMarker(V.me);
   }
 
   hiddenBy(P, wy) {      // is the screen point P (world depth wy) under a control, the mini map, a bush / rock, or the tower?

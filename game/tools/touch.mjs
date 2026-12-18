@@ -1,4 +1,5 @@
 // Mobile landscape touch test (joystick + ACTION). node tools/touch.mjs [port]
+import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 const port = process.argv[2] || 3106;
 const b = await puppeteer.launch({ executablePath: '/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--disable-gpu'] });
@@ -20,15 +21,18 @@ const me = () => p.evaluate(() => { const s = window.__S, l = s.snaps.at(-1); re
 const dbg = (o) => p.evaluate((o) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...o })), o);
 await dbg({ op: 'pos', x: -3, y: 5 }); await wait(300);
 const m0 = await me(); const home = await rect('#joystick');
-const j = [home[0] + 90, home[1] - 70];                      // floating joystick: touch somewhere else on the left side, the stick must appear THERE
-await touch('touchStart', [j]); await wait(100);
-const under = await rect('#joystick'); console.log('floating joystick appears under the thumb:', Math.hypot(under[0] - j[0], under[1] - j[1]) < 6 ? 'OK' : 'FAIL', under.map(Math.round), j.map(Math.round));
-await touch('touchMove', [[j[0] + 40, j[1]]]); await wait(1000);
+await touch('touchStart', [home]);
+await touch('touchMove', [[home[0] + 40, home[1]]]); await wait(1000);
+assert.deepEqual(await rect('#joystick'), home, 'the base stays fixed while the knob moves');
 const m1 = await me(); await touch('touchEnd', []); await wait(100);
-const back = await rect('#joystick'); console.log('joystick returns home:', Math.hypot(back[0] - home[0], back[1] - home[1]) < 3 ? 'OK' : 'FAIL');
-console.log('joystick moved player', (m1.x - m0.x).toFixed(2), 'units to the right', m1.x > m0.x + 2 ? 'OK' : 'FAIL');
+assert.deepEqual(await rect('#joystick'), home);
+assert.ok(m1.x > m0.x + 2, 'the joystick moves the player to the right');
 await p.screenshot({ path: '/tmp/work/touch.png' });
-await dbg({ op: 'stones', list: [{ n: 4, x: m1.x + 0.6, y: m1.y }] }); await wait(300);
+await p.waitForFunction(() => window.__S.snaps.at(-1)?.p.find((p) => p.n === window.__S.you)?.mv === 0);
+const stopped = await me();
+await dbg({ op: 'stones', list: [{ n: 4, x: stopped.x + 0.6, y: stopped.y }] });
+await p.waitForFunction(() => window.__S.snaps.at(-1)?.p.find((p) => p.n === window.__S.you)?.j === 1);
 const a = await rect('#btn-action'); await touch('touchStart', [a]); await wait(120); await touch('touchEnd', []); await wait(300);
-const m2 = await me(); console.log('ACTION tap picked up the stone:', m2.c === 4 ? 'OK' : 'FAIL');
+const m2 = await me(); assert.equal(m2.c, 4, 'ACTION picks up the stone');
+console.log('OK: the fixed joystick moves the player and ACTION still picks up a stone');
 await b.close();

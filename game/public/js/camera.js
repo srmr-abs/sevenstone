@@ -2,9 +2,9 @@ import { C } from '/shared/constants.js';
 import { camFor, W, H } from './render.js';
 
 // Viewing is local: these gestures never update the joystick or send player input.
-export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }) {
-  const tower = { ...camFor(0, 0), zoom: 0.9 };
-  let manual = null, current = tower, gesture = null;
+export function initCamera({ stage, arena, panZone, joystick, map, home, canPan }) {
+  const overview = { x: 0, y: (C.AY_MIN + C.AY_MAX) / 2, zoom: 0.46 }; // all four banks fit in the opening shot
+  let manual = null, current = overview, gesture = null;
   const cancel = () => {
     if (!gesture) return;
     const { el, id } = gesture; gesture = null;
@@ -20,7 +20,7 @@ export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }
   stage.addEventListener('pointerdown', (e) => {
     if (!canPan() || gesture) return;
     const onMap = e.target === map;
-    const arenaDrag = e.target === arena || e.target === panZone || (e.button === 2 && e.pointerType === 'mouse' && e.target === joyzone);
+    const arenaDrag = e.target === arena || e.target === panZone || (e.button === 2 && e.pointerType === 'mouse' && e.target === joystick);
     if (!(onMap && e.button === 0) && !(arenaDrag && (e.button === 0 || e.button === 2))) return;
     const el = onMap ? map : stage;
     const rect = arena.getBoundingClientRect();
@@ -46,7 +46,7 @@ export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }
     stage.addEventListener(type, (e) => { if (gesture?.id === e.pointerId) cancel(); });
   }
   stage.addEventListener('contextmenu', (e) => {
-    if (canPan() && (e.target === arena || e.target === panZone || e.target === stage || e.target === joyzone)) e.preventDefault();
+    if (canPan() && (e.target === arena || e.target === panZone || e.target === stage || e.target === joystick)) e.preventDefault();
   });
   addEventListener('blur', cancel);
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
@@ -75,13 +75,12 @@ export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }
     update(V) {
       const { me, ph } = V;
       // Following real movement, not stick input: a charging Defender can still aim with the stick.
-      if (ph !== 'playing' || !me || me.mv) recenter();
+      if (ph !== 'playing' || !me || (me.mv && !gesture)) recenter();
       const follow = camFor(me?.x || 0, me?.y || 0);
       if (manual && !gesture && Math.abs(manual.x - follow.x) + Math.abs(manual.y - follow.y) < 0.04) manual = null;
-      const opening = V.ready && ph === 'countdown' && !V.practice;
-      V.towerView = opening;
-      // One locked shot from the intact tower through every landing. GO cuts to YOU.
-      current = opening ? tower : manual || follow;
+      V.towerView = !!V.opening;
+      // One locked composition for the built tower, every flight, and the landings.
+      current = V.towerView ? overview : manual || follow;
       V.panning = !!manual;
       home.hidden = !manual;
       map.hidden = ph !== 'playing' || !me;

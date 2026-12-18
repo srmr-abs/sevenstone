@@ -204,12 +204,16 @@ export class Room {
     else striker = Math.random() < 0.5 ? RED : BLUE;
     this.roles = { [striker]: 'striker', [other(striker)]: 'defender' };
     this.setupWorld();
-    if (this.practice) { this.practiceWorld(); this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; this.introMsg = null; return; }   // no intro screen, no clock
+    if (this.practice) this.practiceWorld();
+    this.opening = this.planOpening();
+    if (this.practice) { this.introMsg = null; this.beginCountdown(); return; }
     this.phase = 'intro'; this.phaseT = C.INTRO;
     const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
     this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
     this.broadcast(this.introMsg);
   }
+
+  beginCountdown() { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; }
 
   setupWorld() {
     const players = [...this.players.values()];
@@ -254,7 +258,7 @@ export class Room {
       p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.edgeT = 0; p.kickHeld = false; p.charge = 0;
       p.actLatch = false; p.kickLatch = false; p.kickAim = null; p.lock = null; p.needRel = false; p.inSeq = 0; p.inAt = 0;
       p.carry = 0; p.frozen = 0; p.shield = 0; p.prog = 0; p.progJob = 0; p.job = 0; p.kickAnim = 0; p.ready = false;
-      p.aim = p.face; p.moving = false; p.ai = {};
+      p.aim = p.face; p.moving = false; p.wet = 0; p.mud = 0; p.ai = {};
       p.frozenBy = null; p.stats = { frozenFor: null, frozeFor: null };
     }
   }
@@ -272,10 +276,8 @@ export class Room {
   }
 
   startPlaying() {
-    this.phase = 'playing';
+    this.phase = 'playing'; this.phaseT = 0; this.playTick = this.tickN;
     for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.prog = 0; }
-    // Practice skips the cinematic; live matches already scattered during the countdown.
-    if (this.w.tower.stones.length) this.breakTower('initial');
   }
 
   // random free spot (stones, puddles)
@@ -291,41 +293,53 @@ export class Room {
     return { x: rnd(-6, 6), y: C.AY_MAX - 1 };
   }
 
-  // mode: 'initial' (scatter over the arena) | 'frisbee' | 'wrong' (drop close to the tower)
+  // Announce the destinations while the tower is still standing. The wide shot can then play
+  // smoothly even if the client receives no snapshots during the flight itself.
+  planOpening() {
+    const start = rnd(0, 2 * Math.PI);
+    return this.w.tower.stones.map((n, i) => {
+      if (this.practice === 'defender') {
+        const [x, y] = PRACTICE_STONES[i]; return { n, x, y };
+      }
+      // Seven separated lanes from the center. Avoid the props and keep every landing visible.
+      const angle = start + i * (2 * Math.PI / 7);
+      const spot = (a, r) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+      let s;
+      for (let j = 0; j < 20 && !s; j++) {
+        const p = spot(angle + rnd(-0.12, 0.12), rnd(C.OPENING_SPREAD - 1.6, C.OPENING_SPREAD));
+        if (!OBSTACLES.some((o) => hyp(o.x - p.x, o.y - p.y) < o.r + 0.9)) s = p;
+      }
+      s ??= spot(angle, C.OPENING_SPREAD);
+      return { n, x: r2(s.x), y: r2(s.y) };
+    });
+  }
+
+  scatterOpening() {
+    this.w.tower.stones = [];
+    this.w.stones = this.opening.map((s) => ({ ...s, fly: C.OPENING_SCATTER }));
+    this.ev('collapse', 0, 0, 2);
+  }
+
+  // Knock a build down during gameplay (stones drop close to the tower).
   breakTower(mode, by = null) {
     const w = this.w, T = w.tower;
     const ns = T.stones.slice(); T.stones = []; T.wrongT = 0; T.completeT = 0;
     if (!ns.length) return;
-    const spots = [], liveOpening = mode === 'initial' && !this.practice;
-    const startAngle = liveOpening ? rnd(0, 2 * Math.PI) : 0;
+    const spots = [];
     for (const n of ns) {
       let s = null;
-      if (mode === 'initial' && this.practice === 'defender') {
-        const [x, y] = PRACTICE_STONES[7 - n]; s = { x, y };
-      } else if (liveOpening) {
-        // Spread the stones across seven lanes without making the camera pull back to the banks.
-        const angle = startAngle + (7 - n) * (2 * Math.PI / 7);
-        const spot = (a, r) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-        for (let i = 0; i < 20 && !s; i++) {
-          const p = spot(angle + rnd(-0.16, 0.16), rnd(C.CIRCLE_R + 0.6, C.OPENING_SPREAD));
-          if (!OBSTACLES.some((o) => hyp(o.x - p.x, o.y - p.y) < o.r + 0.6)) s = p;
-        }
-        s ??= spot(angle, C.OPENING_SPREAD); // outer ring clears the obstacle collision radii
-      } else if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, C.CIRCLE_R + 12, spots);
-      else {
-        for (let i = 0; i < 100 && !s; i++) {
-          const a = rnd(0, Math.PI * 2), d = rnd(2.1, 3.9), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9;
-          if (Math.abs(x) > C.AX - 0.6 || y < C.AY_MIN + 0.6 || y > C.AY_MAX - 0.6) continue;
-          if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 0.6)) continue;
-          if ([...spots, ...w.stones].some((a2) => hyp(a2.x - x, a2.y - y) < 0.9)) continue;
-          s = { x, y };
-        }
-        if (!s) s = { x: rnd(-3, 3), y: rnd(2.2, 3.5) };
+      for (let i = 0; i < 100 && !s; i++) {
+        const a = rnd(0, Math.PI * 2), d = rnd(2.1, 3.9), x = Math.cos(a) * d, y = Math.sin(a) * d * 0.9;
+        if (Math.abs(x) > C.AX - 0.6 || y < C.AY_MIN + 0.6 || y > C.AY_MAX - 0.6) continue;
+        if (OBSTACLES.some((o) => hyp(o.x - x, o.y - y) < o.r + 0.6)) continue;
+        if ([...spots, ...w.stones].some((a2) => hyp(a2.x - x, a2.y - y) < 0.9)) continue;
+        s = { x, y };
       }
+      if (!s) s = { x: rnd(-3, 3), y: rnd(2.2, 3.5) };
       spots.push(s);
-      w.stones.push({ n, x: s.x, y: s.y, fly: mode === 'initial' ? (this.practice ? 0.9 : C.OPENING_SCATTER) : 0.7 });
+      w.stones.push({ n, x: s.x, y: s.y, fly: 0.7 });
     }
-    this.ev('collapse', 0, 0, mode === 'initial' ? 2 : mode === 'frisbee' ? 1 : 0, '', by?.name);
+    this.ev('collapse', 0, 0, mode === 'frisbee' ? 1 : 0, '', by?.name);
   }
 
   ev(k, x, y, v = 0, name = '', by) {
@@ -342,14 +356,18 @@ export class Room {
       for (const p of this.players.values()) if (p.bot) botThink(this, p, dt);
     }
     switch (this.phase) {
-      case 'intro': this.phaseT -= dt; if (this.phaseT <= 0) { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; } break;
+      case 'intro':
+        this.phaseT -= dt;
+        if (this.phaseT <= 0) { this.beginCountdown(); this.sendSnapshots(); }
+        break;
       case 'countdown':
         this.phaseT -= dt;
-        if (!this.practice) {
-          this.updateStones(dt);
-          if (this.phaseT <= C.OPENING_SCATTER + C.OPENING_SETTLE && this.w.tower.stones.length) this.breakTower('initial');
+        this.updateStones(dt);
+        if (this.phaseT <= C.OPENING_SCATTER + C.OPENING_SETTLE && this.w.tower.stones.length) {
+          this.scatterOpening();
+          this.phaseT = C.OPENING_SCATTER + C.OPENING_SETTLE;
         }
-        if (this.phaseT <= 0 && (this.practice || this.w.stones.every((s) => s.fly <= 0))) this.startPlaying();
+        if (this.phaseT <= 0 && this.w.stones.length === 7 && this.w.stones.every((s) => s.fly <= 0)) this.startPlaying();
         break;
       case 'playing': this.simulate(dt); break;
       case 'ending': this.phaseT -= dt; if (this.phaseT <= 0) this.afterEnding(); break;
@@ -769,8 +787,10 @@ export class Room {
       t: 's', ph: this.phase, pt: r2(Math.max(0, this.phaseT)), time: r2(Math.max(0, w.time)), rn: this.round, roles: this.roles,
       p: [...this.players.values()].map((p) => ({
         n: p.name, tm: p.team, x: r2(p.x), y: r2(p.y), f: r2(p.face), c: p.carry, fz: r2(p.frozen), sh: r2(p.shield), pr: r2(p.prog), j: p.job,
+        wet: r2(p.wet), mud: r2(p.mud),
         ch: r2(p.charge), a: r2(p.aim), mv: p.moving ? 1 : 0, ka: p.kickAnim > 0 ? 1 : 0, on: p.connected ? 1 : 0, kh: p.kickHeld ? 1 : 0,
       })),
+      op: this.phase === 'countdown' || (this.phase === 'playing' && this.tickN - this.playTick <= C.TICK * 5) ? this.opening : undefined,
       st: w.stones.map((s) => ({ n: s.n, x: r2(s.x), y: r2(s.y), fl: r2(s.fly) })),
       fr: w.frisbees.map((f) => ({ x: r2(f.x), y: r2(f.y), vx: r2(f.vx), vy: r2(f.vy), h: this.armedFrisbee(f) ? 0 : 1, sk: f.stuckT > 0 ? r2(f.stuckT) : 0 })),
       tw: { s: w.tower.stones, wb: w.tower.wobble ? 1 : 0, wt: r2(w.tower.wrongT), ct: r2(w.tower.completeT) },

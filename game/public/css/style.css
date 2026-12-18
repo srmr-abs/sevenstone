@@ -393,20 +393,6 @@ body.ingame .screen{display:none}
 .clockpill.red{color:#ff5a5a;border-color:#ff7a7a;box-shadow:0 0 0 3px #3a0a14,0 0 18px rgba(255,70,70,.65)}
 .clockpill.red.pulse{animation:pulse .5s infinite alternate}
 @keyframes pulse{to{transform:scale(1.07)}}
-#hud-logo{left:21px;top:21px;display:none}
-#hud-bar{position:absolute;left:0;top:0;width:100%;height:170px;display:none}
-body.cd #hud-logo,body.cd #hud-bar{display:block}
-body.cd #clock{display:none}
-.bar-track{position:absolute;left:449px;top:24px;width:636px;height:60px;border-radius:30px;background:linear-gradient(#0e1f44,#162a58);border:3px solid #6fa6e8;box-shadow:0 0 0 3px #0a1a3a;overflow:hidden}
-#bar-red{position:absolute;left:44px;top:14px;height:26px;width:236px;border-radius:13px;background:linear-gradient(#ff6a5c,#d4221e);box-shadow:0 0 8px rgba(255,80,60,.6)}
-#bar-blue{position:absolute;right:44px;top:14px;height:26px;width:236px;border-radius:13px;background:linear-gradient(#59b6ff,#1e6fe0);box-shadow:0 0 8px rgba(60,150,255,.6)}
-#bar-clock{position:absolute;left:692px;top:22px;right:auto;width:152px;height:66px;padding:0;justify-content:center;font-size:46px}
-.bar-stones{position:absolute;left:965px;top:30px;display:flex;align-items:center;gap:10px;font-size:34px;font-weight:800;text-shadow:0 3px 0 #0a1f4a}
-.bar-stones img{width:34px;height:38px}
-#bar-vs{position:absolute;left:583px;top:94px;width:370px;height:58px;border-radius:20px;background:rgba(10,24,60,.6);display:flex;align-items:center;justify-content:center;gap:8px;font-size:38px;font-weight:800;text-shadow:0 3px 0 #0a1f4a}
-#bar-vs img{width:60px;height:60px;margin-top:-2px}
-#bar-vs span{margin:0 14px;font-size:40px;color:#e0ecff}
-#bar-vs i.person{display:inline-block;width:30px;height:32px;background:radial-gradient(circle at 50% 28%,#9fc4f0 0 34%,transparent 36%),radial-gradient(ellipse at 50% 100%,#9fc4f0 0 62%,transparent 64%)}
 #banner{position:absolute;left:0;right:0;top:118px;display:flex;justify-content:center}
 #banner>div{pointer-events:none}
 .bn-warn{position:relative;min-width:440px;padding:6px 60px 8px;border-radius:14px;text-align:center;background:linear-gradient(#14295a,#0a1838);border:3px solid #ffbe2e;box-shadow:0 0 0 3px #0a1a3a,0 0 22px rgba(255,190,50,.6);overflow:hidden}
@@ -424,15 +410,15 @@ body.cd #clock{display:none}
 .bn-active .arrow{position:absolute;right:16px;top:3px;width:90px;height:54px;background:linear-gradient(90deg,transparent,#fff);clip-path:polygon(0 36%,58% 36%,58% 6%,100% 50%,58% 94%,58% 64%,0 64%)}
 .bn-clear{display:flex;align-items:center;gap:12px;height:56px;padding:0 28px 0 16px;border-radius:30px;background:linear-gradient(#eef6ff,#cfe3fb);border:2px solid #fff;box-shadow:0 4px 14px rgba(0,30,80,.35);font-size:28px;color:#1a4a9a;font-weight:800;letter-spacing:.5px}
 .bn-clear span.s{font-size:34px}
-#countdown{position:absolute;left:0;right:0;top:140px;text-align:center;display:none}
+#countdown{position:absolute;left:0;right:0;top:24px;text-align:center;display:none}
 body.cd #countdown{display:block}
-body.cd:not(.practice) #countdown{top:151px}
-body.cd:not(.practice) #cd-num{font-size:90px;line-height:78px;-webkit-text-stroke-width:7px}
-body.cd:not(.practice) #cd-text{font-size:31px;line-height:36px;-webkit-text-stroke-width:5px}
-body.cd:not(.practice) :is(#joystick,#btns){visibility:hidden}
-@media (prefers-reduced-motion:no-preference){body.cd #cd-num{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}}
-#cd-num{font-size:200px;line-height:180px;font-weight:800;color:#ffcf26;-webkit-text-stroke:10px #3a1a05;paint-order:stroke fill;text-shadow:0 8px 0 #3a1a05,0 0 30px rgba(255,200,60,.7)}
-#cd-text{font-size:56px;line-height:52px;font-weight:800;color:#ffd84a;-webkit-text-stroke:7px #3a1a05;paint-order:stroke fill;letter-spacing:1px}
+body.cd :is(#clock,#joystick,#btns,#keys){visibility:hidden}
+.opening-matchup{display:inline-flex;align-items:center;gap:22px;padding:6px 24px;background:#101f3b;border:2px solid #a5d8ff;border-radius:36px;color:#f1f8ff;font-size:30px}
+.opening-team{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.opening-team img{width:40px;height:40px}
+#opening-round{color:#c3d8f1;font-size:26px}
+#cd-num{margin-top:12px;font-size:94px;line-height:1;font-weight:800;color:#ffcf26;-webkit-text-stroke:9px #14213d;paint-order:stroke fill}
+#cd-text{margin-top:14px;font-size:39px;line-height:1.1;font-weight:800;color:#ffe58f;-webkit-text-stroke:6px #14213d;paint-order:stroke fill;letter-spacing:1px}
 #endtext{position:absolute;left:0;right:0;top:250px;text-align:center;font-size:130px;font-weight:800;color:#ffb53a;-webkit-text-stroke:12px #3b1d09;paint-order:stroke fill;text-shadow:0 8px 0 #3b1d09,0 0 36px rgba(255,200,90,.8);display:none;letter-spacing:2px;transform:rotate(-2deg)}
 #endtext.show{display:block;animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
 #endtext.freeze{color:#8fe6ff}
@@ -460,16 +446,15 @@ body.practice #clock-time{font-size:26px}
 #keys b{color:#ffd24a}
 body.nottouch #keys{display:block}
 #camera-map{position:absolute;left:18px;top:18px;width:190px;height:133px;pointer-events:auto;touch-action:none;cursor:crosshair}
-#camera-zone{position:absolute;left:780px;right:calc(-1 * var(--ex,0px));top:90px;bottom:calc(-1 * var(--ey,0px));pointer-events:auto;touch-action:none}
+#camera-zone{position:absolute;inset:calc(-1 * var(--ey,0px)) calc(-1 * var(--ex,0px));pointer-events:auto;touch-action:none}
 body.ingame #game,#camera-zone{cursor:grab}
 #stage.drag-view,#stage.drag-view #game,#stage.drag-view #camera-zone{cursor:grabbing}
 #camera-home{position:absolute;left:18px;top:163px;min-width:190px;height:max(64px,calc(44px / var(--scale,1)));padding:0 14px;border:2px solid #8fc2ff;border-radius:18px;background:#132c51;color:#f1f8ff;font-size:28px;line-height:1;pointer-events:auto;cursor:pointer;z-index:6}
 #camera-home:active{background:#244d7b}
 .look-guide{font-size:29px;line-height:1.2;color:#cfe4ff;margin:0 0 14px}
 .look-guide b{color:#ffe18a}
-/* controls: smaller, in the real screen corners (--ex / --ey = the extra space around the 16:9 stage), left side = floating joystick */
-#joyzone{position:absolute;left:calc(-1 * var(--ex,0px));top:250px;width:calc(780px + var(--ex,0px));height:calc(614px + var(--ey,0px));pointer-events:auto;touch-action:none}
-#joystick{position:absolute;left:calc(40px - var(--ex,0px));top:calc(664px + var(--ey,0px));width:170px;height:170px;pointer-events:none;touch-action:none;opacity:.5;transition:opacity .15s}
+/* Controls stay in the real screen corners; only the visible stick can capture movement. */
+#joystick{position:absolute;left:calc(40px - var(--ex,0px) + env(safe-area-inset-left,0px) / var(--scale,1));bottom:calc(30px - var(--ey,0px) + env(safe-area-inset-bottom,0px) / var(--scale,1));width:170px;height:170px;border-radius:50%;pointer-events:auto;touch-action:none;opacity:.5;transition:opacity .15s}
 #joystick.live{opacity:.95}
 #joystick img{position:absolute;pointer-events:none;-webkit-user-drag:none}
 #joystick .base{left:0;top:0;width:170px;height:170px}

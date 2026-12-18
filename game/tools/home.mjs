@@ -60,7 +60,7 @@ try {
 
   await p.tap('#btn-solo'); await visible('#s-intro.on');
   assert.deepEqual(await p.evaluate(() => window.__S.intro.counts), { red: 4, blue: 4 });
-  await p.waitForFunction(() => window.__S.ph === 'playing' && window.__S.snaps.at(-1)?.fr.length === 5);
+  await p.waitForFunction(() => window.__S.ph === 'playing' && !document.body.classList.contains('cd') && window.__S.snaps.at(-1)?.fr.length === 5);
   assert.ok(await fits(['#btn-game-exit', '#tb-settings', '#clock']));
   await screenshot('game-exit-phone');
   await p.tap('#btn-game-exit'); await visible('#leave-box.on'); await p.tap('#lv-go'); await visible('#s-home.on');

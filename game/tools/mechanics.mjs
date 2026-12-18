@@ -2,9 +2,10 @@
 import { Room } from '../server/room.js';
 import { C, JOB } from '../shared/constants.js';
 import { assistedKick, kickSpeed } from '../shared/frisbee.js';
+import { inPuddle, stepMove, terrainSpeed } from '../shared/move.js';
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL:', msg); } else console.log('ok  :', msg); };
-const DT = 1 / 60;
+const DT = 1 / 60, OPENING_TICKS = Math.ceil((C.INTRO + C.COUNTDOWN + 1) / (1 / 60));
 function setup(nr = 3, nb = 3, striker = 'red') {
   const r = new Room('T'); r.broadcast = () => {};
   const mk = (name, team) => { const p = r.addPlayer(name); p.team = team; p.connected = true; p.joinedAt = Date.now(); return p; };
@@ -12,7 +13,7 @@ function setup(nr = 3, nb = 3, striker = 'red') {
   for (let i = 0; i < nr; i++) R.push(mk('R' + i, 'red'));
   for (let i = 0; i < nb; i++) B.push(mk('B' + i, 'blue'));
   r.firstStriker = striker; r.round = 0; r.nextRound();
-  for (let i = 0; i < 60 * 8 && r.phase !== 'playing'; i++) r.tick(DT);
+  for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
   r.w.stones = []; r.w.frisbees = []; r.events = [];
   return { r, R, B, S: striker === 'red' ? R : B, D: striker === 'red' ? B : R };
 }
@@ -23,9 +24,13 @@ const press = (p, on) => { p.input.act = on; };
 // Matches show the complete tower, then scatter once before gameplay starts.
 {
   const { r } = setup(); r.nextRound();
+  ok(r.phase === 'intro' && r.introMsg.roles.red !== r.introMsg.roles.blue, 'round opens on the Defender / Striker matchup');
   while (r.phase === 'intro') r.tick(DT);
-  ok(r.phase === 'countdown' && r.w.tower.stones.length === 7 && !r.w.stones.length, 'countdown opens on the full tower');
-  while (!r.w.stones.length && r.phase === 'countdown') r.tick(DT);
+  const opening = r.snapshot().op;
+  ok(r.phase === 'countdown' && r.w.tower.stones.length === 7 && !r.w.stones.length && opening.length === 7, 'after the matchup the countdown opens on the full tower with seven planned destinations');
+  let towerTime = 0;
+  while (!r.w.stones.length && r.phase === 'countdown') { r.tick(DT); towerTime += DT; }
+  ok(towerTime >= C.COUNTDOWN - C.OPENING_SCATTER - C.OPENING_SETTLE - DT, 'the intact tower gets its full establishing shot');
   ok(r.phase === 'countdown' && r.w.tower.stones.length === 0 && r.w.stones.length === 7 && r.w.stones.every((s) => s.fly > 0),
     'all seven stones scatter while the countdown is still running');
   while (r.phase === 'countdown' && r.w.stones.some((s) => s.fly > 0)) r.tick(DT);
@@ -33,6 +38,7 @@ const press = (p, on) => { p.input.act = on; };
   while (r.phase === 'countdown') r.tick(DT);
   ok(r.phase === 'playing' && r.w.time === C.ROUND_TIME && r.w.stones.length === 7 && r.w.stones.every((s) => s.fly === 0) &&
     r.events.filter((e) => e.k === 'collapse' && e.v === 2).length === 1, 'stones land before GO without consuming round time or scattering twice');
+  ok(JSON.stringify(r.w.stones.map(({ n, x, y }) => ({ n, x, y }))) === JSON.stringify(opening), 'the actual landings match the seven original flight destinations');
 }
 
 // Solo defenders can reach the opposite side and deliberately break a build instead of chasing the nearest body.
@@ -245,16 +251,46 @@ for (const [surface, x, y, dx] of [['wall', 18.2, 1.5, 1], ['rock', -9.4, 0.9, 1
   striker.carry = 7;
   r.w.weather.first = 'rain';
   r.w.time = C.ROUND_TIME - wave.start; run(r, 0.1);
-  r.w.puddles = [{ x: 0, y: 9, r: 3 }, { x: 0, y: -9, r: 3 }];
-  check(C.RAIN_SLOW * C.STICKY_SLOW, 'both roles are strongly slowed inside puddles');
   r.w.puddles = [];
   check(C.RAIN_SLOW, 'both roles are slowed by rain even outside puddles');
+  r.w.puddles = [{ x: 0, y: 9, r: 3 }, { x: 0, y: -9, r: 3 }];
+  check(C.RAIN_SLOW * C.STICKY_SLOW, 'both roles are strongly slowed inside puddles');
   r.w.time = C.ROUND_TIME - wave.end;
-  check(1, 'both roles return to normal speed when rain clears');
+  const x = defender.x; run(r, DT);
+  const snap = r.snapshot(), me = snap.p.find((p) => p.n === defender.name);
+  ok(!snap.pd.length && me.wet > 0 && me.mud > 0 && Math.abs(defender.x - x - C.SPEED * C.RAIN_SLOW * C.STICKY_SLOW * DT) < 0.001,
+    'after weather clears the ground is dry but both kinds of residue still slow the player and appear in snapshots');
+  run(r, 2);
+  check(1, 'both roles return to normal speed after walking off the residue');
+  striker.wet = defender.mud = 1; r.nextRound();
+  ok(striker.wet === 0 && defender.mud === 0, 'a new round starts with clean feet');
 }
 { const { r } = setup(); r.w.weather.first = 'rain'; r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; run(r, 0.1);
   r.endRound('freeze');
   ok(r.snapshot().wx.st === 'none' && !r.snapshot().pd.length, 'an early round finish clears active weather'); }
+// A puddle leaves drag outside its edge while rain is still falling; only walking wears it off.
+{
+  const b = { x: 0, y: 9 }, env = { striker: true, rain: true, puddles: [{ x: 0, y: 9, r: 1.2 }] };
+  const walk = () => stepMove(b, { mx: 1, my: 0 }, DT, env);
+  for (let i = 0; i < 120 && inPuddle(env.puddles, b.x, b.y); i++) walk();
+  const exit = b.x, start = b.mud, slow = terrainSpeed(b, env);
+  ok(!inPuddle(env.puddles, b.x, b.y) && start > 0.9 && slow < C.RAIN_SLOW, 'mud still grips on clean ice after leaving a puddle');
+  stepMove(b, { mx: 0, my: 0 }, 5, env);
+  ok(b.mud === start, 'standing still does not wear off sticky residue');
+  while (b.x < exit + C.STICKY_TRAIL / 2) walk();
+  ok(b.mud > 0 && b.mud < start && terrainSpeed(b, env) > slow, 'each step on clean ice gradually restores speed');
+  while (b.x < exit + C.STICKY_TRAIL) walk();
+  ok(b.mud === 0 && terrainSpeed(b, env) === C.RAIN_SLOW, 'after a short distance only the active rain still slows the player');
+  b.x = C.AX; b.mud = 1; walk();
+  ok(b.mud === 1, 'walking against a wall does not wear off the mud');
+}
+// Dry feet aren't slowed by the painted circle; the Defender boundary still works.
+{
+  const r = C.CIRCLE_R, striker = { x: r + 0.04, y: 0 }, defender = { x: r + C.PLAYER_R, y: 0 };
+  stepMove(striker, { mx: -1, my: 0 }, DT, { striker: true });
+  ok(striker.x < r && Math.abs(striker.x - (r + 0.04 - C.SPEED * DT)) < 1e-6, 'dry players cross the line at full speed');
+  ok(!stepMove(defender, { mx: -1, my: 0 }, DT, { striker: false }) && defender.x === r + C.PLAYER_R, 'Defenders still cannot cross into the circle');
+}
 // ---- 14. two Strikers placing at the same moment: higher number first
 { const { r, S } = setup(); const a = S[0], b = S[1]; r.w.tower.stones = []; put(a, 0, 1.6); put(b, 0.6, -1.6); a.carry = 5; b.carry = 7; press(a, true); press(b, true); run(r, 1.2);
   ok(r.w.tower.stones.join() === '7,5', 'simultaneous stacking: 7 first, then 5'); }
@@ -405,14 +441,19 @@ for (const role of ['striker', 'defender']) {
   const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, role);
   ok(r.phase === 'countdown' && !msgs.some((m) => m.t === 'intro'), `practice (${role}): goes straight to the countdown`);
   ok(r.players.size === 4 && h.team === 'red' && r.roles.red === role, `practice (${role}): 1 human + 3 bots, I am the ${role}`);
-  for (let i = 0; i < 60 * 5 && r.phase !== 'playing'; i++) r.tick(DT);
-  ok(r.phase === 'playing' && r.w.time > 9000, `practice (${role}): plays with no clock`);
+  let scattered = false, landed = false;
+  for (let i = 0; i < OPENING_TICKS && r.phase === 'countdown'; i++) {
+    scattered ||= r.w.stones.length === 7 && r.w.stones.every((s) => s.fly > 0);
+    landed ||= r.w.stones.length === 7 && r.w.stones.every((s) => s.fly === 0);
+    r.tick(DT);
+  }
+  ok(scattered && landed && r.phase === 'playing' && r.w.time === 99999, `practice (${role}): scatter and landing finish before play`);
   r.w.stones = []; r.w.tower.stones = [7, 6, 5, 4, 3, 2, 1];
   for (let i = 0; i < 60 * 12 && r.phase !== 'final'; i++) r.tick(DT);
   ok(r.phase === 'final' && msgs.some((m) => m.t === 'practiceEnd' && m.reason === 'built'), `practice (${role}): a built tower ends it with a practiceEnd message`);
 }
 { const r = new Room('PRACTICE-2'); r.broadcast = () => {}; const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, 'striker');
-  for (let i = 0; i < 60 * 5 && r.phase !== 'playing'; i++) r.tick(DT);
+  for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
   run(r, 4); const buddy = r.players.get('buddy bot'), mine = h.carry;
   ok(!buddy.carry && !r.w.tower.stones.length, 'practice: the helper does not build the tower for you'); }
 // ---- 25. real-phone habits: thumb stays down after pick-up, tiny finger slips, tap next to a frozen friend
@@ -437,7 +478,8 @@ for (const role of ['striker', 'defender']) {
     const h = r.addPlayer('You', { admin: true }); h.connected = true; r.startSolo(h);
     r.firstStriker = h.team; r.round = 0; // the rescue check needs the human to be a builder in round 1
     for (const round of [1, 2]) {
-      r.nextRound(); r.startPlaying();
+      r.nextRound();
+      for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
       const bots = [...r.players.values()].filter((p) => p.bot);
       const builders = bots.filter((p) => r.striker(p)), defenders = bots.filter((p) => !r.striker(p));
       const sign = round === 1 ? -1 : 1, label = `solo round ${round}`;

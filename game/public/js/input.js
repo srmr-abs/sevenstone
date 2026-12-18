@@ -3,7 +3,7 @@ import { aimFromInput } from '/shared/frisbee.js';
 
 export const Input = { mx: 0, my: 0, act: false, kick: false, aim: null, defender: false, onChange: null };   // onChange: called at once when anything changes
 const keys = new Set();
-let joy = { id: null, cx: 0, cy: 0, r: 70 }, scale = 1;
+let scale = 1;
 export function setStageScale(k) { scale = k; }
 
 function keyVec() {
@@ -15,8 +15,8 @@ function keyVec() {
   const l = Math.hypot(x, y); return l ? [x / l, y / l] : [0, 0];
 }
 
-export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst }) {
-  let jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
+export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
+  let joyId = null, jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
   let blocked = false;
   const refresh = () => {
     const kv = keyVec();
@@ -31,13 +31,7 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     if (Input.onChange) Input.onChange();
   };
   const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
-  // FLOATING joystick: touch anywhere on the left side and the stick appears under your thumb (the faint stick marks the starting spot).
-  const stageEl = joystick.closest('#stage');
-  const place = (e) => {
-    const sr = stageEl.getBoundingClientRect(), zr = zone.getBoundingClientRect(), half = joystick.offsetWidth / 2;
-    const px = Math.max(zr.left + half * scale, Math.min(zr.right - half * scale, e.clientX)), py = Math.max(zr.top + half * scale, Math.min(zr.bottom - half * scale, e.clientY));
-    joystick.style.left = ((px - sr.left) / scale - half) + 'px'; joystick.style.top = ((py - sr.top) / scale - half) + 'px';
-  };
+  // Measure against the fixed pad. Only a gesture that starts on it can move the knob.
   const joyMove = (e) => {
     const rect = joystick.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
     const R = rect.width * 0.36;
@@ -46,11 +40,20 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     const nx = dx / R, ny = dy / R, dead = Math.hypot(nx, ny) < 0.12; jx = dead ? 0 : nx; jy = dead ? 0 : ny;
     setKnob(dx / scale, dy / scale); refresh();
   };
-  zone.addEventListener('pointerdown', (e) => { if (blocked || e.button !== 0) return; onFirst && onFirst(); joy.id = e.pointerId; zone.setPointerCapture(e.pointerId); place(e); joystick.classList.add('live'); joyMove(e); e.preventDefault(); });
-  zone.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
-  const joyEnd = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; jx = 0; jy = 0; setKnob(0, 0); joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); refresh(); };
-  zone.addEventListener('pointerup', joyEnd); zone.addEventListener('pointercancel', joyEnd);
-  for (const el of [zone, btnKick, btnAction]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+  joystick.addEventListener('pointerdown', (e) => {
+    if (blocked || e.button !== 0 || joyId !== null) return;
+    onFirst && onFirst(); joyId = e.pointerId; joystick.setPointerCapture(joyId);
+    joystick.classList.add('live'); joyMove(e); e.preventDefault();
+  });
+  joystick.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
+  const releaseJoy = () => {
+    const id = joyId; joyId = null;
+    if (id !== null && joystick.hasPointerCapture(id)) joystick.releasePointerCapture(id);
+    jx = 0; jy = 0; setKnob(0, 0); joystick.classList.remove('live');
+  };
+  const joyEnd = (e) => { if (e.pointerId === joyId) { releaseJoy(); refresh(); } };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(type, joyEnd);
+  for (const el of [joystick, btnKick, btnAction]) el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const hold = (el, set, drag) => {
     let id = null, sx = 0, sy = 0;
@@ -86,12 +89,12 @@ export function initInput({ zone, joystick, knob, btnKick, btnAction, onFirst })
     else keys.delete(k);
     refresh();
   });
-  const releaseAll = () => { joy.id = null; jx = jy = 0; kdx = kdy = 0; btnA = btnK = false; joystick.style.left = ''; joystick.style.top = ''; joystick.classList.remove('live'); setKnob(0, 0); refresh(); };
+  const releaseAll = () => { releaseJoy(); kdx = kdy = 0; btnA = btnK = false; refresh(); };
   const reset = () => { keys.clear(); keyA = keyK = false; releaseAll(); };
   addEventListener('blur', reset);
   document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
   // a phone can lose the "finger up" event (system gesture, notification shade, palm): if no finger is touching, nothing may stay pressed
-  const fingersGone = (e) => { if (e.touches && e.touches.length === 0 && (joy.id !== null || btnA || btnK)) releaseAll(); };
+  const fingersGone = (e) => { if (e.touches && e.touches.length === 0 && (joyId !== null || btnA || btnK)) releaseAll(); };
   addEventListener('touchend', fingersGone, { passive: true }); addEventListener('touchcancel', fingersGone, { passive: true });
   return (block) => { blocked = block; if (block) reset(); };
 }

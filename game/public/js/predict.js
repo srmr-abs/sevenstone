@@ -7,7 +7,7 @@ const hyp = Math.hypot;
 
 const hist = [];                        // inputs we sent: { q, t, mx, my, kick }
 let seq = 0;
-export const P = { ok: false, x: 0, y: 0, face: 0, aim: 0, mv: false };
+export const P = { ok: false, x: 0, y: 0, face: 0, aim: 0, mv: false, wet: 0, mud: 0 };
 let tLast = 0;                          // time (s) the local walking has been simulated up to
 
 export function clock(now) { tLast = now; }     // not walking right now (frozen, countdown ...): do not count this time as walking later
@@ -34,13 +34,14 @@ export function stepLocal(now, env) {
 // every snapshot: take the server's position, replay the inputs the server has not seen yet, blend the difference.
 // q / qa = the last input number the server got from us and for how long it had used it (see Room.sendSnapshots).
 export function reconcile(srv, q, qa, env, now, dtSnap) {
-  if (!P.ok) { P.ok = true; P.x = srv.x; P.y = srv.y; P.face = srv.f; P.aim = srv.a; return; }
-  const b = { x: srv.x, y: srv.y, face: P.face, aim: P.aim };
+  if (!P.ok) { followServer(srv, false); return; }
+  const b = { x: srv.x, y: srv.y, face: P.face, aim: P.aim, wet: srv.wet ?? 0, mud: srv.mud ?? 0 };
   const dur = (k) => (k + 1 < hist.length ? hist[k + 1].t : now) - hist[k].t;
   let i = hist.findIndex((h) => h.q === q);
   if (i >= 0) { advance(b, hist[i], Math.max(0, dur(i) - Math.min(1, qa || 0)), env); i++; } else i = 0;
   for (let k = i; k < hist.length; k++) advance(b, hist[k], dur(k), env);
   const keep = hist.findIndex((h) => h.q === q); if (keep > 0) hist.splice(0, keep);
+  P.wet = b.wet; P.mud = b.mud;
   const ex = b.x - P.x, ey = b.y - P.y, e = hyp(ex, ey), li = lastInput();
   const still = !P.mv && hyp(li.mx, li.my) < 0.1;
   if (e > 2.5) { P.x = b.x; P.y = b.y; }                                  // far off (bump, respawn): jump
@@ -49,4 +50,4 @@ export function reconcile(srv, q, qa, env, now, dtSnap) {
 }
 
 // follow the server exactly (frozen, intro, countdown, round end)
-export function followServer(srv, clear) { P.ok = true; P.x = srv.x; P.y = srv.y; P.face = srv.f; P.aim = srv.a; P.mv = false; if (clear) hist.length = 0; }
+export function followServer(srv, clear) { P.ok = true; P.x = srv.x; P.y = srv.y; P.face = srv.f; P.aim = srv.a; P.wet = srv.wet ?? 0; P.mud = srv.mud ?? 0; P.mv = false; if (clear) hist.length = 0; }

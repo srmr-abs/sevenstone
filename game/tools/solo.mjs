@@ -34,16 +34,17 @@ try {
   assert.match(await page.$eval('#solo-status', (el) => el.textContent), /Starting/);
   await page.waitForFunction(() => document.querySelector('#solo-status').textContent.includes('No response') && !document.querySelector('#btn-solo').disabled);
   await page.tap('#btn-solo');
-  await page.waitForSelector('#s-intro.on');
+  await page.waitForSelector('#s-intro.on', { visible: true, timeout: 1500 });
   const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem('ss_sess')));
   assert.ok(session.soloId && !session.code);
   assert.equal(await page.evaluate(() => window.__S.code), null);
   const team = await page.evaluate(() => window.__S.team);
   assert.equal(await page.$eval(`#rc-${team} .matchup-you`, (e) => !e.hidden && e.textContent), 'Your team');
+  await page.waitForSelector('body.cd #countdown', { visible: true });
   assert.equal((await talk({ t: 'join', name: 'Guest', code: session.soloId })).msg, 'Wrong game code');
   const playing = (round) => page.waitForFunction((round) => {
     const s = window.__S, m = s.snaps.at(-1);
-    return s.ph === 'playing' && m?.rn === round && m.p.some((p) => p.n !== s.you && p.tm === s.team && p.mv) &&
+    return s.ph === 'playing' && !document.body.classList.contains('cd') && m?.rn === round && m.p.some((p) => p.n !== s.you && p.tm === s.team && p.mv) &&
       m.p.some((p) => p.tm !== s.team && p.mv);
   }, {}, round);
   const state = () => page.evaluate(() => {

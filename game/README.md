@@ -37,9 +37,9 @@ Weather starts early in both match modes: one short event at 12 seconds and the 
 
 Defender aim assist nudges a near miss toward an unshielded Striker within range; deliberate misses, clean hits, and blocked shots are not redirected toward that target. A gold ring on the target shows the assist before release.
 
-On a phone: touch anywhere on the left side = floating joystick; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in solo and multiplayer matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
+On a phone: drag the fixed joystick in the bottom-left corner to move; Defenders can aim by **dragging the KICK button**; the Settings gear (top right) opens the same menu in solo and multiplayer matches: Sound on/off, Help, Leave game, Full screen (when the browser supports it), and the frisbee count. The match keeps running while Help is open.
 
-To look around without moving, drag empty space on the right (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge. The sky follows the far wall instead of clipping the tower platform or play area.
+To look around without moving, drag empty space on either side (or right-drag the arena with a mouse). Tap or click the minimap to jump to any part of the arena. The view stays there until you move, tap **Recenter**, or press **C**. Panning leaves KICK and aim unchanged; when panned, the minimap shows your shot direction while you charge. The sky follows the far wall instead of clipping the tower platform or play area.
 
 To test a multiplayer lobby by yourself, open `http://localhost:3000/?dev`, create a game and press **+ Bot** until both teams have enough players. The button is only visible with `?dev`.
 
@@ -53,7 +53,7 @@ To test a multiplayer lobby by yourself, open `http://localhost:3000/?dev`, crea
   shield 5 s, place 1 s, take off 0.7 s, wrong tower falls after 10 s, finished tower stands 4 s, ...). Change a number, restart.
 * `public/` - the client (plain ES modules, no build step). `js/render.js` draws the 3/4 arena on a canvas with a **camera that follows you**, mini map, arrows and markers for hidden items (a second canvas above the buttons). `js/predict.js` = prediction of your own player.
   `css/style.css`
-  + `index.html` are the menu / lobby / intro / round-end / victory-defeat screens laid out on a 1536x864 stage that scales to any screen.
+  + `index.html` lay out the menus, arena HUD, and recap / results screens on a 1536×864 stage.
 * `public/assets/` - all art. Generated with GPT Image 2.5 Sunburst from the final screens as style references
   (`tools/gen-assets.mjs`, sprites cut out by `tools/slice.py`). Red team has one common face, Blue team has one common face.
 
@@ -66,9 +66,9 @@ node tools/selftest.mjs 3       # a whole 3-round match played by bots
 ```
 Browser checks (start a server with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red PORT=3203 node server/index.js` first):
 `node tools/predtest.mjs 3203 120` (exact stop, with a fake 120 ms network), `holdtest.mjs` (ACTION hold / lock / quick tap), `facetest.mjs` (left / right flip),
-`pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (legacy tutorial protocol), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (floating joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
-`node tools/camera.mjs 3211` checks panning and the tower ring; `node tools/results.mjs 3212` checks phone/desktop parity, both award names, reconnect and the final reveal; `node tools/frisbees.mjs 3213` checks shared Settings, the queued frisbee count and disc contrast. Start their servers with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=blue`.
-`node tools/weather.mjs 3250` checks both weather banners and the clear gap on mobile Chrome. Use `SS_DUMB=1 SS_SPEED=3 PORT=3250 node server/index.js` for an accelerated check.
+`pwatest.mjs` (installable-app checks), `soundtest.mjs` (renders every sound and music loop offline, checks levels, writes WAV files you can play), `practice.mjs` (legacy tutorial protocol), `uxtest.mjs` (phone-size: drag-to-aim KICK, sound / leave buttons; server with `SS_FIRST=blue`), `touch.mjs` (fixed joystick), `fps.mjs` (frames per second), `shot-kick.mjs` and `shot-hidden.mjs` (screenshots of the kick aim and the hidden-item markers).
+`node tools/camera.mjs 3211` checks the role screen, 3–2–1 on the intact tower, all seven flights and landings in one wide shot (even without countdown packets), and fixed-stick versus camera gestures; `node tools/results.mjs 3212` checks phone/desktop parity, both award names, reconnect and the final reveal; `node tools/frisbees.mjs 3213` checks shared Settings, the queued frisbee count and disc contrast. Start their servers with `SS_DEBUG=1 SS_DUMB=1 SS_FIRST=blue`.
+`node tools/weather.mjs 3250` checks both weather banners and the lingering Sticky Rain drag as a player walks on clear ice. Use `SS_DEBUG=1 SS_DUMB=1 SS_SPEED=3 PORT=3250 node server/index.js` for an accelerated mobile Chrome check.
 `node tools/solo.mjs 3249` checks the three-round solo flow, using active bots. Start that server with `SS_DEBUG=1` and without `SS_DUMB`.
 `tools/shot*.mjs`, `play.mjs`, `stage.mjs`, `touch.mjs`, `flow.mjs` drive a headless Chrome (`npm i` installs `puppeteer-core`) for screenshots and end-to-end checks.
 Test-only env vars: `SS_SPEED` (simulate faster), `SS_DUMB` (stationary bots in main matches only), `SS_FIRST`, `SS_DEBUG` - never set them in production.

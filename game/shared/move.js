@@ -4,8 +4,11 @@ import { C, OBSTACLES } from './constants.js';
 const hyp = Math.hypot;
 
 export function inPuddle(puddles, x, y) { return puddles.some((q) => hyp(q.x - x, q.y - y) < q.r * 0.9); }
+const rainLoad = (b, rain) => rain ? 1 : (b.wet ?? 0);
+const mudLoad = (b, puddles) => inPuddle(puddles, b.x, b.y) ? 1 : (b.mud ?? 0);
+const drag = (wet, mud) => (1 - (1 - C.RAIN_SLOW) * wet) * (1 - (1 - C.STICKY_SLOW) * mud);
 export function terrainSpeed(b, { rain, puddles = [] }) {
-  return (rain ? C.RAIN_SLOW : 1) * (inPuddle(puddles, b.x, b.y) ? C.STICKY_SLOW : 1);
+  return drag(rainLoad(b, rain), mudLoad(b, puddles));
 }
 
 const clampWorld = (b) => { b.x = Math.max(-C.AX, Math.min(C.AX, b.x)); b.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, b.y)); };
@@ -27,12 +30,18 @@ export function moveBody(b, dx, dy, striker) {
 
 // One step of walking. inp = { mx, my } (-1..1), env = { striker, carry, puddles, rain }. Returns true if the body moved.
 // Updates b.face / b.aim (the direction you walk).
-export function stepMove(b, inp, dt, env) {
+export function stepMove(b, inp, dt, { striker, carry, rain, puddles = [] }) {
   const mag = hyp(inp.mx, inp.my);
   if (mag < 0.1) return false;
   const ux = inp.mx / mag, uy = inp.my / mag, strength = Math.min(1, mag);
-  const sp = (env.carry ? C.SPEED_CARRY : C.SPEED) * terrainSpeed(b, env) * strength;
-  moveBody(b, ux * sp * dt, uy * sp * dt, env.striker);
+  const wet = rainLoad(b, rain), mud = mudLoad(b, puddles);
+  const sp = (carry ? C.SPEED_CARRY : C.SPEED) * drag(wet, mud) * strength;
+  const { x, y } = b;
+  moveBody(b, ux * sp * dt, uy * sp * dt, striker);
+  // Stickiness wears off with actual distance, not time or pushing against a wall.
+  const distance = hyp(b.x - x, b.y - y), wear = distance / C.STICKY_TRAIL;
+  b.wet = rain ? 1 : Math.max(0, wet - wear);
+  b.mud = inPuddle(puddles, b.x, b.y) ? 1 : Math.max(0, mud - wear);
   b.face = Math.atan2(uy, ux); b.aim = b.face;
-  return true;
+  return distance > 1e-6;
 }

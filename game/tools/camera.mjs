@@ -27,26 +27,43 @@ const stage = (props) => p.evaluate((m) => window.__S.ws.send(JSON.stringify({ t
 const playing = () => p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 });
 const visibleHome = (yes) => p.waitForFunction((yes) => document.querySelector('#camera-home').hidden === !yes, {}, yes);
 const painted = () => p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
-try {
-  await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true });
-  await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
-  await p.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
-  await p.click('#btn-multi'); await p.click('#btn-create'); await p.waitForSelector('#btn-join-admin', { visible: true }); await p.click('#btn-join-admin');
-  await p.waitForSelector('#btn-start', { visible: true });
-  if (await p.evaluate(() => window.__S.team === 'blue')) { await p.click('#btn-switch'); await p.waitForFunction(() => window.__S.team === 'red'); }
-  for (let i = 0; i < 3; i++) await p.click('#btn-bot');
-  await p.waitForFunction(() => window.__S.lobby.players.length === 4);
-  await p.evaluate(async () => {
+const watchOpening = (page, gap = '') => page.evaluate(async (gap) => {
     const { viewRect, proj, W, H, IMG } = await import('/js/render.js');
-    const r = window.__R, draw = r.draw, loose = r.looseStone, images = new Map();
-    const opening = window.openingCheck = { flights: [], frame: null, shifted: false, leftEarly: false, landed: false, go: null, colors: [] };
+    const { C } = await import('/shared/constants.js');
+    const r = window.__R, draw = r.draw, loose = r.looseStone, badge = r.stoneBadge, marker = r.localMarker, images = new Map();
+    const opening = window.openingCheck = { flights: [], landings: [], frame: null, shifted: false, leftEarly: false, clipped: false, landed: false, go: null, colors: [], dropped: 0, starts: {}, ends: {}, stages: [], counts: [] };
+    if (gap) {
+      const ws = window.__S.ws, receive = ws.onmessage;
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        if (m.ph === 'countdown' && (gap === 'all' || m.st?.length === 7)) { opening.dropped++; return; }
+        if (gap === 'legacy' && m.t === 's') {
+          delete m.op;
+          receive.call(ws, new MessageEvent('message', { data: JSON.stringify(m) }));
+        } else receive.call(ws, e);
+      };
+    }
+    const inFrame = (p, margin = 0) => p.x > margin && p.x < W - margin && p.y > margin && p.y < H - margin;
+    let frameTime;
     r.draw = function (V, now) {
+      frameTime = now;
       draw.call(this, V, now);
       const { x0, x1 } = viewRect(), x = (x0 + x1) / 2;
       const flying = V.stones.some((s) => s.fl > 0);
-      if (V.ph === 'playing') opening.go ??= { x, flying, towerView: V.towerView };
+      if (V.ph === 'playing') {
+        opening.go ??= { x, flying, towerView: V.towerView };
+        opening.goAt ??= now;
+      }
       if (V.ph !== 'countdown') return;
-      if (!V.towerView || Math.abs(x) > 0.01) opening.leftEarly = true;
+      opening[`${V.opening}At`] ??= now;
+      if (opening.stages.at(-1) !== V.opening) opening.stages.push(V.opening);
+      const number = document.querySelector('#cd-num');
+      if (V.opening === 'tower' && !number.hidden && number.textContent && !opening.counts.includes(number.textContent)) opening.counts.push(number.textContent);
+      if (!V.towerView || Math.abs(x) > 0.01 || !document.body.classList.contains('cd') ||
+          getComputedStyle(document.querySelector('#btn-kick')).visibility !== 'hidden' || !document.querySelector('#camera-map').hidden) opening.leftEarly = true;
+      for (const edge of [-C.AX, C.AX]) {
+        if (!inFrame(proj(edge, C.AY_MIN), 24) || !inFrame(proj(edge, C.AY_MAX), 24)) opening.clipped = true;
+      }
       const pad = proj(0, 0), frame = [pad.x, pad.y, pad.u];
       if (opening.frame && frame.some((v, i) => Math.abs(v - opening.frame[i]) > 1e-6)) opening.shifted = true;
       if (V.tower.s.length === 7 && V.towerView && Math.abs(x) < 0.01) {
@@ -56,45 +73,88 @@ try {
           if (im !== IMG[`stones/s${n}.png`] && !opening.colors.includes(n)) opening.colors.push(n);
         }
       }
-      if (!flying && V.stones.length === 7 && V.towerView) {
-        opening.landed ||= V.stones.every((s) => {
-          const p = proj(s.x, s.y); return p.x > 0 && p.x < W && p.y > 0 && p.y < H;
-        });
+      if (!flying && V.stones.length === 7 && V.towerView && V.stones.every((s) => inFrame(proj(s.x, s.y)))) {
+        opening.landed = true;
+        opening.landedAt ??= now;
       }
     };
-    r.looseStone = function (s, ...args) {
-      if (s.fl <= 0 || !images.size) return loose.call(this, s, ...args);
+    r.looseStone = function (s, x, y, t, launch) {
+      if (opening.go) return loose.call(this, s, x, y, t, launch);
+      if (!launch) {
+        opening.ends[s.n] = [x, y];
+        return loose.call(this, s, x, y, t, launch);
+      }
+      opening.starts[s.n] ??= { x, y, t, height: this.stoneLift(t, launch) };
+      const point = proj(x, y);
+      if (!inFrame({ x: point.x, y: point.y - this.stoneLift(t, launch) }, 35)) opening.clipped = true;
       const drawImage = this.ctx.drawImage;
       this.ctx.drawImage = (im, ...args) => {
         if (images.get(s.n) === im && !opening.flights.includes(s.n)) opening.flights.push(s.n);
         drawImage.call(this.ctx, im, ...args);
       };
-      try { return loose.call(this, s, ...args); } finally { this.ctx.drawImage = drawImage; }
+      try { return loose.call(this, s, x, y, t, launch); } finally { this.ctx.drawImage = drawImage; }
     };
-  });
+    r.stoneBadge = function (s, wide) {
+      if (wide && !opening.landings.includes(s.n)) opening.landings.push(s.n);
+      return badge.call(this, s, wide);
+    };
+    r.localMarker = function (me) {
+      if (!opening.go) opening.leftEarly = true;
+      else opening.youAt ??= frameTime;
+      return marker.call(this, me);
+    };
+}, gap);
+function assertOpening(opening) {
+  assert.deepEqual(opening.stages, ['tower', 'scatter', 'landed']);
+  assert.deepEqual(opening.counts, ['3', '2', '1'], 'the full view shows the entire numeric countdown');
+  assert.ok(opening.frame && opening.landed && !opening.leftEarly && !opening.shifted && !opening.clipped,
+    'all four boundaries and all seven stones stay in frame with controls hidden');
+  assert.ok(opening.scatterAt - opening.towerAt >= 2.9, 'the fully built tower is visible before the burst');
+  assert.ok(opening.landedAt - opening.scatterAt >= 2, 'all seven stones have a readable flight');
+  assert.ok(opening.goAt - opening.landedAt >= 0.8, 'all seven landed stones stay visible before the cut');
+  assert.equal(opening.youAt, opening.goAt, 'the first player-camera frame shows YOU');
+  assert.equal(opening.colors.length, 7);
+  assert.equal(opening.flights.length, 7, 'each flying stone uses the sprite it had in the original stack');
+  assert.equal(opening.landings.length, 7, 'each landed stone is drawn and numbered');
+  assert.ok(Object.values(opening.starts).every(({ x, y, t, height }) => t < 0.06 && Math.hypot(x, y) < 0.6 && height > -8),
+    'every flight begins at the built tower instead of first appearing partway across the ground');
+  assert.equal(new Set(Object.values(opening.ends).map((xy) => xy.join(','))).size, 7, 'all seven stones land at separate spots');
+}
+try {
+  await p.setViewport({ width: 844, height: 390, isMobile: true, hasTouch: true });
+  await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
+  await p.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
+  await p.click('#btn-multi'); await p.click('#btn-create'); await p.waitForSelector('#btn-join-admin', { visible: true }); await p.click('#btn-join-admin');
+  await p.waitForSelector('#btn-start', { visible: true });
+  if (await p.evaluate(() => window.__S.team === 'blue')) { await p.click('#btn-switch'); await p.waitForFunction(() => window.__S.team === 'red'); }
+  for (let i = 0; i < 3; i++) await p.click('#btn-bot');
+  await p.waitForFunction(() => window.__S.lobby.players.length === 4);
+  await watchOpening(p);
   await p.click('#btn-start');
-  await p.waitForSelector('#s-intro.on');
+  await p.waitForSelector('#s-intro.on', { visible: true, timeout: 1500 });
   assert.equal(await p.$eval('#rc-red .matchup-role', (e) => e.textContent), 'Defenders');
   assert.equal(await p.$eval('#rc-blue .matchup-role', (e) => e.textContent), 'Strikers');
-  assert.equal(await p.$eval('#rc-red .matchup-you', (e) => e.hidden), false);
+  if (process.env.SS_ROUND_SHOTS) await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/roles.png` });
+  await p.waitForSelector('body.cd #countdown', { visible: true });
+  assert.match(await p.$eval('#opening-red', (e) => e.textContent), /^Defenders.*Your team$/);
+  assert.match(await p.$eval('#opening-blue', (e) => e.textContent), /^Strikers/);
   if (process.env.SS_ROUND_SHOTS) {
-    await p.waitForFunction(() => getComputedStyle(document.querySelector('#rc-blue')).opacity === '1');
-    await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/matchup.png` });
+    await p.evaluate(() => document.body.classList.remove('dev'));
     await p.waitForFunction(() => window.openingCheck.frame);
     await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/tower-first.png` });
     await p.waitForFunction(() => window.openingCheck.flights.length === 7);
-    await new Promise((resolve) => setTimeout(resolve, 420));
+    await new Promise((resolve) => setTimeout(resolve, 1150));
     await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/scatter.png` });
+    await p.waitForFunction(() => window.openingCheck.landed);
+    await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/landed.png` });
   }
   await playing();
   await p.waitForFunction(() => window.openingCheck.go);
+  if (process.env.SS_ROUND_SHOTS) await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/you.png` });
   const opening = await p.evaluate(() => window.openingCheck);
-  assert.ok(opening.frame && opening.landed && !opening.leftEarly && !opening.shifted,
-    'the same tower framing and zoom hold through all seven visible landings');
-  assert.deepEqual(opening.go, { x: -15, flying: false, towerView: false }, 'the first playing frame switches to the player after the scatter');
-  assert.equal(opening.colors.length, 7, 'the tower uses colored sprites for all seven stones');
-  assert.equal(opening.flights.length, 7, 'the seven stones keep those same sprites as they scatter');
-  console.log('OK: role cards show both jobs; the full scatter stays in frame until GO switches to the player');
+  assertOpening(opening);
+  assert.deepEqual(opening.go, { x: -15, flying: false, towerView: false }, 'GO switches to the player only after the wide landing shot');
+  console.log('OK: role screen → 3, 2, 1 on the built tower → all seven flights and landings → YOU');
   await p.evaluate(() => document.body.classList.remove('dev'));
   await stage({ op: 'pos', x: -17.5, y: 0 });
   await stage({ op: 'frisbee', x: -16.1, y: 0 });
@@ -105,6 +165,16 @@ try {
   const touch = (type, pts = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
   const tap = async (x, y) => { await touch('touchStart', [[x, y, 1]]); await touch('touchEnd'); };
   await tap(712, 210); await visibleHome(false); // a tap on the ice is not a drag
+  const stick = await center('#joystick');
+  // This used to summon the floating stick and move the character instead of panning.
+  await touch('touchStart', [[350, 230, 1]]);
+  await touch('touchMove', [[260, 210, 1]]);
+  await visibleHome(true); await painted();
+  assert.ok((await state()).cam > atLeft.cam + 2, 'left-center drag pans the camera');
+  assert.deepEqual((await state()).input, [0, 0, false]);
+  assert.deepEqual(await position(), atLeft.me);
+  assert.deepEqual(await center('#joystick'), stick, 'the fixed stick does not move toward the touch');
+  await touch('touchEnd'); await tap(...await center('#camera-home')); await visibleHome(false);
   const kick = [...await center('#btn-kick'), 1];
   await touch('touchStart', [kick]);
   await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Release to kick');
@@ -160,16 +230,19 @@ try {
   if (process.env.SS_CAMERA_SHOT) await p.screenshot({ path: process.env.SS_CAMERA_SHOT });
   console.log('OK: panning toward the near bank keeps the full tower ring on the playing field');
   // Check that a normal movement gesture resumes follow instead of opening the camera.
-  await touch('touchStart', [[146, 268, 1]]);
-  await touch('touchMove', [[202, 268, 1]]);
+  await touch('touchStart', [[...stick, 1]]);
+  await touch('touchMove', [[stick[0] + 65, stick[1], 1]]); // finger can leave the pad after it starts on it
   await visibleHome(false);
+  assert.ok((await state()).input[0] > 0.9, 'stick still controls the player outside its pad after capture');
+  assert.deepEqual(await center('#joystick'), stick);
   await touch('touchEnd');
-  console.log('OK: joystick moves the player and resumes camera follow');
+  assert.deepEqual((await state()).input, [0, 0, false]);
+  console.log('OK: left-center and right drags pan; only the fixed stick moves the player');
 
   await p.setViewport({ width: 1280, height: 720, isMobile: false, hasTouch: false });
   await playing(); await painted();
   const desktop = await state();
-  // Right drag on the left side, normally occupied by the joystick layer.
+  // Right drag on the left side works on desktop, too.
   await p.mouse.move(575, 350); await p.mouse.down({ button: 'right' });
   await p.mouse.move(245, 350, { steps: 7 }); await p.mouse.up({ button: 'right' });
   await visibleHome(true); await painted();
@@ -178,6 +251,25 @@ try {
   assert.deepEqual(mousePan.input, [0, 0, false]);
   assert.deepEqual(mousePan.me, desktop.me);
   await p.keyboard.press('c'); await visibleHome(false);
-  assert.deepEqual(errors, []);
   console.log('OK: desktop right drag never moves the character, and C recenters');
+
+  // Exercise both a missing countdown and the older server format that announced no plan.
+  for (const gap of ['all', 'legacy']) {
+    const practice = await b.newPage();
+    practice.on('pageerror', (e) => errors.push(e.message));
+    practice.on('console', (m) => { if (m.text().startsWith('frame error')) errors.push(m.text()); });
+    await practice.setViewport({ width: 568, height: 320, isMobile: true, hasTouch: true });
+    await practice.goto(`http://localhost:${port}/`, { waitUntil: 'networkidle0' });
+    await practice.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
+    await watchOpening(practice, gap);
+    await practice.evaluate(() => window.__S.ws.send(JSON.stringify({ t: 'practice', name: 'Learner', role: 'defender' })));
+    await practice.waitForFunction(() => window.openingCheck.go);
+    const missed = await practice.evaluate(() => window.openingCheck);
+    assert.ok(missed.dropped > 0);
+    assertOpening(missed);
+    assert.deepEqual(missed.go, { x: 11.6, flying: false, towerView: false });
+    await practice.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log('OK: full opening works on small phones without countdown packets or a pre-announced scatter plan');
 } finally { await b.close(); }
