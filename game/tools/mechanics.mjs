@@ -20,6 +20,59 @@ const run = (r, sec) => { for (let i = 0; i < sec * 60 && r.phase === 'playing';
 const put = (p, x, y) => { p.x = x; p.y = y; };
 const press = (p, on) => { p.input.act = on; };
 
+// Matches show the complete tower, then scatter once before gameplay starts.
+{
+  const { r } = setup(); r.nextRound();
+  while (r.phase === 'intro') r.tick(DT);
+  ok(r.phase === 'countdown' && r.w.tower.stones.length === 7 && !r.w.stones.length, 'countdown opens on the full tower');
+  while (!r.w.stones.length && r.phase === 'countdown') r.tick(DT);
+  ok(r.phase === 'countdown' && r.w.tower.stones.length === 0 && r.w.stones.length === 7 && r.w.stones.every((s) => s.fly > 0),
+    'all seven stones scatter while the countdown is still running');
+  while (r.phase === 'countdown' && r.w.stones.some((s) => s.fly > 0)) r.tick(DT);
+  ok(r.phase === 'countdown' && r.phaseT >= C.OPENING_SETTLE - DT * 2, 'landed stones stay visible before GO');
+  while (r.phase === 'countdown') r.tick(DT);
+  ok(r.phase === 'playing' && r.w.time === C.ROUND_TIME && r.w.stones.length === 7 && r.w.stones.every((s) => s.fly === 0) &&
+    r.events.filter((e) => e.k === 'collapse' && e.v === 2).length === 1, 'stones land before GO without consuming round time or scattering twice');
+}
+
+// Solo defenders can reach the opposite side and deliberately break a build instead of chasing the nearest body.
+{
+  const { r, S, D } = setup(2, 2);
+  r.solo = true;
+  D[0].bot = true; put(D[0], -7.2, 0); put(D[1], -18, 12);
+  put(S[0], 9, 3); put(S[1], -18, -12);
+  r.w.frisbees = [{ x: 7.2, y: 0, vx: 0, vy: 0, kicker: null, stuckT: 0 }];
+  r.w.tower.stones = [7, 6, 5];
+  run(r, 6.5);
+  ok(r.w.stat.collapses === 1 && r.w.tower.stones.length === 0 &&
+    r.events.some((e) => e.k === 'collapse' && e.by === D[0].name),
+    'solo Defender routes around the circle and kicks a clear shot at the tower');
+  ok(!S[0].frozen, 'a nearby Striker does not distract the Defender from an open tower shot');
+}
+{
+  const { r, S, D } = setup(2, 1);
+  r.solo = true;
+  D[0].bot = true; put(D[0], 8, 0); put(S[0], 10.5, -4.5); put(S[1], -17, -12);
+  S[0].input.my = 1;
+  r.w.frisbees = [{ x: 7.8, y: 0, vx: 0, vy: 0, kicker: null, stuckT: 0 }];
+  run(r, 2.5);
+  ok(r.events.some((e) => e.k === 'freeze' && e.name === S[0].name && e.by === D[0].name),
+    'solo Defender leads a running Striker instead of shooting at their old position');
+}
+{
+  const { r, S, D } = setup(2, 2);
+  r.solo = true;
+  D[0].bot = D[1].bot = true;
+  put(D[0], 8, 0); put(D[1], 0, 8); put(S[0], -19, -12); put(S[1], -19, -9);
+  r.w.frisbees = [[7.8, 0], [0, 7.8]].map(([x, y]) => ({ x, y, vx: 0, vy: 0, kicker: null, stuckT: 0 }));
+  r.w.tower.stones = [7, 6];
+  r.tick(DT);
+  const charging = D.filter((p) => p.kickHeld).length;
+  run(r, 1.6);
+  ok(charging === 1 && r.w.stat.collapses === 1 && r.events.filter((e) => e.k === 'kick').length === 1,
+    'solo Defenders reserve one disc for the tower instead of wasting both shots');
+}
+
 // Exercise the real movement, pickup and placement path, including when a test server has stationary match bots.
 { const prevDumb = process.env.SS_DUMB;
   try {
@@ -180,10 +233,25 @@ for (const [surface, x, y, dx] of [['wall', 18.2, 1.5, 1], ['rock', -9.4, 0.9, 1
 }
 { const { r } = setup(); r.w.weather.first = 'wind'; r.w.weather.ang = 0; r.w.stones.push({ n: 2, x: 0, y: 6, fly: 0 }); r.w.frisbees.push({ x: -5, y: 7, vx: 0, vy: 0, stuckT: 0 });
   r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; run(r, 3); ok(r.w.stones[0].x > 3 * C.WIND_STONE * 0.8 && r.w.frisbees[0].x > -5 + 3 * C.WIND_FRISBEE * 0.8, 'Cross Wind moves loose stones and frisbees'); r.w.tower.stones = [7, 6]; run(r, 1); ok(r.w.tower.stones.length === 2, 'wind does not touch a built tower'); }
-{ const { r, S } = setup(); r.w.weather.first = 'rain'; r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; const a = S[0]; run(r, 0.1);
-  r.w.puddles = [{ x: 2, y: 6, r: 9 }]; put(a, 1, 6); a.input = { mx: 1, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 1); const slow = a.x - x0;
-  put(a, 1, 6); r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].end; run(r, 1);
-  ok(slow < (a.x - 1) * 0.6, 'puddle slows a player to about half speed'); }
+{
+  const { r, S, D } = setup();
+  const wave = C.WEATHER_WINDOWS[0];
+  const [striker] = S, [defender] = D;
+  const walk = (p, y) => { put(p, 0, y); p.input.mx = 1; };
+  const check = (factor, label) => {
+    walk(striker, 9); walk(defender, -9); run(r, 1);
+    ok(Math.abs(striker.x - C.SPEED_CARRY * factor) < 0.01 && Math.abs(defender.x - C.SPEED * factor) < 0.01, label);
+  };
+  striker.carry = 7;
+  r.w.weather.first = 'rain';
+  r.w.time = C.ROUND_TIME - wave.start; run(r, 0.1);
+  r.w.puddles = [{ x: 0, y: 9, r: 3 }, { x: 0, y: -9, r: 3 }];
+  check(C.RAIN_SLOW * C.STICKY_SLOW, 'both roles are strongly slowed inside puddles');
+  r.w.puddles = [];
+  check(C.RAIN_SLOW, 'both roles are slowed by rain even outside puddles');
+  r.w.time = C.ROUND_TIME - wave.end;
+  check(1, 'both roles return to normal speed when rain clears');
+}
 { const { r } = setup(); r.w.weather.first = 'rain'; r.w.time = C.ROUND_TIME - C.WEATHER_WINDOWS[0].start; run(r, 0.1);
   r.endRound('freeze');
   ok(r.snapshot().wx.st === 'none' && !r.snapshot().pd.length, 'an early round finish clears active weather'); }

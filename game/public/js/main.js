@@ -165,7 +165,8 @@ function onSnap(m) {
 }
 
 // my own player: predicted on this phone, corrected by the server
-function envOf(m, me) { return { striker: m.roles[S.team] === 'striker', carry: me.c > 0, puddles: m.pd }; }
+const stickyRain = (wx) => wx?.st === 'active' && wx.type === 'rain';
+function envOf(m, me) { return { striker: m.roles[S.team] === 'striker', carry: me.c > 0, puddles: m.pd, rain: stickyRain(m.wx) }; }
 function syncMe(m, dtSnap) {
   const me = m.p.find((p) => p.n === S.you); if (!me) return;
   if (m.ph !== 'playing') { followServer(me, true); return; }
@@ -237,17 +238,22 @@ function view() {
     return { n: p.n, tm: p.tm, x: lerp(q.x, p.x, t), y: lerp(q.y, p.y, t), f: lerpAng(q.f, p.f, t), c: p.c, fz: p.fz, shl: p.sh, pr: p.pr, j: p.j, ch: p.ch, a: p.a, mv: p.mv, ka: p.ka, on: p.on, kh: p.kh };
   });
   const frisbees = cur.fr.map((f, i) => { const q = a.fr[i] || f; return { x: lerp(q.x, f.x, t), y: lerp(q.y, f.y, t), vx: f.vx, vy: f.vy, sk: f.sk, h: f.h }; });
-  const stones = cur.st.map((s) => {
-    if (s.fl > 0 && !S.flyDur[s.n]) S.flyDur[s.n] = Math.max(0.6, s.fl);
-    if (s.fl <= 0) delete S.flyDur[s.n];
-    return { n: s.n, x: s.x, y: s.y, fl: s.fl, dur: S.flyDur[s.n] || 0.7, y2: s.y };
+  const opening = last.ph === 'countdown' && !S.practice;
+  const field = cur.ph === last.ph ? cur : last; // don't carry a stale opening flight across GO
+  const stones = field.st.map((s) => {
+    if (s.fl > 0 && !S.flyDur[s.n]) S.flyDur[s.n] = opening ? C.OPENING_SCATTER : Math.max(0.6, s.fl);
+    const from = a.ph === field.ph && a.st.find((q) => q.n === s.n && q.fl > 0 && q.x === s.x && q.y === s.y);
+    const fl = from ? lerp(from.fl, s.fl, t) : s.fl;
+    if (fl <= 0) delete S.flyDur[s.n];
+    return { n: s.n, x: s.x, y: s.y, fl, dur: S.flyDur[s.n] || 0.7 };
   });
   const me = players.find((p) => p.n === S.you) || null;
   if (me) me.fz = last.p.find((p) => p.n === me.n)?.fz ?? me.fz; // personal hit notice follows the latest server state
   if (me && last.ph === 'playing' && P.ok && me.fz <= 0) { me.x = P.x; me.y = P.y; me.f = L.kick ? L.aim : P.face; me.mv = P.mv ? 1 : 0; me.kh = L.kick ? 1 : 0; me.ch = L.charge; }   // predicted: stops the moment you let go
   else if (me) { P.x = me.x; P.y = me.y; }
   const kick = me && last.ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
-  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt: last.pt, tower: last.tw, wx: last.wx, puddles: last.pd, roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
+  const pt = opening && a.ph === last.ph && b.ph === last.ph ? lerp(a.pt, b.pt, t) : last.pt;
+  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph: last.ph, time: last.time, pt, tower: opening ? field.tw : last.tw, wx: last.wx, puddles: last.pd, rain: stickyRain(last.wx), roles: last.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
   if (L.kick && kick.inReach) {
     const bodies = players.filter((p) => p.on && V.roles[p.tm] === 'striker')
       .map((p) => ({ x: p.x, y: p.y, blocked: p.fz > 0 || p.shl > 0 }));
@@ -281,7 +287,10 @@ function updateHud(V) {
   const clockImg = $('#clock img'); if (clockImg) clockImg.style.filter = critical ? 'hue-rotate(-20deg) saturate(2)' : '';
   if (V.ph === 'countdown') {
     const n = Math.max(1, Math.ceil(V.pt));
-    if (S.cdLast !== n) { S.cdLast = n; $('#cd-num').textContent = n; sfx.tick(n); $('#cd-num').style.animation = 'none'; void $('#cd-num').offsetWidth; $('#cd-num').style.animation = 'pop .45s cubic-bezier(.2,1.6,.4,1)'; }
+    if (S.cdLast !== n) { S.cdLast = n; $('#cd-num').textContent = n; sfx.tick(n); $('#cd-num').style.animation = 'none'; void $('#cd-num').offsetWidth; $('#cd-num').style.removeProperty('animation'); }
+    const scattering = V.stones.some((s) => s.fl > 0);
+    setText('#cd-text', !V.towerView ? 'GET READY!' : scattering ? 'STONES SCATTERING' : V.tower.s.length ? 'CENTER TOWER' : 'GET READY!');
+    setText('#bar-stones', `${V.tower.s.length}/7`);
   }
   // weather banners
   const wx = V.wx, key = wx ? `${wx.st}:${wx.type}:${Math.ceil(wx.left)}` : '';
@@ -293,7 +302,7 @@ function updateHud(V) {
       if (wx.st === 'warn') b.innerHTML = `<div class="bn-warn"><img src="/assets/icons/${ico}.png" style="position:absolute;left:54px;top:8px;width:56px;height:46px;object-fit:contain;z-index:2" alt=""><div class="w1">WARNING!</div><div class="w2">${name} IN <b>${Math.ceil(wx.left)}</b></div></div>`;
       else if (wx.st === 'active') {
         const rot = wx.type === 'wind' ? Math.atan2(Math.sin(wx.ang) * 0.6, Math.cos(wx.ang)) * 180 / Math.PI : 0;
-        b.innerHTML = `<div class="bn-active ${wx.type}"><img class="ic" src="/assets/icons/${ico}.png" alt="">${name} <b>${Math.ceil(wx.left)}s</b>${wx.type === 'wind' ? `<i class="arrow" style="transform:rotate(${rot}deg)"></i>` : ''}</div>`;
+        b.innerHTML = `<div class="bn-active ${wx.type}"><img class="ic" src="/assets/icons/${ico}.png" alt="">${name} <b>${Math.ceil(wx.left)}s</b>${wx.type === 'wind' ? `<i class="arrow" style="transform:rotate(${rot}deg)"></i>` : '<small>Movement slowed</small>'}</div>`;
       } else if (wx.st === 'cleared') b.innerHTML = `<div class="bn-clear"><span class="s">⛅</span>WEATHER CLEARED</div>`;
     }
   }
@@ -719,45 +728,26 @@ function renderLobby() {
 
 // ------------------------------------------------------------------ round intro
 const ROLE = {
-  striker: { name: 'STRIKERS', desc: 'Build the tower,<br>big to small' },
-  defender: { name: 'DEFENDERS', desc: 'Kick frisbees, stay<br>out of the circle' },
+  striker: { name: 'Strikers', goal: 'Stack the stones from 7 to 1', pose: 'carry1', prop: 'stones/s7.png' },
+  defender: { name: 'Defenders', goal: 'Freeze Strikers from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png' },
 };
 function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.alt = ''; i.style.cssText = css; return i; }
 function renderIntro() {
   const m = S.intro; if (!m) return;
-  $('#round-pill').textContent = `ROUND ${m.round} / ${m.rounds}`;
-  const rb = $('#ribbon');
-  rb.style.display = m.kind === 'first' ? 'none' : 'block';
-  rb.innerHTML = m.kind === 'swap' ? '<i>⇄</i>TEAMS SWAP!' : '<i>🎲</i>PICKED BY CHANCE';
+  $('#matchup-round').textContent = `Ice arena · Round ${m.round} of ${m.rounds}`;
+  $('#matchup-kind').textContent = { first: 'Opening matchup', swap: 'Roles swapped', chance: 'Roles drawn at random' }[m.kind];
   for (const t of ['red', 'blue']) {
-    const card = $('#rc-' + t), role = m.roles[t], art = card.querySelector('.art');
-    card.querySelector('.rh').textContent = `${t.toUpperCase()} Team${S.solo && t === S.team ? ' · YOU' : ''}`;
-    card.querySelector('.rn').textContent = ROLE[role].name; card.querySelector('.rd').innerHTML = ROLE[role].desc;
-    const rp = card.querySelector('.rp'); rp.style.display = m.kind === 'first' ? 'none' : 'block'; rp.innerHTML = `<i></i>${m.counts[t]} players`;
-    art.innerHTML = '<div class="rays"></div>';
-    if (role === 'striker') {
-      art.appendChild(sprite(`${t}/idle.png`, 'left:50%;top:6px;height:340px;transform:translateX(-50%)'));
-      art.appendChild(sprite('stones/s7.png', 'left:50%;top:176px;width:150px;transform:translateX(-50%)'));
-    } else {
-      art.appendChild(sprite(`${t}/kick.png`, 'left:50%;top:26px;height:262px;transform:translateX(-46%)'));
-      art.appendChild(sprite('props/frisbee-gold.png', 'left:12px;top:120px;width:128px;filter:drop-shadow(0 0 12px #ffb329)'));
-    }
+    const card = $('#rc-' + t), role = m.roles[t], count = m.counts[t], mine = t === S.team;
+    const { name, goal, pose, prop } = ROLE[role];
+    card.dataset.role = role;
+    card.classList.toggle('mine', mine);
+    card.querySelector('.matchup-you').hidden = !mine;
+    card.querySelector('.matchup-count').textContent = `${count} player${count === 1 ? '' : 's'}`;
+    card.querySelector('.matchup-role').textContent = name;
+    card.querySelector('.matchup-goal').textContent = goal;
+    card.querySelector('.matchup-player').src = `/assets/${t}/${pose}.png`;
+    card.querySelector('.matchup-prop').src = `/assets/${prop}`;
   }
-  const tw = $('#intro-tower'); tw.innerHTML = '';
-  [[1, 46, 70], [2, 92, 84], [3, 140, 98], [4, 192, 114]].forEach(([n, top, w]) => tw.appendChild(sprite(`stones/s${n}.png`, `top:${top}px;width:${w}px;left:50%;transform:translateX(-50%)`)));
-  // decoration: gold ring + loose stones + runners
-  const mid = $('#intro-mid'); mid.querySelectorAll('.goldring,.ls').forEach((n) => n.remove());
-  mid.insertBefore(el('div', 'goldring'), mid.firstChild);
-  const run = $('#intro-runners'); run.innerHTML = '';
-  const place = (src, css) => run.appendChild(sprite(src, css));
-  place('stones/s2.png', 'left:580px;top:430px;width:78px');
-  place('stones/s6.png', 'left:882px;top:440px;width:90px');
-  place('stones/s3.png', 'left:610px;top:640px;width:100px;opacity:.9');
-  place('props/frisbee-gold.png', 'left:770px;top:690px;width:120px;filter:drop-shadow(0 0 12px #ffb329)');
-  place('red/run2.png', 'left:520px;top:290px;height:210px');
-  place('red/run1.png', 'left:540px;top:520px;height:290px');
-  place('blue/run1.png', 'left:880px;top:270px;height:190px;transform:scaleX(-1)');
-  place('blue/run2.png', 'left:770px;top:500px;height:290px;transform:scaleX(-1)');
 }
 
 // ------------------------------------------------------------------ round complete
@@ -895,7 +885,7 @@ function frame(ms) {
     if (S.screen !== 'game') return;
     localStep(dt);
     const V = view();
-    const c = camera.update(V); setCam(c.x, c.y);
+    const c = camera.update(V); setCam(c.x, c.y, c.zoom);
     R.draw(V, ms / 1000); R.overlay(V, ms / 1000, dt); updateHud(V);
     if (S.practice) coachTick(V);
     audioTick(V, dt);

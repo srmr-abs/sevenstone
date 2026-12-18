@@ -3,7 +3,8 @@ import { camFor, W, H } from './render.js';
 
 // Viewing is local: these gestures never update the joystick or send player input.
 export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }) {
-  let manual = null, current = camFor(0, 0), gesture = null;
+  const tower = { ...camFor(0, 0), zoom: 0.9 };
+  let manual = null, current = tower, gesture = null;
   const cancel = () => {
     if (!gesture) return;
     const { el, id } = gesture; gesture = null;
@@ -77,7 +78,10 @@ export function initCamera({ stage, arena, panZone, joyzone, map, home, canPan }
       if (ph !== 'playing' || !me || me.mv) recenter();
       const follow = camFor(me?.x || 0, me?.y || 0);
       if (manual && !gesture && Math.abs(manual.x - follow.x) + Math.abs(manual.y - follow.y) < 0.04) manual = null;
-      current = manual || follow;
+      const opening = V.ready && ph === 'countdown' && !V.practice;
+      V.towerView = opening;
+      // One locked shot from the intact tower through every landing. GO cuts to YOU.
+      current = opening ? tower : manual || follow;
       V.panning = !!manual;
       home.hidden = !manual;
       map.hidden = ph !== 'playing' || !me;

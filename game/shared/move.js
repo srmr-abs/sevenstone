@@ -4,6 +4,9 @@ import { C, OBSTACLES } from './constants.js';
 const hyp = Math.hypot;
 
 export function inPuddle(puddles, x, y) { return puddles.some((q) => hyp(q.x - x, q.y - y) < q.r * 0.9); }
+export function terrainSpeed(b, { rain, puddles = [] }) {
+  return (rain ? C.RAIN_SLOW : 1) * (inPuddle(puddles, b.x, b.y) ? C.STICKY_SLOW : 1);
+}
 
 const clampWorld = (b) => { b.x = Math.max(-C.AX, Math.min(C.AX, b.x)); b.y = Math.max(C.AY_MIN, Math.min(C.AY_MAX, b.y)); };
 
@@ -22,13 +25,13 @@ export function moveBody(b, dx, dy, striker) {
   }
 }
 
-// One step of walking. inp = { mx, my } (-1..1), env = { striker, carry, puddles }. Returns true if the body moved.
+// One step of walking. inp = { mx, my } (-1..1), env = { striker, carry, puddles, rain }. Returns true if the body moved.
 // Updates b.face / b.aim (the direction you walk).
 export function stepMove(b, inp, dt, env) {
   const mag = hyp(inp.mx, inp.my);
   if (mag < 0.1) return false;
   const ux = inp.mx / mag, uy = inp.my / mag, strength = Math.min(1, mag);
-  const sp = (env.carry ? C.SPEED_CARRY : C.SPEED) * (inPuddle(env.puddles || [], b.x, b.y) ? C.STICKY_SLOW : 1) * strength;
+  const sp = (env.carry ? C.SPEED_CARRY : C.SPEED) * terrainSpeed(b, env) * strength;
   moveBody(b, ux * sp * dt, uy * sp * dt, env.striker);
   b.face = Math.atan2(uy, ux); b.aim = b.face;
   return true;

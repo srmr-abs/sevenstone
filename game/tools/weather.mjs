@@ -30,6 +30,7 @@ try {
     const s = await snapshot(), elapsed = C.ROUND_TIME - s.time;
     assert.ok(elapsed >= wave.start - 0.05 && elapsed < wave.end);
     assert.equal(s.pd.length, type === 'rain' ? C.PUDDLES : 0);
+    if (type === 'rain') await waitForBanner('.bn-active.rain small', 'Movement slowed');
     if (out) await p.screenshot({ path: `${out}/${type}.png` });
     await waitForBanner('.bn-clear', 'WEATHER CLEARED');
     assert.equal((await snapshot()).pd.length, 0);

@@ -1,6 +1,7 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
 import { C, OBSTACLES, FRISBEE_HIT_R, JOB } from '/shared/constants.js';
 import { kickSpeed, shotPath } from '/shared/frisbee.js';
+import { terrainSpeed } from '/shared/move.js';
 import { frisbeeState } from './readability.js';
 
 export const W = 1536, H = 864;
@@ -13,9 +14,10 @@ const K0 = S0 + (1 - S0) / 2;
 const hyp = Math.hypot;
 
 // ---- camera: the screen shows only the area around the player
-let camX = 0, camY = 0, horizon, floorTop;
-export function setCam(x, y) {
-  camX = x; camY = y;
+const ZOOM_Y = 420; // anchor above the near bank to leave room for the countdown and controls
+let camX = 0, camY = 0, camZoom = 1, horizon, floorTop;
+export function setCam(x, y, zoom = 1) {
+  camX = x; camY = y; camZoom = zoom;
   // The backdrop stays behind the actual far wall. Looking toward the near end reveals more ice, not sky over the arena.
   horizon = Math.min(Y0, proj(0, C.AY_MIN).y - 24);
   floorTop = Math.max(0, horizon);
@@ -24,17 +26,18 @@ export function camFor(x, y) {   // where the camera stands when you are at (x, 
   return { x: Math.max(-C.AX + 5, Math.min(C.AX - 5, x)), y: Math.max(C.AY_MIN + 1, Math.min(C.AY_MAX - 2.5, y)) };
 }
 export function viewRect() {     // visible part of the world (for the mini map)
-  const hw = W / 2 / (SX * (0.85 + 0.15 * VP));
+  const hw = W / 2 / screenUnit(VP);
   return { x0: camX - hw, x1: camX + hw, y0: camY + (rowV(floorTop) - VP) * VD, y1: camY + (rowV(H) - VP) * VD };
 }
 
 export function proj(x, y) {
   const v = (y - camY) / VD + VP;
   const g = (S0 * v + (1 - S0) * v * v / 2) / K0;
-  const u = SX * (0.85 + 0.15 * v);
-  return { x: W / 2 + (x - camX) * u, y: Y0 + (Y1 - Y0) * g, s: S0 + (1 - S0) * v, u, v };
+  const u = screenUnit(v), row = Y0 + (Y1 - Y0) * g;
+  return { x: W / 2 + (x - camX) * u, y: ZOOM_Y + (row - ZOOM_Y) * camZoom, s: (S0 + (1 - S0) * v) * camZoom, u, v };
 }
-const rowV = (sy) => { const g = (sy - Y0) / (Y1 - Y0) * K0; return (-S0 + Math.sqrt(S0 * S0 + 2 * (1 - S0) * g)) / (1 - S0); };   // screen row -> depth v
+const screenUnit = (v) => SX * (0.85 + 0.15 * v) * camZoom;
+const rowV = (sy) => { const g = (ZOOM_Y + (sy - ZOOM_Y) / camZoom - Y0) / (Y1 - Y0) * K0; return (-S0 + Math.sqrt(S0 * S0 + 2 * (1 - S0) * g)) / (1 - S0); };   // screen row -> depth v
 const rad = (r, y) => r * proj(0, y).u;     // world radius -> horizontal px at depth y
 const seen = (P, m = 120) => P.y > horizon - 28 && P.y < H + 140 && P.x > -m && P.x < W + m;
 const onFloor = (P) => P.y > floorTop && P.y < H && P.x > 20 && P.x < W - 20;
@@ -85,16 +88,16 @@ const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor
 const DISC_COLOR = { ready: '#ffde82', danger: '#ff9772', spent: '#c1ccd8' };
 const GOLD = '#ffe082', INK = '#101d35';
 const STONE_COLORS = [null, '#ff8f9e', '#ffaf63', '#f5db68', '#a9e974', '#66e4db', '#84b9ff', '#c6a2ff'];
-const groundStones = [];
-function groundStoneImage(n) {
-  if (groundStones[n]) return groundStones[n];
+const coloredStones = [];
+function stoneImage(n) {
+  if (coloredStones[n]) return coloredStones[n];
   const im = IMG[`stones/s${n}.png`], c = document.createElement('canvas');
   c.width = im.width; c.height = im.height;
   const g = c.getContext('2d');
   g.drawImage(im, 0, 0);
   g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.48;
   g.fillStyle = STONE_COLORS[n]; g.fillRect(0, 0, c.width, c.height);
-  return (groundStones[n] = c);
+  return (coloredStones[n] = c);
 }
 
 function groundCircle(ctx, x, y, radius) {
@@ -117,7 +120,7 @@ export class Renderer {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.ov = over; this.octx = over.getContext('2d');          // second canvas ABOVE the controls (markers, arrows, mini map)
     this.dir = {}; this.pings = []; this.frPrev = []; this.pat = null;
-    this.parts = []; this.pops = []; this.flakes = []; this.reactions = new Map(); this.steps = new Map();
+    this.parts = []; this.pops = []; this.flakes = []; this.reactions = new Map(); this.steps = new Map(); this.strides = new Map();
     for (let i = 0; i < 28; i++) this.flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.2, s: 8 + Math.random() * 14, p: Math.random() * 6 });
     this.wind = []; this.rain = [];
     this.shake = 0; this.flip = {}; this.lastNow = 0; this.cloud = 0;
@@ -149,8 +152,9 @@ export class Renderer {
     ctx.save(); ctx.beginPath(); ctx.rect(0, floorTop, W, H - floorTop); ctx.clip();
     this.floor(V, now);
     ctx.restore();
-    this.tg = seen(proj(0, 0), 300) ? this.towerGeom(V) : null;
+    this.tg = seen(proj(0, 0), 300) ? this.towerGeom(V.tower.s) : null;
     if (V.ph !== 'playing' || !this.tg?.items.length) this.steps.clear();
+    if (V.ph !== 'playing') this.strides.clear();
     // Depth-sort scenery and actors; cull against the same horizon as the ice, not the old fixed projection row.
     const ents = [], add = (wx, wy, f, m = 140, depth = wy) => {
       const P = proj(wx, wy); if (!seen(P, m)) return;
@@ -159,10 +163,22 @@ export class Renderer {
     DECOR.forEach((d) => add(d.x, d.y, () => this.decor(d), 260));
     OBSTACLES.forEach((o) => add(o.x, o.y + 0.01, () => this.obstacle(o), 200));
     if (this.tg) add(0, 0, () => this.tower(V, now), 300);
-    V.stones.forEach((s) => { s.y2 = s.y; add(s.x, s.y, () => this.looseStone(s, now), 80); });
+    const launch = V.towerView && V.stones.some((s) => s.fl > 0) ? this.towerGeom([7, 6, 5, 4, 3, 2, 1]) : null;
+    V.stones.forEach((s) => {
+      // Cull and sort the stone where it is in flight, not at its eventual landing spot.
+      const t = s.fl > 0 ? Math.max(0, 1 - s.fl / s.dur) : 1;
+      const x = s.x * t, y = s.y * t;
+      add(x, y, () => this.looseStone(s, x, y, t, launch?.items[7 - s.n]), 80);
+    });
     V.frisbees.forEach((f) => add(f.x, f.y, () => this.frisbee(f, now), 80));
     V.players.forEach((p) => {
+      if (!p.mv || !p.on) this.strides.delete(p.n);
       if (!p.on) { this.steps.delete(p.n); return; }
+      if (p.mv) {
+        const pace = terrainSpeed(p, V);
+        p.stride = ((this.strides.get(p.n) ?? now * 7 + p.n.length) + dt * 7 * pace) % 2;
+        this.strides.set(p.n, p.stride);
+      }
       const step = this.builderStep(V, p, now, dt);
       const feet = p.y + 0.02;
       add(p.x, p.y, () => this.player(V, p, now, { step }), 100, step ? Math.max(0.02, feet) : feet);
@@ -206,7 +222,7 @@ export class Renderer {
     const step = 4, m = new DOMMatrix(), TPU = 64;                      // tile = 16 x 16 world units
     fx.fillStyle = this.pat;
     for (let sy = top; sy < H; sy += step) {
-      const v0 = rowV(sy), v1 = rowV(sy + step), wy0 = camY + (v0 - VP) * VD, wh = (v1 - v0) * VD, u = SX * (0.85 + 0.15 * (v0 + v1) / 2);
+      const v0 = rowV(sy), v1 = rowV(sy + step), wy0 = camY + (v0 - VP) * VD, wh = (v1 - v0) * VD, u = screenUnit((v0 + v1) / 2);
       const d = step / (wh * TPU);
       m.a = u / TPU; m.d = d; m.e = W / 2 - camX * u; m.f = sy - d * wy0 * TPU; this.pat.setTransform(m);
       fx.fillRect(0, sy, W, step);
@@ -297,10 +313,10 @@ export class Renderer {
     ctx.drawImage(im, P.x - w / 2, P.y - h + h * 0.12, w, h);
   }
 
-  towerGeom(V) {
-    const P0 = proj(0, 0), list = V.tower.s, out = []; let cur = P0.y + 6;
+  towerGeom(list) {
+    const P0 = proj(0, 0), out = []; let cur = P0.y + 6;
     list.forEach((n, i) => {
-      const im = IMG[`stones/s${n}.png`], w = rad(towerW(n), 0), h = w * im.height / im.width, step = h * 0.5;
+      const im = stoneImage(n), w = rad(towerW(n), 0), h = w * im.height / im.width, step = h * 0.5;
       out.push({ n, im, w, h, y: cur, step, i }); cur -= step;
     });
     const top = out.length ? out[out.length - 1].y - out[out.length - 1].h : P0.y;
@@ -322,21 +338,20 @@ export class Renderer {
     });
   }
 
-  looseStone(s, now) {
-    const ctx = this.ctx, im = groundStoneImage(s.n);
-    let x = s.x, y = s.y, lift = 0;
-    if (s.fl > 0) { const dur = s.dur || 0.7, t = 1 - s.fl / dur; x = s.x * t; y = s.y * t; lift = Math.sin(Math.PI * Math.min(1, t)) * 150; }
-    s.y2 = y;
-    const P = proj(x, y), w = rad(looseW(s.n), y), h = w * im.height / im.width;
+  looseStone(s, x, y, t, launch) {
+    const ctx = this.ctx, im = stoneImage(s.n), P = proj(x, y);
+    const w = rad(looseW(s.n), y) * t + (launch?.w ?? rad(looseW(s.n), y)) * (1 - t), h = w * im.height / im.width;
+    const lift = s.fl <= 0 ? 0 : Math.sin(Math.PI * t) * (launch ? 62 : 150) * camZoom +
+      (launch ? (proj(0, 0).y - launch.y + launch.h * 0.18) * (1 - t) : 0);
     if (lift) { ctx.fillStyle = 'rgba(5,25,70,.25)'; ctx.beginPath(); ctx.ellipse(P.x, P.y, w * .4, w * .12, 0, 0, 6.3); ctx.fill(); }
-    ctx.save(); ctx.translate(P.x, P.y - lift); if (s.fl > 0) ctx.rotate((1 - s.fl) * 6 * (s.n % 2 ? 1 : -1));
+    ctx.save(); ctx.translate(P.x, P.y - lift); if (s.fl > 0) ctx.rotate(t * 6 * (s.n % 2 ? 1 : -1));
     ctx.drawImage(im, -w / 2, -h * 0.82, w, h); ctx.restore();
   }
 
   stoneBadge(s) {
     const ctx = this.octx, P = proj(s.x, s.y);
     if (!seen(P, 0) || P.y > H + 10) return;
-    const w = rad(looseW(s.n), s.y), im = IMG[`stones/s${s.n}.png`];
+    const w = rad(looseW(s.n), s.y), im = stoneImage(s.n);
     const size = Math.max(39, w * 0.72), y = P.y - w * im.height / im.width * 0.82 - size * 0.38;
     ctx.save(); ctx.fillStyle = STONE_COLORS[s.n]; ctx.strokeStyle = INK; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.roundRect(P.x - size / 2, y - size / 2, size, size, size * 0.32); ctx.fill(); ctx.stroke();
@@ -406,10 +421,10 @@ export class Renderer {
       else if (age < Infinity && r.mood !== 'shock') mood = r.mood;
       else if (p.c) mood = 'focus';
     }
-    const pose = this.poseFor(V, p, now, mood);
+    const pose = this.poseFor(V, p, mood);
     const motion = !reducedMotion.matches;
     // Feet stay anchored to the real player. These are sprite-only motions, in stage pixels.
-    let lift = motion && p.mv && !p.fz ? Math.abs(Math.sin(now * 14)) * 3.5 : 0;
+    let lift = motion && p.mv && !p.fz ? Math.abs(Math.sin((p.stride ?? 0) * Math.PI)) * 3.5 : 0;
     let tilt = motion && p.mv && !p.fz ? Math.sin(p.f) * .07 : 0, stretch = 1;
     if (mood === 'focus') {
       tilt += p.kh ? .20 : p.ka ? -.10 : p.c ? .12 : .10;
@@ -429,7 +444,7 @@ export class Renderer {
     return { mood, pose, lift, tilt, stretch };
   }
 
-  poseFor(V, p, now, mood) {
+  poseFor(V, p, mood) {
     if (p.fz > 0) return 'crouch';
     if (V.ph === 'ending') {
       if (!V.practice || V.why === 'time') return 'idle';   // no score verdict before the three-round reveal
@@ -437,7 +452,7 @@ export class Renderer {
     }
     if (p.ka) return 'kick';
     if (p.kh) return 'crouch';  // plant both feet and wind up before the kick
-    const bob = Math.floor(now * 7 + (p.n.length)) % 2;
+    const bob = (p.stride ?? 0) >= 1;
     if (p.c) return p.mv ? (bob ? 'carry1' : 'carry2') : 'carry1';
     if (p.mv) return bob ? 'run1' : 'run2';
     if (p.pr > .01) return 'crouch';
@@ -509,7 +524,7 @@ export class Renderer {
     if (!opts.glow) {
       p.top = sy - visualH + bob * (1 - (step?.contact ?? 0));
       if (p.c) {   // keep the stone in the character's hands through every pose
-        const sim = IMG[`stones/s${p.c}.png`], sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
+        const sim = stoneImage(p.c), sw = rad(0.55, p.y), shh = sw * sim.height / sim.width;
         ctx.drawImage(sim, -sw / 2 + w * .02, -h - shh * .55 + sc * 14, sw, shh);
         p.top -= shh * .4;
       }
@@ -704,7 +719,7 @@ export class Renderer {
     // Both the shot preview and the personal marker stay above the controls.
     { const c0 = this.ctx; this.ctx = this.octx; try { this.aim(V, now); } finally { this.ctx = c0; } }
     this.hitMark(now);
-    this.localMarker(V.me);
+    if (!V.towerView) this.localMarker(V.me);
   }
 
   hiddenBy(P, wy) {      // is the screen point P (world depth wy) under a control, the mini map, a bush / rock, or the tower?

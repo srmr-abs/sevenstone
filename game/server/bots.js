@@ -1,9 +1,15 @@
 // Bots for solo matches, practice lessons, and the multiplayer dev lobby.
-import { C } from '../shared/constants.js';
+import { C, FRISBEE_HIT_R } from '../shared/constants.js';
+import { kickSpeed, shotPath } from '../shared/frisbee.js';
+import { moveBody, terrainSpeed } from '../shared/move.js';
 const hyp = Math.hypot;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const PRACTICE_STRIKER_SPEED = 0.60;  // steady, readable targets for learning to lead a shot
 const TOWER_CENTER = { x: 0, y: 0 };
+const DEFENDER_R = C.CIRCLE_R + C.PLAYER_R;
+const DISC_APPROACH_R = DEFENDER_R + 0.18;
+const angleTo = (p) => Math.atan2(p.y, p.x);
+const turnTo = (from, to) => { const d = angleTo(to) - angleTo(from); return Math.atan2(Math.sin(d), Math.cos(d)); };
 
 function go(inp, p, tx, ty, stop = 0.3) {
   const dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy);
@@ -43,11 +49,21 @@ export function planSoloBots(room) {
         for (const stone of loose) claim('stone', stone, (p) => !p.carry);
       }
     } else {
-      // A bot winding up keeps its disc. Everyone else picks a different ready disc or patrols.
-      for (const p of bots) if (p.kickHeld) jobs.set(p, p.ai.job);
+      // Keep each windup reserved; match the remaining ready discs to the quickest available bots.
+      const reserved = new Set(), choices = [];
+      for (const p of bots) if (p.kickHeld) { jobs.set(p, p.ai.job); reserved.add(p.ai.job?.target); }
       for (const disc of w.frisbees) {
-        if (hyp(disc.vx, disc.vy) >= C.KICKABLE_SPEED || bots.some((p) => p.kickHeld && p.ai.job?.target === disc)) continue;
-        claim('disc', disc, (p) => !p.ai.cool);
+        if (reserved.has(disc) || hyp(disc.vx, disc.vy) >= C.KICKABLE_SPEED || hyp(disc.x, disc.y) < DISC_APPROACH_R - (C.KICK_REACH - 0.12)) continue;
+        for (const p of bots) {
+          if (jobs.has(p) || p.ai.cool > 0) continue;
+          const direct = hyp(disc.x - p.x, disc.y - p.y), around = DEFENDER_R * Math.abs(turnTo(p, disc));
+          const keep = p.ai.job?.target === disc ? 1.1 : 0;
+          choices.push({ p, disc, cost: Math.max(direct, around) - keep });
+        }
+      }
+      choices.sort((a, b) => a.cost - b.cost);
+      for (const { p, disc } of choices) if (!jobs.has(p) && !reserved.has(disc)) {
+        jobs.set(p, { kind: 'disc', target: disc }); reserved.add(disc);
       }
     }
     for (const p of bots) p.ai.job = jobs.get(p) ?? null;
@@ -76,7 +92,8 @@ export function botThink(room, p, dt) {
   if (room.roles[p.team] === 'striker') {
     striker(room, p, inp, w);
     if (room.practice === 'defender') { inp.mx *= PRACTICE_STRIKER_SPEED; inp.my *= PRACTICE_STRIKER_SPEED; }
-  } else defender(room, p, inp, ai, w);
+  } else if (room.solo) soloDefender(room, p, inp);
+  else defender(room, p, inp, ai, w);
 }
 
 function striker(room, p, inp, w) {
@@ -144,6 +161,100 @@ function soloStriker(room, p, inp, w) {
   } else soloPatrol(room, p, inp);
 }
 
+function approachDisc(inp, p, f) {
+  // Aim at a legal pickup spot, going around the circle rather than pushing against its near edge.
+  const angle = angleTo(f), r = Math.max(DISC_APPROACH_R, hyp(f.x, f.y));
+  const x = Math.cos(angle) * r, y = Math.sin(angle) * r;
+  const dx = x - p.x, dy = y - p.y, dd = dx * dx + dy * dy;
+  const t = dd > 0 ? Math.max(0, Math.min(1, -(p.x * dx + p.y * dy) / dd)) : 0;
+  if (hyp(p.x + dx * t, p.y + dy * t) < DEFENDER_R + 0.05) {
+    const via = angleTo(p) + Math.sign(turnTo(p, f)) * 0.46;
+    const ring = DISC_APPROACH_R + 0.45;
+    go(inp, p, Math.cos(via) * ring, Math.sin(via) * ring, 0.05);
+  } else go(inp, p, x, y, 0.1);
+}
+
+// Distance to the leading edge of a body along a proposed kick, or Infinity on a miss.
+function contactDistance(f, dx, dy, body, radius) {
+  const x = body.x - f.x, y = body.y - f.y;
+  const along = x * dx + y * dy, across = x * dy - y * dx;
+  if (Math.abs(across) >= radius) return Infinity;
+  const chord = Math.sqrt(radius * radius - across * across);
+  return along + chord > 0 ? Math.max(0, along - chord) : Infinity;
+}
+
+function towerInReach(f, dx, dy, speed, puddles, strikers = []) {
+  const d = contactDistance(f, dx, dy, TOWER_CENTER, C.TOWER_R + C.FR_R);
+  return d < Infinity && shotPath(f, dx, dy, speed, puddles).danger + 1e-6 >= d &&
+    !strikers.some((q) => (q.frozen > 0 || q.shield > 0) && contactDistance(f, dx, dy, q, FRISBEE_HIT_R) < d);
+}
+
+function leadTarget(f, q, speed, windup, env) {
+  const target = { x: q.x, y: q.y };
+  if (!q.moving || q.prog > 0.05) return target;
+  const pace = (q.carry ? C.SPEED_CARRY : C.SPEED) * terrainSpeed(q, env);
+  const flightTime = (d) => 2 * d / (speed + Math.sqrt(Math.max(0, speed * speed - 2 * C.FRICTION * d)));
+  // Estimate twice: the intercept may be farther (or closer) than the Striker is right now.
+  for (let i = 0; i < 2; i++) {
+    const lead = Math.min(1.2, windup + flightTime(Math.max(0, hyp(f.x - target.x, f.y - target.y) - FRISBEE_HIT_R)));
+    target.x = q.x; target.y = q.y;
+    moveBody(target, Math.cos(q.face) * pace * lead, Math.sin(q.face) * pace * lead, true);
+  }
+  return target;
+}
+
+function soloShot(room, p, f, windup) {
+  const w = room.w, puddles = w.puddles;
+  const players = [...room.players.values()], strikers = players.filter((q) => q.connected && room.striker(q));
+  const angle = Math.atan2(-f.y, -f.x);
+  // Let the first stone stand. Once a build is underway, send one disc at the tower
+  // while other Defenders can still take shots at builders.
+  const towerBusy = players.some((q) => q !== p && q.team === p.team && (q.kickHeld || q.input.kick) && q.ai.shot?.tower) ||
+    w.frisbees.some((disc) => {
+      const speed = hyp(disc.vx, disc.vy);
+      return speed >= C.FAST && room.armedFrisbee(disc) &&
+        towerInReach(disc, disc.vx / speed, disc.vy / speed, speed, puddles);
+    });
+  if (w.tower.stones.length >= 2 && !towerBusy &&
+      towerInReach(f, Math.cos(angle), Math.sin(angle), C.KICK_MAX - 0.2, puddles, strikers)) {
+    return { angle, tower: true };
+  }
+
+  const env = { puddles, rain: w.weather.state === 'active' && w.weather.type === 'rain' };
+  let best = null, cost = Infinity;
+  for (const q of strikers) {
+    if (q.frozen > 0 || q.shield > 0) continue;
+    const target = leadTarget(f, q, C.KICK_MAX, windup, env);
+    const a = Math.atan2(target.y - f.y, target.x - f.x), dx = Math.cos(a), dy = Math.sin(a);
+    const d = contactDistance(f, dx, dy, target, FRISBEE_HIT_R);
+    if (d >= shotPath(f, dx, dy, C.KICK_MAX - 0.3, puddles).danger ||
+        strikers.some((b) => (b.frozen > 0 || b.shield > 0) && contactDistance(f, dx, dy, b, FRISBEE_HIT_R) < d)) continue;
+    const score = d - (q.prog > 0 || q.carry ? 3 : 0);
+    if (score < cost) { cost = score; best = { angle: a, tower: false }; }
+  }
+  return best;
+}
+
+function soloDefender(room, p, inp) {
+  const ai = p.ai, target = ai.job?.target;
+  const disc = room.nearestFrisbee(p, C.KICK_REACH);
+  if (p.kickHeld) {
+    inp.kick = p.charge < 1;
+    if (inp.kick && disc) ai.shot = soloShot(room, p, disc, (1 - p.charge) * C.CHARGE_T) ?? ai.shot;
+    if (inp.kick) { inp.mx = Math.cos(ai.shot.angle); inp.my = Math.sin(ai.shot.angle); }
+    else ai.cool = rnd(0.65, 1.15);
+    return;
+  }
+  ai.shot = null;
+  if (!target || ai.cool > 0) return soloPatrol(room, p, inp);
+  if (disc !== target) return approachDisc(inp, p, target);
+  const shot = soloShot(room, p, disc, C.CHARGE_T);
+  if (!shot) return;
+  ai.shot = shot;
+  inp.kick = true;
+  inp.mx = Math.cos(shot.angle); inp.my = Math.sin(shot.angle);
+}
+
 function defender(room, p, inp, ai, w) {
   if (room.practice && p.team === 'red') return;      // practice: the helper on the learner's team stays out of the way
   const strikers = [...room.players.values()].filter((q) => room.roles[q.team] === 'striker' && q.connected);
@@ -153,16 +264,10 @@ function defender(room, p, inp, ai, w) {
     if (!inp.kick) ai.cool = room.practice ? rnd(5, 8) : rnd(0.8, 1.6);
     return;
   }
-  let fr = null, bd = 99;
-  if (room.solo) {
-    fr = ai.job?.target;
-    if (!fr) return soloPatrol(room, p, inp);
-    bd = hyp(fr.x - p.x, fr.y - p.y);
-  } else {
-    if (ai.cool > 0 || !w.frisbees.length) return;
-    for (const f of w.frisbees) { if (hyp(f.vx, f.vy) > 2.5) continue; const d = hyp(f.x - p.x, f.y - p.y); if (d < bd) { bd = d; fr = f; } }
-    if (!fr) return;
-  }
+  if (ai.cool > 0 || !w.frisbees.length) return;
+  const fr = room.nearestFrisbee(p, Infinity);
+  if (!fr) return;
+  const bd = hyp(fr.x - p.x, fr.y - p.y);
   if (bd < C.KICK_REACH - 0.25) {
     let tg = null, td = 99;
     for (const q of strikers) { if (q.shield > 0 || q.frozen > 0) continue; const d = hyp(q.x - fr.x, q.y - fr.y); if (d < td) { td = d; tg = q; } }

@@ -36,7 +36,65 @@ try {
   if (await p.evaluate(() => window.__S.team === 'blue')) { await p.click('#btn-switch'); await p.waitForFunction(() => window.__S.team === 'red'); }
   for (let i = 0; i < 3; i++) await p.click('#btn-bot');
   await p.waitForFunction(() => window.__S.lobby.players.length === 4);
-  await p.click('#btn-start'); await playing();
+  await p.evaluate(async () => {
+    const { viewRect, proj, W, H, IMG } = await import('/js/render.js');
+    const r = window.__R, draw = r.draw, loose = r.looseStone, images = new Map();
+    const opening = window.openingCheck = { flights: [], frame: null, shifted: false, leftEarly: false, landed: false, go: null, colors: [] };
+    r.draw = function (V, now) {
+      draw.call(this, V, now);
+      const { x0, x1 } = viewRect(), x = (x0 + x1) / 2;
+      const flying = V.stones.some((s) => s.fl > 0);
+      if (V.ph === 'playing') opening.go ??= { x, flying, towerView: V.towerView };
+      if (V.ph !== 'countdown') return;
+      if (!V.towerView || Math.abs(x) > 0.01) opening.leftEarly = true;
+      const pad = proj(0, 0), frame = [pad.x, pad.y, pad.u];
+      if (opening.frame && frame.some((v, i) => Math.abs(v - opening.frame[i]) > 1e-6)) opening.shifted = true;
+      if (V.tower.s.length === 7 && V.towerView && Math.abs(x) < 0.01) {
+        opening.frame ??= frame;
+        for (const { n, im } of this.tg.items) {
+          images.set(n, im);
+          if (im !== IMG[`stones/s${n}.png`] && !opening.colors.includes(n)) opening.colors.push(n);
+        }
+      }
+      if (!flying && V.stones.length === 7 && V.towerView) {
+        opening.landed ||= V.stones.every((s) => {
+          const p = proj(s.x, s.y); return p.x > 0 && p.x < W && p.y > 0 && p.y < H;
+        });
+      }
+    };
+    r.looseStone = function (s, ...args) {
+      if (s.fl <= 0 || !images.size) return loose.call(this, s, ...args);
+      const drawImage = this.ctx.drawImage;
+      this.ctx.drawImage = (im, ...args) => {
+        if (images.get(s.n) === im && !opening.flights.includes(s.n)) opening.flights.push(s.n);
+        drawImage.call(this.ctx, im, ...args);
+      };
+      try { return loose.call(this, s, ...args); } finally { this.ctx.drawImage = drawImage; }
+    };
+  });
+  await p.click('#btn-start');
+  await p.waitForSelector('#s-intro.on');
+  assert.equal(await p.$eval('#rc-red .matchup-role', (e) => e.textContent), 'Defenders');
+  assert.equal(await p.$eval('#rc-blue .matchup-role', (e) => e.textContent), 'Strikers');
+  assert.equal(await p.$eval('#rc-red .matchup-you', (e) => e.hidden), false);
+  if (process.env.SS_ROUND_SHOTS) {
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#rc-blue')).opacity === '1');
+    await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/matchup.png` });
+    await p.waitForFunction(() => window.openingCheck.frame);
+    await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/tower-first.png` });
+    await p.waitForFunction(() => window.openingCheck.flights.length === 7);
+    await new Promise((resolve) => setTimeout(resolve, 420));
+    await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/scatter.png` });
+  }
+  await playing();
+  await p.waitForFunction(() => window.openingCheck.go);
+  const opening = await p.evaluate(() => window.openingCheck);
+  assert.ok(opening.frame && opening.landed && !opening.leftEarly && !opening.shifted,
+    'the same tower framing and zoom hold through all seven visible landings');
+  assert.deepEqual(opening.go, { x: -15, flying: false, towerView: false }, 'the first playing frame switches to the player after the scatter');
+  assert.equal(opening.colors.length, 7, 'the tower uses colored sprites for all seven stones');
+  assert.equal(opening.flights.length, 7, 'the seven stones keep those same sprites as they scatter');
+  console.log('OK: role cards show both jobs; the full scatter stays in frame until GO switches to the player');
   await p.evaluate(() => document.body.classList.remove('dev'));
   await stage({ op: 'pos', x: -17.5, y: 0 });
   await stage({ op: 'frisbee', x: -16.1, y: 0 });

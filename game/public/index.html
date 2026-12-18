@@ -251,16 +251,29 @@
   </section>
 
   <!-- ============ round intro ============ -->
-  <section id="s-intro" class="screen">
-    <div id="round-pill">ROUND 1 / 3</div>
-    <div id="ribbon" class="ribbon"></div>
-    <div id="intro-mid">
-      <div id="intro-tower"></div>
-      <div id="vs"><div class="ring"></div><span>VS</span></div>
+  <section id="s-intro" class="screen arena-ui" aria-labelledby="matchup-title">
+    <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
+    <header class="matchup-heading">
+      <p id="matchup-round" class="arena-kicker"></p>
+      <h1 id="matchup-title">Round matchup</h1>
+      <p id="matchup-kind"></p>
+    </header>
+    <article class="matchup-card red" id="rc-red" aria-labelledby="matchup-red">
+      <header><img src="/assets/icons/chip_red.png" alt=""><h2 id="matchup-red">Red team</h2><span class="matchup-count"></span></header>
+      <div class="matchup-art" aria-hidden="true"><img class="matchup-player" alt=""><img class="matchup-prop" alt=""></div>
+      <div class="matchup-mission"><p class="matchup-role"></p><p class="matchup-goal"></p></div>
+      <p class="matchup-you" hidden>Your team</p>
+    </article>
+    <div class="matchup-center" aria-hidden="true">
+      <span class="matchup-vs">VS</span><div class="arena-halo"></div><div class="stone-stack"></div>
     </div>
-    <div class="role-card red" id="rc-red"><img class="chip" src="/assets/icons/chip_red.png" alt=""><div class="rh">RED Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
-    <div class="role-card blue" id="rc-blue"><img class="chip" src="/assets/icons/chip_blue.png" alt=""><div class="rh">BLUE Team</div><div class="art"></div><div class="rb"><div class="rn"></div><div class="rd"></div><div class="rp"></div></div></div>
-    <div id="intro-runners"></div>
+    <article class="matchup-card blue" id="rc-blue" aria-labelledby="matchup-blue">
+      <header><img src="/assets/icons/chip_blue.png" alt=""><h2 id="matchup-blue">Blue team</h2><span class="matchup-count"></span></header>
+      <div class="matchup-art" aria-hidden="true"><img class="matchup-player" alt=""><img class="matchup-prop" alt=""></div>
+      <div class="matchup-mission"><p class="matchup-role"></p><p class="matchup-goal"></p></div>
+      <p class="matchup-you" hidden>Your team</p>
+    </article>
+    <p class="matchup-ready">Arena opens shortly</p>
     <button class="arena-icon exit-action round-exit" title="Leave match" aria-label="Leave match" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </section>
 

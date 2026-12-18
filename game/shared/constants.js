@@ -4,6 +4,9 @@ export const C = {
   ROUND_TIME: 300,        // round clock (5 minutes)
   INTRO: 4,               // round intro screen
   COUNTDOWN: 3,           // 3,2,1 GET READY
+  OPENING_SCATTER: 1.15,  // stone flight during the match countdown
+  OPENING_SETTLE: 0.5,    // leave the landed stones in view before GO
+  OPENING_SPREAD: 9.4,    // outer radius of the fixed tower shot's landings
   REJOIN_GRACE_MS: 8000,  // brief network loss is not an immediate forfeit
   NEXT_AUTO: 15,          // round-complete screen auto-advance
   ROUNDS: 3,
@@ -18,7 +21,8 @@ export const C = {
   CIRCLE_R: 6.0, RING_R: 2.1, TOWER_R: 0.75,
   PLACE_SLACK: 0.45, HOLD_SLACK: 0.9,      // place / take off: start range = RING_R + PLACE_SLACK, keep range while holding = RING_R + HOLD_SLACK
   // ---- movement ----
-  SPEED: 5.2, SPEED_CARRY: 4.4, PLAYER_R: 0.3, REACH: 1.2, STICKY_SLOW: 0.5,
+  SPEED: 5.8, SPEED_CARRY: 4.8, PLAYER_R: 0.3, REACH: 1.2,
+  RAIN_SLOW: 0.7, STICKY_SLOW: 0.5,  // movement multipliers; puddles add extra drag
   // ---- frisbee ----
   FRISBEES_DEFAULT: 2, FRISBEES_MIN: 1, FRISBEES_MAX: 6,
   FR_R: 0.3, KICK_MIN: 5.6, KICK_MAX: 14, CHARGE_T: 0.8, FRICTION: 3.0, FAST: 3.0, STRIKER_KICK: 10.5, KICK_REACH: 1.8,

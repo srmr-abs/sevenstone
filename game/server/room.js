@@ -274,7 +274,8 @@ export class Room {
   startPlaying() {
     this.phase = 'playing';
     for (const p of this.players.values()) { p.input = { mx: 0, my: 0, act: false, kick: false }; p.actWas = false; p.kickWas = false; p.actLatch = false; p.kickLatch = false; p.lock = null; p.needRel = false; p.prog = 0; }
-    this.breakTower('initial');
+    // Practice skips the cinematic; live matches already scattered during the countdown.
+    if (this.w.tower.stones.length) this.breakTower('initial');
   }
 
   // random free spot (stones, puddles)
@@ -295,11 +296,21 @@ export class Room {
     const w = this.w, T = w.tower;
     const ns = T.stones.slice(); T.stones = []; T.wrongT = 0; T.completeT = 0;
     if (!ns.length) return;
-    const spots = [];
+    const spots = [], liveOpening = mode === 'initial' && !this.practice;
+    const startAngle = liveOpening ? rnd(0, 2 * Math.PI) : 0;
     for (const n of ns) {
       let s = null;
       if (mode === 'initial' && this.practice === 'defender') {
         const [x, y] = PRACTICE_STONES[7 - n]; s = { x, y };
+      } else if (liveOpening) {
+        // Spread the stones across seven lanes without making the camera pull back to the banks.
+        const angle = startAngle + (7 - n) * (2 * Math.PI / 7);
+        const spot = (a, r) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+        for (let i = 0; i < 20 && !s; i++) {
+          const p = spot(angle + rnd(-0.16, 0.16), rnd(C.CIRCLE_R + 0.6, C.OPENING_SPREAD));
+          if (!OBSTACLES.some((o) => hyp(o.x - p.x, o.y - p.y) < o.r + 0.6)) s = p;
+        }
+        s ??= spot(angle, C.OPENING_SPREAD); // outer ring clears the obstacle collision radii
       } else if (mode === 'initial') s = this.freeSpot(C.CIRCLE_R + 0.6, C.CIRCLE_R + 12, spots);
       else {
         for (let i = 0; i < 100 && !s; i++) {
@@ -312,7 +323,7 @@ export class Room {
         if (!s) s = { x: rnd(-3, 3), y: rnd(2.2, 3.5) };
       }
       spots.push(s);
-      w.stones.push({ n, x: s.x, y: s.y, fly: mode === 'initial' ? 0.9 : 0.7 });
+      w.stones.push({ n, x: s.x, y: s.y, fly: mode === 'initial' ? (this.practice ? 0.9 : C.OPENING_SCATTER) : 0.7 });
     }
     this.ev('collapse', 0, 0, mode === 'initial' ? 2 : mode === 'frisbee' ? 1 : 0, '', by?.name);
   }
@@ -332,7 +343,14 @@ export class Room {
     }
     switch (this.phase) {
       case 'intro': this.phaseT -= dt; if (this.phaseT <= 0) { this.phase = 'countdown'; this.phaseT = C.COUNTDOWN; } break;
-      case 'countdown': this.phaseT -= dt; if (this.phaseT <= 0) this.startPlaying(); break;
+      case 'countdown':
+        this.phaseT -= dt;
+        if (!this.practice) {
+          this.updateStones(dt);
+          if (this.phaseT <= C.OPENING_SCATTER + C.OPENING_SETTLE && this.w.tower.stones.length) this.breakTower('initial');
+        }
+        if (this.phaseT <= 0 && (this.practice || this.w.stones.every((s) => s.fly <= 0))) this.startPlaying();
+        break;
       case 'playing': this.simulate(dt); break;
       case 'ending': this.phaseT -= dt; if (this.phaseT <= 0) this.afterEnding(); break;
       case 'roundEnd': {
@@ -437,7 +455,8 @@ export class Room {
     }
     if (isStriker && kickNow && !p.kickWas) this.strikerKick(p);
     p.kickWas = inp.kick;
-    p.moving = stepMove(p, inp, dt, { striker: isStriker, carry: !!p.carry, puddles: this.w.puddles });
+    const wx = this.w.weather;
+    p.moving = stepMove(p, inp, dt, { striker: isStriker, carry: !!p.carry, puddles: this.w.puddles, rain: wx.state === 'active' && wx.type === 'rain' });
   }
 
   nearestFrisbee(p, maxD, maxSpeed = C.KICKABLE_SPEED) {

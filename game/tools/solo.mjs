@@ -39,7 +39,7 @@ try {
   assert.ok(session.soloId && !session.code);
   assert.equal(await page.evaluate(() => window.__S.code), null);
   const team = await page.evaluate(() => window.__S.team);
-  assert.match(await page.$eval(`#rc-${team} .rh`, (e) => e.textContent), /· YOU/);
+  assert.equal(await page.$eval(`#rc-${team} .matchup-you`, (e) => !e.hidden && e.textContent), 'Your team');
   assert.equal((await talk({ t: 'join', name: 'Guest', code: session.soloId })).msg, 'Wrong game code');
   const playing = (round) => page.waitForFunction((round) => {
     const s = window.__S, m = s.snaps.at(-1);
