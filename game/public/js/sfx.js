@@ -1,6 +1,9 @@
 // Seven Stone sound engine: recorded CC0 effects (see assets/audio/CREDITS.txt),
 // positional Web Audio effects, and a soft original instrumental loop.
 let ctx = null, muted = localStorage.getItem('ss_mute') === '1';
+// Master volume 0..1 (1 = the original loudness), saved in this browser. Mute is separate, so Sound Off keeps your level.
+const savedVolume = parseFloat(localStorage.getItem('ss_volume'));
+let volume = Number.isFinite(savedVolume) ? Math.max(0, Math.min(1, savedVolume)) : 1;
 let master, comp, sfxBus, musBus, musLP, revSend, noiseBuf;
 let pendingMusic = null, listenerX = 0, listenerY = 0, duckG = null, samplesReady = null;
 const SMP = {};                                      // name -> [AudioBuffer, ...]
@@ -15,7 +18,7 @@ function init() {
   // no compressor (Chrome's one squashes short sounds): a soft tanh clipper at the end keeps loud overlaps from ever clipping
   const curve = new Float32Array(2049); for (let i = 0; i < curve.length; i++) { const x = i / 1024 - 1; curve[i] = 0.93 * Math.tanh(x * 1.3) / Math.tanh(1.3); }
   comp = ctx.createWaveShaper(); comp.curve = curve; comp.oversample = '2x'; comp.connect(ctx.destination);
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(comp);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : volume; master.connect(comp);
   sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8; sfxBus.connect(master);
   musLP = ctx.createBiquadFilter(); musLP.type = 'lowpass'; musLP.frequency.value = 18000; duckG = ctx.createGain(); musLP.connect(duckG); duckG.connect(master);
   musBus = ctx.createGain(); musBus.gain.value = 0; musBus.connect(musLP);
@@ -35,9 +38,14 @@ export function unlock() {
 }
 export function setMuted(m) {
   muted = m; localStorage.setItem('ss_mute', m ? '1' : '0');
-  if (ctx) master.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.03);
+  if (ctx) master.gain.setTargetAtTime(m ? 0 : volume, ctx.currentTime, 0.03);
 }
 export function isMuted() { return muted; }
+export function setVolume(v) {
+  volume = Math.max(0, Math.min(1, Number(v) || 0)); try { localStorage.setItem('ss_volume', String(volume)); } catch { /* the level still works for this visit */ }
+  if (ctx) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03);
+}
+export function getVolume() { return volume; }
 document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });   // silence in the background
 
 // ---------------------------------------------------------------- recorded samples

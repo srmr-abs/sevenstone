@@ -1,4 +1,4 @@
-// Real keyboard test of ACTION: hold / locked job / quick tap. node tools/holdtest.mjs [port]
+// Real keyboard test of ACTION with a 1 s building time (the host setting; the default is instant, see feedback.mjs): hold / locked job / quick tap. node tools/holdtest.mjs [port]
 // Needs a server started with SS_DEBUG=1 SS_DUMB=1 SS_FIRST=red (Red = Strikers, bots stand still).
 import puppeteer from 'puppeteer-core';
 const port = process.argv[2] || 3203;
@@ -9,6 +9,7 @@ await p.goto(`http://localhost:${port}/?dev`, { waitUntil: 'networkidle0' });
 await p.click('#btn-multi'); await p.click('#btn-create'); await wait(300); await p.click('#btn-join-admin'); await wait(400);
 if ((await p.evaluate(() => window.__S.team)) !== 'red') { await p.click('#btn-switch'); await wait(300); }
 for (let i = 0; i < 3; i++) { await p.click('#btn-bot'); await wait(80); }
+await p.evaluate(() => window.__S.ws.send(JSON.stringify({ t: 'buildTime', seconds: 1 }))); await wait(300);
 await p.click('#btn-start');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 20000 }); await wait(400);
 const dbg = (o) => p.evaluate((o) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...o })), o);

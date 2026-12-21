@@ -154,8 +154,9 @@ for (const [surface, x, y, dx] of [['wall', 18.2, 1.5, 1], ['rock', -9.4, 0.9, 1
 { const { r, S } = setup(); const a = S[0]; put(a, 6, 6); r.w.stones.push({ n: 4, x: 6.3, y: 6, fly: 0 });
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1); ok(a.carry === 4 && r.w.stones.length === 0, 'ACTION picks up a stone');
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1); ok(a.carry === 0 && r.w.stones.length === 1, 'ACTION drops it outside the tower ring'); }
-// ---- 7. place stones: right order standing, wrong order wobbles + collapses after 10s with no Defender points
-{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = [];
+// ---- 7. place stones with a 1 s building time (a host setting; the default is instant, see section 28): right order standing, wrong order wobbles + collapses after 10s with no Defender points
+const timed = (t) => { t.r.buildTime = t.r.matchBuildTime = 1; return t; };
+{ const { r, S } = timed(setup()); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = [];
   a.carry = 7; press(a, true); run(r, 0.9); ok(r.w.tower.stones.length === 0, 'placing needs a 1s hold'); run(r, 0.3); ok(r.w.tower.stones[0] === 7, 'stone 7 placed on the tower');
   press(a, false); run(r, 0.1); a.carry = 3; press(a, true); run(r, 1.3); ok(r.w.tower.stones.join() === '7,3' && r.towerWrong(), 'wrong stone is accepted (tower becomes wrong)');
   press(a, false); run(r, 0.1); put(a, 0, 1.6); press(a, true); run(r, 0.8); ok(a.carry === 3 && r.w.tower.stones.length === 1, 'take off works at once (0.7s) and gives the stone back');
@@ -408,12 +409,12 @@ for (const ns of [1, 2, 6]) {
   r.tick(DT);
   ok(r.final.winner === R[0].team && r.final.totals === null, 'an expired disconnect grace is a score-free forfeit'); }
 // ---- 17. Hold ACTION is LOCKED: it never turns into another job, and a finished job needs a new press
-{ const { r, S } = setup(); const a = S[0]; r.w.tower.stones = [7, 6]; put(a, 0, C.RING_R + 0.3); a.carry = 3; press(a, true); run(r, 0.5);
+{ const { r, S } = timed(setup()); const a = S[0]; r.w.tower.stones = [7, 6]; put(a, 0, C.RING_R + 0.3); a.carry = 3; press(a, true); run(r, 0.5);
   ok(a.lock && a.lock.job === JOB.place && a.prog > 0.4, 'place hold starts and is locked');
   put(a, 0, C.RING_R + 0.8); run(r, 0.3); ok(a.lock && a.lock.job === JOB.place && a.carry === 3, 'stepping a little outside the ring does not turn it into DROP');
   run(r, 0.4); ok(r.w.tower.stones.length === 3 && a.carry === 0, 'the place finishes'); run(r, 2); ok(r.w.tower.stones.length === 3 && a.carry === 0, 'still holding after a wrong stone: NO automatic take off');
   press(a, false); run(r, 0.1); put(a, 0, 1.6); press(a, true); run(r, 0.8); ok(a.carry === 3, 'release and press again: take off works'); }
-{ const { r, S } = setup(); const a = S[0]; r.w.tower.stones = [7]; put(a, 0, 1.6); a.carry = 6; press(a, true); run(r, 0.4); put(a, 0, 6); run(r, 0.3);
+{ const { r, S } = timed(setup()); const a = S[0]; r.w.tower.stones = [7]; put(a, 0, 1.6); a.carry = 6; press(a, true); run(r, 0.4); put(a, 0, 6); run(r, 0.3);
   ok(!a.lock && a.prog === 0 && a.carry === 6, 'leaving the ring cancels the hold (the stone is NOT dropped)'); }
 // ---- 18. a very short tap is never lost (server remembers the press for one tick)
 { const { r, S } = setup(); const a = S[0]; put(a, 6, 6); r.w.stones.push({ n: 4, x: 6.3, y: 6, fly: 0 });
@@ -457,14 +458,14 @@ for (const role of ['striker', 'defender']) {
   run(r, 4); const buddy = r.players.get('buddy bot'), mine = h.carry;
   ok(!buddy.carry && !r.w.tower.stones.length, 'practice: the helper does not build the tower for you'); }
 // ---- 25. real-phone habits: thumb stays down after pick-up, tiny finger slips, tap next to a frozen friend
-{ const { r, S } = setup(); const a = S[0]; put(a, 5, 0); r.w.stones.push({ n: 7, x: 5.3, y: 0, fly: 0 });
+{ const { r, S } = timed(setup()); const a = S[0]; put(a, 5, 0); r.w.stones.push({ n: 7, x: 5.3, y: 0, fly: 0 });
   a.input = { mx: 0, my: 0, act: true, kick: false }; run(r, 0.2); ok(a.carry === 7, 'pick up with the thumb held down');
   a.input.mx = -1; run(r, 1.2); a.input.mx = 0; run(r, 1.6);       // keeps holding ACTION all the way into the ring
   ok(r.w.tower.stones.length === 1 && !a.carry, 'keep holding after pick-up: walking into the ring and holding still PLACES the stone'); }
-{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); a.carry = 7;
+{ const { r, S } = timed(setup()); const a = S[0]; put(a, 0, 1.6); a.carry = 7;
   press(a, true); run(r, 0.6); press(a, false); run(r, 0.1); press(a, true); run(r, 0.6);
   ok(r.w.tower.stones.length === 1, 'a finger slip of 0.1 s does not cancel the placing hold');
-  const b = setup(); const c = b.S[0]; put(c, 0, 1.6); c.carry = 7; press(c, true); run(b.r, 0.6); press(c, false); run(b.r, 0.5); press(c, true); run(b.r, 0.6);
+  const b = timed(setup()); const c = b.S[0]; put(c, 0, 1.6); c.carry = 7; press(c, true); run(b.r, 0.6); press(c, false); run(b.r, 0.5); press(c, true); run(b.r, 0.6);
   ok(b.r.w.tower.stones.length === 0, 'a real release (0.5 s) does cancel it'); }
 { const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8; a.carry = 4;
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
@@ -512,7 +513,7 @@ for (const role of ['striker', 'defender']) {
   } finally { if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
 }
 
-// ---- 27. playtest feedback: unfreeze vs pick up, defender NUDGE, host moderation, rematch
+// ---- 27. playtest feedback: unfreeze vs pick up, defender NUDGE, host moderation
 { const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8;
   r.w.stones.push({ n: 3, x: 6, y: 6.6, fly: 0 });
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
@@ -543,7 +544,51 @@ for (const role of ['striker', 'defender']) {
 { const { r, R, B } = setup(2, 2); const host = R[0]; host.admin = true;
   r.endRound('time'); run(r, 0); r.phaseT = 0; r.tick(DT); r.tick(DT);
   r.round = C.ROUNDS; r.results = [r.results[0], r.results[0], r.results[0]]; r.finishMatch(null, 'normal');
-  r.rematch(B[0]); ok(r.phase === 'final', 'only the host can start a rematch');
-  r.rematch(host); ok(r.phase === 'intro' && r.round === 1 && r.results.length === 0, 'host PLAY AGAIN starts a fresh match straight from the results'); }
+  ok(r.phase === 'final' && typeof r.rematch === 'undefined', 'the results screen has one way into a new multiplayer match: BACK TO LOBBY, then Start');
+  r.playAgain(B[0]); ok(r.phase === 'lobby' && B[0].inLobby && !host.inLobby, 'BACK TO LOBBY opens the room lobby for whoever pressed it');
+  r.playAgain(host); ok(host.inLobby && host.admin, 'the host returns too and is still the host'); }
+
+// ---- 28. playtest round 2: placing is one tap (as fast as picking up); the building time is a host setting
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 12.2, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  const f = r.w.frisbees[0]; d.input = { mx: 0, my: 0, act: true, kick: false }; d.actLatch = true; run(r, 0.05); d.input.act = false;
+  ok(C.NUDGE_REACH > C.KICK_REACH && Math.hypot(f.vx, f.vy) > 1, 'NUDGE reaches a little further than KICK (a disc 2.2 units away is pushed)');
+  run(r, 2); ok(f.x > 12.2 && f.x - 12.2 < 1.6 && !r.armedFrisbee(f) && Math.hypot(f.vx, f.vy) === 0, 'the push is about a unit, stays harmless and stops by itself');
+  ok(C.NUDGE_SPEED < C.FAST, 'a nudged disc is always slower than the dangerous speed'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10 + C.NUDGE_REACH + 0.3, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  d.input = { mx: 0, my: 0, act: true, kick: false }; d.actLatch = true; run(r, 0.05); ok(r.w.frisbees[0].vx === 0, 'a disc beyond NUDGE reach is left alone'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = []; a.carry = 7;
+  ok(r.matchBuildTime === 0 && C.BUILD_TIME_DEFAULT === 0, 'the default building time is instant');
+  press(a, true); run(r, 0.05); ok(r.w.tower.stones[0] === 7 && !a.carry && a.prog === 0, 'ACTION tap in the ring places the stone at once (no hold, no progress ring)');
+  press(a, false); run(r, 0.1);
+  a.carry = 6; press(a, true); run(r, 0.05); press(a, false); run(r, 0.05); ok(r.w.tower.stones.join() === '7,6', 'the next stone goes on with the next tap');
+  a.carry = 5; a.actLatch = true; a.input.act = false; run(r, 0.05); ok(r.w.tower.stones.join() === '7,6,5', 'even a tap shorter than one tick places a stone'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = []; a.carry = 7;
+  press(a, true); run(r, 0.05); ok(r.w.tower.stones.length === 1, 'tap places');
+  a.carry = 6; run(r, 1); ok(r.w.tower.stones.length === 1, 'holding the button afterwards does not place again (one press = one stone)'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 5, 0); r.w.tower.stones = []; r.w.stones.push({ n: 7, x: 5.3, y: 0, fly: 0 });
+  a.input = { mx: 0, my: 0, act: true, kick: false }; run(r, 0.2); ok(a.carry === 7, 'pick up');
+  a.input.mx = -1; run(r, 1.2); a.input.mx = 0; run(r, 1);
+  ok(!r.w.tower.stones.length && a.carry === 7, 'a thumb held down since the pick-up does not place by itself: tap in the ring');
+  press(a, false); run(r, 0.1); press(a, true); run(r, 0.05); ok(r.w.tower.stones[0] === 7 && !a.carry, 'tap in the ring places it'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 6); a.carry = 3; r.w.tower.stones = [7];
+  press(a, true); run(r, 0.05); ok(r.w.tower.stones.length === 1 && r.w.stones.some((s) => s.n === 3), 'outside the ring the same tap still drops the stone'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = [7, 3]; press(a, true); run(r, 0.4);
+  ok(a.lock?.job === JOB.takeoff && a.prog > 0.4, 'taking a wrong stone off stays a timed job'); }
+for (const t of C.BUILD_TIMES.filter((t) => t > 0)) {
+  const { r, S } = setup(); r.buildTime = r.matchBuildTime = t; const a = S[0]; put(a, 0, 1.6); r.w.tower.stones = []; a.carry = 7;
+  press(a, true); run(r, t - 0.15); ok(!r.w.tower.stones.length && a.prog > 0.5, `building time ${t} s: not yet placed at ${(t - 0.15).toFixed(2)} s`);
+  run(r, 0.3); ok(r.w.tower.stones[0] === 7, `building time ${t} s: placed after ${t} s`);
+}
+{ const r = new Room('BT'); r.broadcast = () => {}; const sent = [];
+  const host = r.addPlayer('Host', { admin: true }), g = r.addPlayer('Guest');
+  for (const p of [host, g]) { p.connected = true; p.joinedAt = Date.now(); p.ws = { readyState: 1, send: (m) => sent.push(JSON.parse(m)) }; }
+  r.setBuildTime(g, 1); ok(r.buildTime === 0 && sent.some((m) => m.t === 'error' && m.field === 'buildTime'), 'a guest cannot change the building time');
+  sent.length = 0; r.setBuildTime(host, 3); ok(r.buildTime === 0 && sent.some((m) => m.field === 'buildTime'), 'an unlisted building time is refused');
+  sent.length = 0; r.setBuildTime(host, 2); ok(r.buildTime === 2 && sent.some((m) => m.t === 'lobby' && m.buildTime === 2), 'the host sets it in the lobby and everybody sees it');
+  ok(new Room('X', { buildTime: 0.5 }).buildTime === 0.5 && new Room('X', { buildTime: 7 }).buildTime === 0, 'a new room takes a valid building time and ignores an invalid one');
+  const p1 = r.addPlayer('Two'); p1.team = host.team === 'red' ? 'blue' : 'red'; p1.connected = true;
+  r.tryStart(host); ok(r.matchBuildTime === 2, 'the match starts with the chosen building time');
+  r.setBuildTime(host, 0.5); ok(r.buildTime === 0.5 && r.matchBuildTime === 2, 'a change during a match applies from the next match');
+  ok(r.introMsg.matchBuildTime === 2 && r.settingsMsg().buildTime === 0.5 && r.settingsMsg().matchBuildTime === 2, 'the clients are told both the running and the next value'); }
 
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

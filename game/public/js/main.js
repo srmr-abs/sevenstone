@@ -1,11 +1,11 @@
-import { C, validFrisbeeCount, validTeamCapacity } from '/shared/constants.js';
+import { C, validFrisbeeCount, validTeamCapacity, validBuildTime } from '/shared/constants.js';
 import { assistedKick, kickSpeed } from '/shared/frisbee.js';
 import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
 import { Input, initInput, setStageScale } from './input.js';
-import { sfx, unlock, setMuted, isMuted } from './sfx.js';
+import { sfx, unlock, setMuted, isMuted, setVolume, getVolume } from './sfx.js';
 import { kickTarget, roundGuide } from './readability.js';
-import { initCamera, ZOOMS } from './camera.js';
+import { initCamera } from './camera.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -23,12 +23,13 @@ const S = {
 const R = new Renderer(cv, $('#over'));
 const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
 
-const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, max: C.MAX_TEAM };
+const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, max: C.MAX_TEAM, buildTime: C.BUILD_TIME_DEFAULT };
 try {
   const saved = JSON.parse(localStorage.getItem('ss_match_defaults'));
   if (validFrisbeeCount(saved?.frisbeeCount)) homeSettings.frisbeeCount = saved.frisbeeCount;
   const max = saved?.max === C.MIN_TEAM ? C.MIN_TEAM_CAPACITY : saved?.max; // migrate an old one-seat capacity
   if (validTeamCapacity(max)) homeSettings.max = max;
+  if (validBuildTime(saved?.buildTime)) homeSettings.buildTime = saved.buildTime;
 } catch { /* Keep valid defaults if storage is unavailable. */ }
 function saveHomeSettings(changes) {
   Object.assign(homeSettings, changes);
@@ -93,7 +94,7 @@ addEventListener('resize', fit); fit();
 // ------------------------------------------------------------------ network
 function send(o) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); }
 let soloStartTimer = null, reconnectTimer = null;
-const sendSolo = () => send({ t: 'solo', frisbeeCount: homeSettings.frisbeeCount });
+const sendSolo = () => send({ t: 'solo', frisbeeCount: homeSettings.frisbeeCount, buildTime: homeSettings.buildTime });
 function finishSoloStart(message = '') {
   clearTimeout(soloStartTimer); soloStartTimer = null;
   $('#btn-solo').disabled = $('#btn-multi').disabled = false;
@@ -130,17 +131,18 @@ function onMsg(m) {
       S.resuming = false; S.resumeTries = 0; S.ph = m.phase === 'lobby' ? 'lobby' : '';
       openingShot = null; expectOpening = m.phase === 'countdown';
       R.reactions.clear();
+      S.matchBuildTime = null; S.buildTime = null;     // set again by the next settings / intro message (practice: instant)
       setPractice(m.practice || null);
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
       else sessionStorage.setItem('ss_sess', JSON.stringify(m.soloId ? { soloId: m.soloId } : { name: m.you, code: m.code }));
       break;
-    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
-      if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
+    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.buildTime = m.buildTime; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
+      if (S.screen !== 's-lobby') { lobbyKey = ''; show('s-lobby'); } renderLobby(); break;
     case 'error': onError(m); break;
     case 'kicked': goHome(); toast('The host removed you from the room'); break;
-    case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; if (gamePanel === settings) paintSettings(); break;
+    case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; S.buildTime = m.buildTime; S.matchBuildTime = m.matchBuildTime; if (gamePanel === settings) paintSettings(); break;
     case 'intro':
-      S.intro = m; S.matchFrisbees = m.matchFrisbees; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
+      S.intro = m; S.matchFrisbees = m.matchFrisbees; S.matchBuildTime = m.matchBuildTime; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
       renderIntro(); show('s-intro'); expectOpening = true; sfx.click(); break;
     case 's': onSnap(m); break;
     case 'ending': onEnding(m); break;
@@ -174,7 +176,7 @@ function onError(m) {
     return;
   }
   m = { ...m, msg: FRIENDLY[m.msg] ?? m.msg };
-  if ((m.field === 'frisbeeCount' || m.field === 'teamLimits') && gamePanel === settings) {
+  if ((m.field === 'frisbeeCount' || m.field === 'teamLimits' || m.field === 'buildTime') && gamePanel === settings) {
     const status = $('#match-settings-error'); status.textContent = m.msg; status.hidden = false;
   } else if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
   else if (m.field === 'code') { $('#err-join-code').textContent = m.msg; $('#in-join-code').parentElement.classList.add('err'); }
@@ -251,7 +253,7 @@ function onEvent(e, m) {
   if (S.practice) practiceEvent(e, m);
   switch (e.k) {
     case 'kick': sfx.kick(e); break;
-    case 'nudge': sfx.kick(e); break;
+    case 'nudge': sfx.kick(e); R.burst(e.x, e.y, 6, ['#fff', '#bff4ff']); break;
     case 'freeze':
       R.burst(e.x, e.y, 18); sfx.freeze(e);
       if (e.name === S.you) R.confirmHit(e.x, e.y);
@@ -392,16 +394,20 @@ function updateHud(V) {
   badge.hidden = !(me && role);
   document.body.dataset.role = role || '';
   if (me && role) {
-    badge.dataset.team = me.tm;
-    $('#rb-chip').src = `/assets/icons/chip_${me.tm}.png`;
+    badge.dataset.team = me.tm; badge.dataset.role = role;
+    const chip = `/assets/icons/chip_${me.tm}.png`;
+    if (badge.dataset.chip !== chip) { badge.dataset.chip = chip; $('#rb-chip').src = chip; }
     setText('#rb-team', me.tm === 'red' ? 'RED TEAM' : 'BLUE TEAM');
     setText('#rb-role', role === 'striker' ? 'STRIKER' : 'DEFENDER');
     setText('#rb-job', role === 'striker' ? 'Builds the tower' : 'Freezes Strikers');
+    const icon = role === 'striker' ? '/assets/stones/s7.png' : '/assets/props/frisbee-gold.png';
+    if (badge.dataset.icon !== icon) { badge.dataset.icon = icon; $('#rb-icon').src = icon; }
   }
   // action button label
   const ab = $('#btn-action'), nb = $('#btn-nudge'), kb = $('#btn-kick'), lab = $('#act-label');
   ab.classList.toggle('off', me && me.fz > 0);
   let txt = '';
+  const timedPlace = (S.matchBuildTime ?? 0) > 0;      // placing is a timed hold only when the host chose a building time
   if (role === 'striker' && me && me.fz <= 0 && V.ph === 'playing') {
     txt = ['', 'PICK UP', 'DROP', 'TAP: PLACE', 'TAP: TAKE OFF', 'TAP: THAW'][me.j] || '';
     if (me.al) txt = `TAP: ${me.al === 1 ? 'PICK UP' : 'DROP'}\nHOLD: THAW`;          // a frozen friend and a stone are both in reach
@@ -409,7 +415,8 @@ function updateHud(V) {
     else if (!txt && Input.held) txt = 'NOTHING NEAR';
   }
   // Place / take off / thaw are timed jobs. A quick tap starts them and the game keeps "holding" until they finish.
-  const now = performance.now(), holdJob = role === 'striker' && me && me.j >= 3 && me.j <= 5 && !me.al && V.ph === 'playing';
+  const now = performance.now();
+  const holdJob = role === 'striker' && me && ((me.j === 3 && timedPlace) || me.j === 4 || me.j === 5) && !me.al && V.ph === 'playing';
   if (Input.held && !S.heldWas) { S.actT = now; if (Input.latch) { endLatch(); S.skipRelease = true; } }     // a new press cancels an auto-hold
   if (!Input.held && S.heldWas) {
     if (!S.skipRelease && holdJob && me.fz <= 0 && me.pr < 0.05 && now - S.actT < 450) startLatch(now);
@@ -428,7 +435,14 @@ function updateHud(V) {
     for (const b of [ab, nb]) { b.style.setProperty('--pr', pr); b.style.setProperty('--pro', ringOn ? 1 : 0); }
   }
   ab.classList.toggle('hot', !!(me && me.j > 0 && me.pr === 0 && V.ph === 'playing'));
-  nb.classList.toggle('hot', role === 'defender' && V.kick.inReach && V.ph === 'playing');
+  // NUDGE: glows when a slow frisbee is within its (slightly longer) reach, and says so when a tap finds nothing to push
+  const nudgeReach = role === 'defender' && V.ph === 'playing' && me && me.fz <= 0 &&
+    V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.NUDGE_REACH && hyp(f.vx, f.vy) < C.KICKABLE_SPEED);
+  if (role === 'defender') {
+    const nt = Input.held && !nudgeReach ? 'NO FRISBEE CLOSE · MOVE NEXT TO IT' : nudgeReach ? (isTouch ? 'TAP: PUSH · STICK = WAY' : 'PUSH · KEYS = WAY') : '';
+    if (S.nblLast !== nt) { S.nblLast = nt; const nl = $('#nudge-label'); nl.textContent = nt; nl.classList.toggle('show', !!nt); }
+  }
+  nb.classList.toggle('hot', nudgeReach);
   kb.classList.toggle('off', me && me.fz > 0);
   // KICK button: say what it does, and glow when a frisbee is close enough to kick
   const canKick = V.kick.inReach;
@@ -477,7 +491,7 @@ let hintT = 0;
 function showHint(html, ms) { const h = $('#hint'); h.innerHTML = html; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), ms); }
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('nottouch', !isTouch);
-$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action / nudge &nbsp;·&nbsp; <b>K</b> kick: hold, aim with <b>W A S D</b> or <b>← →</b>, release &nbsp;·&nbsp; <b>Z</b> zoom &nbsp;·&nbsp; <b>C</b> recenter';
+$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action / nudge &nbsp;·&nbsp; <b>K</b> kick: hold, aim with <b>W A S D</b> or <b>← →</b>, release &nbsp;·&nbsp; <b>V</b> look around (eye on / off)';
 function roleHint(m) {
   const role = myRole(m);
   if (role === 'striker') showHint('You are a <b>STRIKER</b> · build the tower: stack <b>7 → 1</b> · dodge double-arrow frisbees', 6000);
@@ -486,6 +500,8 @@ function roleHint(m) {
 const settingsButtons = [$('#tb-settings'), $('#btn-match-settings'), $('#btn-home-settings')];
 const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
 const discChoices = $('#match-disc-choices'), discOptions = [];
+const buildChoices = $('#build-choices'), buildOptions = [];
+const buildName = (t) => (t === 0 ? 'Instant' : `${t} s`);
 const teamSetting = $('#team-setting'), teamSteppers = $$('#team-setting button');
 let gamePanel = null, settingsTrigger = settingsButtons[0], leaveTrigger = null;
 function setGamePanel(panel, focus) {
@@ -519,6 +535,17 @@ function paintSettings() {
     ? 'Practice uses its own fixed count.' : lobby
     ? (S.admin ? `Applies to all three rounds · default ${C.FRISBEES_DEFAULT}` : 'The Admin can change this before starting.')
     : `Next match: ${next} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+  // Tower building time: how long placing one stone takes. Same rules as the frisbee count (host sets it; a running match keeps its own value).
+  const buildActive = S.matchBuildTime ?? C.BUILD_TIME_DEFAULT;
+  const buildNext = home ? homeSettings.buildTime : S.buildTime ?? C.BUILD_TIME_DEFAULT;
+  setText('#build-count', buildName(home || lobby ? buildNext : buildActive));
+  buildChoices.hidden = !(home || S.admin) || !!S.practice;
+  buildOptions.forEach((option, i) => option.setAttribute('aria-pressed', String(C.BUILD_TIMES[i] === buildNext)));
+  setText('#build-note', home ? 'Time to place one stone. For new solo matches and rooms you create.' : S.practice
+    ? 'Practice uses instant placing.' : lobby
+    ? (S.admin ? 'Time to place one stone: Instant is a single tap.' : 'The Admin can change this before starting.')
+    : `Next match: ${buildName(buildNext)} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+  paintVolume();
   setText('#tb-leave span', home ? 'Exit game' : 'Leave game');
   const L = home ? homeSettings : lobby ? S.lobby : null;
   teamSetting.hidden = !L;
@@ -558,6 +585,36 @@ for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
   };
   discOptions.push(option); discChoices.appendChild(option);
 }
+for (const t of C.BUILD_TIMES) {
+  const option = el('button', '', buildName(t));
+  option.type = 'button';
+  option.onclick = () => {
+    $('#match-settings-error').hidden = true;
+    sfx.click();
+    if (S.screen === 's-home') return saveHomeSettings({ buildTime: t });
+    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'buildTime', msg: 'Reconnecting. Please try again.' });
+    send({ t: 'buildTime', seconds: t });
+  };
+  buildOptions.push(option); buildChoices.appendChild(option);
+}
+// Volume: − / + buttons and a slider, saved in this browser. Sound On/Off (below) mutes without losing the level.
+const volRange = $('#vol-range'), volDown = $('#vol-down'), volUp = $('#vol-up');
+function paintVolume() {
+  const pct = Math.round(getVolume() * 100);
+  volRange.value = pct; volRange.setAttribute('aria-valuetext', `${pct} percent`);
+  volRange.style.setProperty('--fill', pct + '%');
+  setText('#volume-value', pct + '%');
+  volDown.disabled = pct <= 0; volUp.disabled = pct >= 100;
+  setText('#volume-note', isMuted() ? 'Sound is off. Turn it on below to hear the game.' : pct === 0 ? 'Volume is at zero.' : 'Drag the slider or use − and +.');
+}
+function changeVolume(pct, click) {
+  unlock(); setVolume(Math.max(0, Math.min(100, pct)) / 100); paintVolume();
+  if (click) sfx.click();
+}
+volRange.oninput = () => changeVolume(Number(volRange.value), false);
+volRange.onchange = () => sfx.click();
+volDown.onclick = () => changeVolume(Math.round(getVolume() * 100 / 10) * 10 - 10, true);
+volUp.onclick = () => changeVolume(Math.round(getVolume() * 100 / 10) * 10 + 10, true);
 for (const btn of settingsButtons) btn.onclick = (e) => {
   unlock(); sfx.click();
   settingsTrigger = e.currentTarget;
@@ -566,7 +623,7 @@ for (const btn of settingsButtons) btn.onclick = (e) => {
 };
 $('#tb-close').onclick = $('#help-resume').onclick = resumeGame;
 settings.onclick = (e) => { if (e.target === settings) resumeGame(e); };
-soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); sfx.click(); };
+soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); paintVolume(); sfx.click(); };
 $('#tb-help').onclick = () => {
   const playing = S.screen === 'game';
   setText('#help-note', playing ? 'The game keeps going while Help is open.' : 'Read the controls before starting.');
@@ -607,21 +664,24 @@ touchBtn.onclick = () => {
   sfx.click(); paintTouch();
 };
 paintTouch();
-const zoomBtn = $('#tb-zoom');
-const ZOOM_NAMES = ['Normal view', 'Wide view', 'Widest view'];
-function paintZoom() {
-  const i = camera.zoomIndex;
-  zoomBtn.dataset.view = ZOOM_NAMES[i];
-  zoomBtn.title = `${ZOOM_NAMES[i]} · tap to zoom ${i === ZOOMS.length - 1 ? 'back in' : 'out'} (Z)`;
-  zoomBtn.setAttribute('aria-label', zoomBtn.title);
-  zoomBtn.classList.toggle('on', i > 0);
+// Look mode (the eye, top right): the screen only moves while it is on. Dragging the arena or tapping the minimap moves the view;
+// tapping the eye again brings the camera back to your player.
+const lookBtn = $('#tb-look');
+function paintLook(on) {
+  lookBtn.classList.toggle('on', on); lookBtn.setAttribute('aria-pressed', String(on));
+  lookBtn.title = on ? 'Back to my player (V)' : 'Look around (V)'; lookBtn.setAttribute('aria-label', lookBtn.title);
+  $('#look-note').hidden = !on;
+  document.body.classList.toggle('looking', on);
 }
-function cycleZoom() { camera.cycleZoom(); paintZoom(); sfx.click(); toast(ZOOM_NAMES[camera.zoomIndex]); $('#toast span').style.background = '#1f5f9a'; }
-zoomBtn.onclick = cycleZoom;
-addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'z' || e.target?.tagName === 'INPUT' || gamePanel || S.screen !== 'game' || e.ctrlKey || e.metaKey) return;
-  cycleZoom();
+// A browser can swallow the synthetic click on a tap that comes right after a swipe, and the eye is used exactly then.
+// So a finger lifting on the eye counts as the tap; the click that may follow it is ignored. Mouse and keyboard use the click.
+let eyeTapAt = -1e9;
+const toggleLook = () => { unlock(); sfx.click(); camera.toggle(); };
+lookBtn.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse' || e.button !== 0 || !lookBtn.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+  eyeTapAt = performance.now(); toggleLook();
 });
+lookBtn.addEventListener('click', () => { if (performance.now() - eyeTapAt > 800) toggleLook(); });
 const settingsLeave = $('#tb-leave');
 function exitGame() {
   clearTimeout(reconnectTimer);
@@ -659,6 +719,7 @@ addEventListener('keydown', (e) => {
     if (gamePanel === trainBox) setGamePanel(null, $('#btn-train'));
     else if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
     else if (gamePanel === leave) cancelLeave();
+    else if (gamePanel === kickBox) closeKick();
     else resumeGame();
   } else if (e.key === 'Tab') {
     const buttons = [...gamePanel.querySelectorAll('button')].filter((btn) => !btn.disabled && btn.offsetWidth);
@@ -690,7 +751,7 @@ const STEPS = {
       at: (V) => V.stones.find((s) => s.n === 7) },
     { t: () => `<b>Tap ACTION</b> to pick it up.${touchOrKey('', ' (<b>Space</b>)')} Tap again, away from the tower, to drop a stone.`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7), at: (V) => V.stones.find((s) => s.n === 7) },
-    { t: () => 'Carry it into the <b>gold ring</b>, then <b>tap ACTION</b>. A ring fills for 1 second while it is placed on the tower.',
+    { t: () => 'Carry it into the <b>gold ring</b>, then <b>tap ACTION</b>: the stone goes on the tower at once.',
       ok: (V) => V.tower.s.includes(7), at: () => ({ x: 0, y: 0, lift: 90 }) },
     { t: () => 'Now stone <b>6</b>. The tower goes <b>7 → 1</b>. Dodge frisbees with a <b>red glow</b>: they freeze you. They bounce off walls, rocks and bushes.',
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
@@ -856,20 +917,24 @@ $('#btn-next').onclick = () => {
   if (S.ws?.readyState !== WebSocket.OPEN) return;
   sfx.click(); send({ t: 'ready' }); setRecapReady(true);
 };
-$('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };       // solo: new match · multiplayer: back to the room lobby
-$('#btn-rematch').onclick = () => { sfx.click(); send({ t: 'rematch' }); };    // host: new match right now with everyone still here
+$('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };       // solo: PLAY AGAIN starts a new match · multiplayer: BACK TO LOBBY (the room lobby, where the host presses Start)
 $('#btn-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
 if (params.get('code')) { $('#in-join-code').value = normCode(params.get('code')); }
 function goHome() {
   sessionStorage.removeItem('ss_sess'); S.you = null; S.code = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; S.solo = false; S.resuming = false; S.resumeTries = 0;
-  S.frisbeeCount = S.matchFrisbees = null; setPractice(null); endLatch();
+  S.frisbeeCount = S.matchFrisbees = S.buildTime = S.matchBuildTime = null; setPractice(null); endLatch();
   savePlayerName(playerName);          // the name you chose stays; it is not re-rolled after leaving a room
   show('s-home');
 }
 
 // ------------------------------------------------------------------ lobby
+let lobbyKey = '';
 function renderLobby() {
   const L = S.lobby; if (!L) return;
+  // The server repeats the lobby every second. Rebuilding an unchanged lobby would swallow a tap that is in progress.
+  const key = JSON.stringify([L, S.you, S.admin, S.screen]);
+  if (key === lobbyKey) return;
+  lobbyKey = key;
   $('#lobby-code').textContent = L.code;
   $('#code-chip').setAttribute('aria-label', `Copy game code ${L.code}`);
   const mine = L.players.find((p) => p.name === S.you);
@@ -880,8 +945,7 @@ function renderLobby() {
     const slots = list.map((p) => {
       const me = p.name === S.you;
       const tag = [me && 'You', p.admin && 'Host', p.bot && 'Bot'].filter(Boolean).join(' · ');
-      const arm = S.kickArm?.name === p.name && S.kickArm.until > Date.now();
-      const kick = S.admin && !me ? `<button type="button" class="slot-kick${arm ? ' arm' : ''}" data-kick="${esc(p.name)}" aria-label="Remove ${esc(p.name)} from the room">${arm ? 'Remove?' : '×'}</button>` : '';
+      const kick = S.admin && !me ? `<button type="button" class="slot-kick" data-kick="${esc(p.name)}" aria-label="Remove ${esc(p.name)} from the room" title="Remove ${esc(p.name)}"><svg aria-hidden="true"><use href="#i-close"/></svg></button>` : '';
       return el('li', `lineup-slot${me ? ' me' : ''}`, `
         <div class="slot-stage">${kick}<img src="/assets/${t}/${p.admin ? 'cheer' : 'idle'}.png" alt="">${p.admin ? '<img class="host-crown" src="/assets/icons/crown.png" alt="">' : ''}</div>
         <div class="slot-name" title="${esc(p.name)}">${esc(p.name)}</div>
@@ -899,14 +963,27 @@ function renderLobby() {
   if (gamePanel === settings) paintSettings();
 }
 
-// Host moderation: two taps (× then "Remove?") so a stray touch never removes someone.
+// Host moderation: the × next to a player asks "Remove NAME?" first, so a stray touch never removes someone.
+const kickBox = $('#kick-box');
+let kickName = '', kickTrigger = null;
+function closeKick() { kickName = ''; setGamePanel(null, kickTrigger?.isConnected ? kickTrigger : null); }
 for (const list of ['#rows-red', '#rows-blue']) $(list).addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-kick]'); if (!btn || !S.admin) return;
-  const name = btn.dataset.kick;
-  sfx.click();
-  if (S.kickArm?.name === name && S.kickArm.until > Date.now()) { S.kickArm = null; send({ t: 'kick', name }); }
-  else { S.kickArm = { name, until: Date.now() + 3000 }; renderLobby(); setTimeout(() => { if (S.screen === 's-lobby') renderLobby(); }, 3100); }
+  const btn = e.target.closest('[data-kick]'); if (!btn || !S.admin || gamePanel) return;
+  unlock(); sfx.click();
+  kickName = btn.dataset.kick; kickTrigger = btn;
+  setText('#kick-title', 'Remove player?');
+  setText('#kick-text', `${kickName} will be taken out of the room and cannot join again with this name.`);
+  setGamePanel(kickBox, $('#kick-cancel'));
 });
+$('#kick-cancel').onclick = () => { sfx.click(); closeKick(); };
+kickBox.addEventListener('click', (e) => { if (e.target === kickBox) closeKick(); });
+$('#kick-go').onclick = () => {
+  sfx.click();
+  const name = kickName;
+  if (S.ws?.readyState !== WebSocket.OPEN) { closeKick(); return onError({ msg: 'Reconnecting. Please try again.' }); }
+  send({ t: 'kick', name });
+  closeKick();
+};
 
 // ------------------------------------------------------------------ round intro
 const ROLE = {
@@ -1025,22 +1102,20 @@ function renderFinal() {
       mate.className = 'teammate'; cast.appendChild(mate);
     }
   }
-  // Buttons: say what each one does. Hosts can restart right away; everyone can go back to the room lobby.
+  // One button for the next game, never two that do the same: solo restarts at once, a room goes back to its lobby (the host starts from there).
   const multi = !S.solo && !S.practice;
-  const host = multi && S.admin;
-  $('#btn-rematch').hidden = !host;
   $('#btn-again').textContent = multi ? 'BACK TO LOBBY' : 'PLAY AGAIN';
-  setText('#final-note', !multi ? '' : host
-    ? 'PLAY AGAIN starts a new match now with everyone still here. BACK TO LOBBY lets people switch teams first.'
-    : 'The host can start a rematch from here. BACK TO LOBBY returns you to the room.');
+  setText('#final-note', !multi ? '' : S.admin
+    ? 'BACK TO LOBBY keeps the room. Switch teams if you like, then press Start for the next match.'
+    : 'BACK TO LOBBY returns you to the room. The host starts the next match.');
   return { scored, winner };
 }
 
 // ------------------------------------------------------------------ boot + main loop
 const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), btnNudge: $('#btn-nudge'), onFirst: unlock });
-const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), joystick: $('#joystick'), map: $('#camera-map'), home: $('#camera-home'),
+const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), map: $('#camera-map'), onLook: paintLook,
   canPan: () => S.screen === 'game' && S.ph === 'playing' && !goPending && !gamePanel });
-paintZoom();
+paintLook(false);
 
 // Input goes to the server AT ONCE when a button / the stick starts, stops or changes (small stick wiggles: at most every 33 ms).
 // Every message has a number (q): the server tells us the last number it got, so our prediction can be corrected exactly.

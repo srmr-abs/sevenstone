@@ -71,7 +71,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'solo': {
         if (room) return err(ws, 'Leave your current match before starting another.', 'solo');
-        const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount }); rooms.set(r.code, r);
+        const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount, buildTime: m.buildTime }); rooms.set(r.code, r);
         const human = r.addPlayer('You', { admin: true }); human.connected = true;
         r.startSolo(human);
         attachPlayer(ws, r, human);
@@ -120,6 +120,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'switch': if (p) room.switchTeam(p); break;
       case 'frisbeeCount': if (p) room.setFrisbeeCount(p, m.count); break;
+      case 'buildTime': if (p) room.setBuildTime(p, m.seconds); break;
       case 'teamLimits': if (p) room.setTeamLimits(p, m.min, m.max); break;
       case 'start': if (p) room.tryStart(p); break;
       case 'in': if (p && room.phase === 'playing') {
@@ -135,7 +136,6 @@ wss.on('connection', (ws, req) => {
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;
-      case 'rematch': if (p) room.rematch(p); break;
       case 'kick': if (p) room.kickPlayer(p, m.name); break;
       case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice || rr.solo) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {

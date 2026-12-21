@@ -8,6 +8,7 @@
 
 - [Executive summary](#executive-summary)
 - [Status update](#status-update-2026-12-21)
+- [Round 2 follow-up](#round-2-follow-up-2026-12-21)
 - [Highest-priority fixes](#highest-priority-fixes)
   - [P0 — Gameplay blockers and control clarity](#p0--gameplay-blockers-and-control-clarity)
   - [P1 — Multiplayer flow and match understanding](#p1--multiplayer-flow-and-match-understanding)
@@ -21,32 +22,65 @@ The clearest blocker is that players struggled to understand their role and oper
 
 ## Status update (2026-12-21)
 
-**Done:** all P0 items (1–7) and the P1 *Multiplayer flow and match understanding* items (8–14). Items 10 and 17 were already implemented.
+**Implementation record:** all P0 items (1–7) and the P1 *Multiplayer flow and match understanding* items (8–14) were marked done; items 10 and 17 were already implemented. The reviewed feedback below records follow-up testing and remaining issues.
 **Not started:** P1 *Gameplay balance and reliability* items 15, 16, 18, 19, and everything under *Lower-priority polish*.
 
-| # | Item | Status |
-|---|---|---|
-| 1 | Fix and clarify team roles | ✅ Fixed |
-| 2 | Mobile movement and camera input | ✅ Fixed |
-| 3 | Short-distance frisbee movement | ✅ Fixed (NUDGE) |
-| 4 | Desktop controls without a mouse | ✅ Fixed |
-| 5 | Unfreeze vs pick-up | ✅ Fixed (tap / hold) |
-| 6 | Hide unavailable actions | ✅ Fixed |
-| 7 | Simplify hold-based actions | ✅ Fixed |
-| 8 | Name entry and persistence | ✅ Fixed |
-| 9 | Explicit edit action for usernames | ✅ Fixed |
-| 10 | Duplicate names | ✅ Already implemented |
-| 11 | Lobby and room controls | ✅ Fixed |
-| 12 | Host moderation | ✅ Fixed |
-| 13 | Match completion and replay | ✅ Fixed |
-| 14 | Training / onboarding | ✅ Fixed |
-| 15 | Freeze, balance, pacing | ⏳ Open |
-| 16 | Tower-building time | ⏳ Open |
-| 17 | Configurable frisbee count | ✅ Already implemented |
-| 18 | Playtest analytics | ⏳ Open |
-| 19 | Stability and session issues | ⏳ Open |
+| # | Item | Status | Reviewed feedback (2026-12-21) |
+|---|---|---|---|
+| 1 | Fix and clarify team roles | ✅ Fixed (round 2) | Role was visible but looked poor. Badge redesigned (see *Round 2*). |
+| 2 | Mobile movement and camera input | ✅ Fixed (round 2) | Swiping only worked in the top part of the screen. Swipe panning removed; an eye button now controls looking around; zoom removed. |
+| 3 | Short-distance frisbee movement | 🟡 Improved (round 2), needs a phone check | Works on desktop, not properly on mobile. The fault could not be reproduced in the emulated phone; likely causes were fixed (see *Round 2*). |
+| 4 | Desktop controls without a mouse | ✅ Fixed | Not yet confirmed in testing. |
+| 5 | Unfreeze vs pick-up | ✅ Fixed (tap / hold) | Not yet confirmed in testing. |
+| 6 | Hide unavailable actions | ✅ Fixed | Implemented, but not working properly on desktop. |
+| 7 | Simplify hold-based actions | ✅ Fixed (round 2) | Holding was gone, but placing was slower than picking up. Placing is now one tap, same speed as picking up. |
+| 8 | Name entry and persistence | ✅ Fixed | Needs to be checked. |
+| 9 | Explicit edit action for usernames | ✅ Fixed | Fixed. |
+| 10 | Duplicate names | ✅ Already implemented | Fixed. |
+| 11 | Lobby and room controls | ✅ Fixed (round 2) | Play Again and Back to Lobby did the same job. Multiplayer now has one button (**BACK TO LOBBY**). |
+| 12 | Host moderation | 🟡 Improved (round 2), needs a phone check | The × showed but removing did not work. Could not reproduce a hard failure; likely causes fixed (see *Round 2*). |
+| 13 | Match completion and replay | ✅ Fixed | Not reviewed. |
+| 14 | Training / onboarding | ✅ Fixed | Fixed, but needs a small improvement: the bot is staying idle. |
+| 15 | Freeze, balance, pacing | ⏳ Open | Not reviewed. |
+| 16 | Tower-building time | ✅ Done (round 2) | Host setting in Settings (Instant / 0.5 s / 1 s / 2 s). A volume control was added in the same place. |
+| 17 | Configurable frisbee count | ✅ Already implemented | Fixed. |
+| 18 | Playtest analytics | ⏳ Open | Not reviewed. |
+| 19 | Stability and session issues | ⏳ Open | Not reviewed. |
 
 Details of each change: `doc/Fun_Friday_Playtest_Fixes.md`. Tests: `game/tools/feedback.mjs` plus the existing mechanics, network and browser suites.
+
+## Round 2 follow-up (2026-12-21)
+
+Changes made for the review comments above. Everything below was checked with the automated suites unless it says otherwise.
+
+### Fixed
+
+| # | What was done |
+|---|---|
+| 1 | The team and role badge was redesigned: a team-coloured header (`RED TEAM` / `BLUE TEAM`), then a role icon (stone for Strikers, frisbee for Defenders), the role in large text and the job underneath. It no longer clips long names such as `DEFENDER`. It sits under the minimap. |
+| 2 | Swiping never moves the screen any more, anywhere. An **eye button** replaces the zoom button in the top-right corner. Tap it (or press `V`) to enter **look mode**: drag the arena or tap the minimap to see what is happening, then tap the eye again to return to your player. A "LOOK MODE" note shows while it is on. The zoom button, the `Z` key and the Recenter button are gone. The eye answers a tap that comes straight after a swipe. |
+| 7 | **Placing a stone is one tap**, as fast as picking up (about 150 ms in the browser test). Taking a wrong stone off the tower stays a short timed action. |
+| 11 | The extra host-only PLAY AGAIN button was removed. Multiplayer shows **BACK TO LOBBY** and **MAIN MENU**; the host starts the next match from the lobby. Solo still shows PLAY AGAIN. |
+| 16 | **Tower building time** is a host setting (Instant by default, 0.5 s, 1 s, 2 s). It is saved for new rooms and solo, set in the lobby, and applies from the next match, like the frisbee count. Settings also has a **volume control** (− / + buttons and a slider, saved in the browser). I read "tower building time" as the time to place each stone; the round length is unchanged. |
+
+### Improved, but not confirmed on a real phone
+
+| # | What was done | Why it is not closed |
+|---|---|---|
+| 3 | NUDGE on touch: it now has a visible caption, glows when a disc is in reach, reaches a little further than KICK (2.4 instead of 1.8 units), pushes a little further (about 1.3 units), shows a dust puff, and says "NO FRISBEE CLOSE · MOVE NEXT TO IT" when a tap finds nothing. | NUDGE already worked in the emulated phone before the change, so I never saw the failure you described. These are the likely causes (small visible effect, no feedback, tight reach), not a proven fix. Please try it on a phone. |
+| 12 | The × is bigger, tapping it opens a "Remove NAME?" dialog (Cancel / Remove), and the lobby is no longer rebuilt every second. | Removing also worked in my emulated tests before the change. The likely causes were a tiny target, a two-tap arming step that looked like nothing happened, and the lobby rebuilding under a finger. Please try it on a phone. |
+
+### Still open or not clean
+
+- **Needs a real-phone check:** items 3 (NUDGE on mobile) and 12 (Remove in the lobby). I could not reproduce either failure, so the changes above target the likely causes.
+- **Readability test**: the Chrome crash is resolved. It only happened when the test took a screenshot of a page in a background tab, which the new look of the page triggered. The test now brings the page to the front first. The test also assumed a 1-second hold to place a stone, so it now sets a 1 s building time. It still stops at the same later step it already failed at before this round (a "Defender" readout wait); that failure is not new.
+- **Failures that already existed**, not caused by this work (they fail the same way on the previous code): the gear-position check in `uxtest.mjs`, the weather test, the "reload mid-round resumes" check in `flow.mjs`, and the late readability step above.
+- Items 4, 5, 6, 8, 14 from the review are unchanged by this round. Item 6 ("Hide unavailable actions": not working properly on desktop) and item 14 ("the bot stays idle") still need a look.
+- Docs updated in this round: README, `doc/Fun_Friday_Playtest_Fixes.md` and the rules in `doc/Seven_Stone_Simple_Story.md` (placing is now one tap, building time is a setting). The results screen was checked: it shows BACK TO LOBBY and MAIN MENU in multiplayer.
+
+### Tests run in this round
+
+`mechanics` 236/236, `nettest` 39/39, `selftest` (bots play a full match), `feedback`, `camera`, `holdtest`, `touch`, `practice`, `results`, `frisbees`, `menus`, `home`, `solo`, `facetest` all pass.
 
 ## Highest-priority fixes
 

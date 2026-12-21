@@ -21,3 +21,17 @@
 | 14 | Training | Home has a **Training** card (marked *Start here* until finished): coached lessons for both roles, including NUDGE, thawing a frozen teammate and how frisbees bounce. |
 
 Tests: `node tools/mechanics.mjs` (207 checks), `node tools/nettest.mjs <port>` (39 checks), `node tools/feedback.mjs <port>` and the existing browser checks listed in `game/README.md`.
+
+## Round 2 (2026-12-21): follow-up fixes after testing
+
+| # | Review comment | What changed |
+|---|---|---|
+| 1 | Role is visible but looks poor | New badge: team-coloured header, role icon (stone / frisbee), large role name, job line. No clipped text. |
+| 2 | Screen moved only in the top part of the screen | Swiping never moves the screen. An **eye** button (top right, or `V`) turns look mode on: drag or tap the minimap to look around, tap the eye again to return. Zoom button and `Z` removed; Recenter replaced by the eye. |
+| 3 | NUDGE not working properly on mobile | Could not reproduce a failure in an emulated phone. Added a caption, a glow when a disc is in reach, a longer reach (2.4) and push (about 1.3 units), a dust puff and a "NO FRISBEE CLOSE" message for an empty tap. **Needs a real-phone check.** |
+| 7 | Placing slower than picking up | Placing a stone is one tap. Taking a wrong stone off stays timed. |
+| 11 | PLAY AGAIN and BACK TO LOBBY did the same | Multiplayer has one button, BACK TO LOBBY; the host's rematch button and the server `rematch` message were removed. Solo keeps PLAY AGAIN. |
+| 12 | Remove (×) did nothing | Bigger button, a "Remove NAME?" dialog with Cancel / Remove, and the lobby is no longer rebuilt every second while nothing changed. Could not reproduce a hard failure earlier, so **needs a real-phone check**. |
+| 16 | Tower building time and volume in Settings | Host setting: Instant (default), 0.5 s, 1 s, 2 s per stone; applies from the next match. Volume: − / + and a slider, saved in the browser. |
+
+Tests: `node tools/mechanics.mjs` (236 checks), `node tools/nettest.mjs <port>` (39), `node tools/feedback.mjs <port>`, `camera.mjs`, `holdtest.mjs` (now sets a 1 s building time) and the other browser suites. Known failures that also fail on the earlier code: the gear check in `uxtest.mjs`, `weather.mjs` and the reload check in `flow.mjs`.

@@ -23,7 +23,7 @@
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
   <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12z"/><circle cx="12" cy="12" r="3.2"/></symbol>
   <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v5.5A5.5 5.5 0 0 1 12.5 22H12a5 5 0 0 1-4-2l-3.5-4.5a1.6 1.6 0 0 1 2.4-2L9 15"/></symbol>
 </svg>
 <div id="rotate">Please turn your phone sideways<br><small>Seven Stone is played in landscape</small></div>
@@ -50,16 +50,19 @@
     <div id="coach"><div class="cs"></div><div class="ct"></div></div>
     <div id="keys"></div>
     <div id="camera-map" hidden aria-hidden="true" title="Jump camera to this spot"></div>
-    <button id="camera-home" hidden type="button" title="Recenter camera (C)">Recenter</button>
-    <div id="role-badge" hidden aria-live="polite"><img id="rb-chip" src="/assets/icons/chip_red.png" alt=""><span><small id="rb-team"></small><b id="rb-role"></b><em id="rb-job"></em></span></div>
+    <div id="look-note" hidden role="status"><b>LOOK MODE</b><span>Drag to look around · tap the eye to come back</span></div>
+    <div id="role-badge" hidden aria-live="polite">
+      <div class="rb-team"><img id="rb-chip" src="/assets/icons/chip_red.png" alt=""><small id="rb-team"></small></div>
+      <div class="rb-role"><img id="rb-icon" src="/assets/stones/s7.png" alt=""><span><b id="rb-role"></b><em id="rb-job"></em></span></div>
+    </div>
     <div id="joystick"><img class="base" src="/assets/ui/joy_base.png" alt=""><img class="knob" id="knob" src="/assets/ui/joy_knob.png" alt=""></div>
     <div id="btns">
       <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span><div id="kick-label"></div></div>
       <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
-      <div id="btn-nudge" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">NUDGE</span><div id="nudge-label">NUDGE · short push</div></div>
+      <div id="btn-nudge" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">NUDGE</span><div id="nudge-label"></div></div>
     </div>
     <div id="game-tools">
-      <button id="tb-zoom" class="arena-icon" title="Zoom out (Z)" aria-label="Zoom out" data-view="Normal view"><svg aria-hidden="true"><use href="#i-zoom"/></svg></button>
+      <button id="tb-look" class="arena-icon" title="Look around (V)" aria-label="Look around" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
       <button id="tb-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
       <button id="btn-game-exit" class="arena-icon exit-action" title="Leave game" aria-label="Leave game" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
     </div>
@@ -73,14 +76,17 @@
         </div>
         <div class="match-settings-cards">
           <section class="match-settings-card" aria-labelledby="match-disc-label">
-            <div class="settings-art disc-art" aria-hidden="true"><img src="/assets/props/frisbee-gold.png" alt=""></div>
-            <h3 id="match-disc-label">Frisbees per round <b id="match-disc-count" aria-live="polite"></b></h3>
+            <h3 id="match-disc-label"><span class="card-title"><img src="/assets/props/frisbee-gold.png" alt="">Frisbees per round</span><b id="match-disc-count" aria-live="polite"></b></h3>
             <div id="match-disc-choices" role="group" aria-labelledby="match-disc-label"></div>
             <p id="match-disc-note"></p>
           </section>
+          <section class="match-settings-card" id="build-setting" aria-labelledby="build-label">
+            <h3 id="build-label"><span class="card-title"><img src="/assets/stones/s7.png" alt="">Tower building time</span><b id="build-count" aria-live="polite"></b></h3>
+            <div id="build-choices" role="group" aria-labelledby="build-label"></div>
+            <p id="build-note"></p>
+          </section>
           <section class="match-settings-card" id="team-setting" aria-labelledby="team-setting-title" hidden>
-            <div class="settings-art team-art" aria-hidden="true"><img src="/assets/red/head.png" alt=""><b>VS</b><img src="/assets/blue/head.png" alt=""></div>
-            <h3 id="team-setting-title">Players per team</h3>
+            <h3 id="team-setting-title"><span class="card-title"><span class="team-art" aria-hidden="true"><img src="/assets/red/head.png" alt=""><i>VS</i><img src="/assets/blue/head.png" alt=""></span>Players per team</span></h3>
             <div class="team-limit-grid">
               <div class="team-limit" role="group" aria-labelledby="team-min-label">
                 <span id="team-min-label">Minimum to start</span>
@@ -100,6 +106,15 @@
             </div>
             <p id="team-limit-note"></p>
           </section>
+          <section class="match-settings-card" id="volume-setting" aria-labelledby="volume-label">
+            <h3 id="volume-label"><span class="card-title"><svg aria-hidden="true"><use href="#i-sound"/></svg>Volume</span><b id="volume-value" aria-live="polite"></b></h3>
+            <div class="volume-row">
+              <button type="button" id="vol-down" aria-label="Volume down">−</button>
+              <input id="vol-range" type="range" min="0" max="100" step="5" aria-labelledby="volume-label">
+              <button type="button" id="vol-up" aria-label="Volume up">+</button>
+            </div>
+            <p id="volume-note"></p>
+          </section>
         </div>
         <p id="match-settings-error" role="alert" hidden></p>
         <div class="settings-actions" role="group" aria-label="Arena shortcuts">
@@ -118,11 +133,11 @@
           <p><b class="rg-s">Striker</b> = builder: carry stones 7 → 1 into the gold ring. <b class="rg-d">Defender</b> = kicker: freeze Strikers with frisbees. Your team and role are always shown top left.</p>
         </div>
         <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — the stick (bottom left) or <b>WASD / arrows</b>.</span></div>
-        <div class="look-guide"><b>Look</b> — swipe the <b>top half</b> of the screen (right-drag with a mouse), tap the minimap, then <b>Recenter</b> / <b>C</b>. <b>Zoom</b> button or <b>Z</b> shows more.</div>
+        <div class="look-guide"><b>Look</b> — tap the <b>eye</b> (top right, or <b>V</b>), then drag the screen or tap the minimap to see what is happening. Tap the eye again to come back to your player. The screen never moves by swiping unless the eye is on.</div>
         <div class="control-guide">
           <section><h3><img src="/assets/ui/btn_action.png" alt=""><span>ACTION <small>Space · Strikers</small></span></h3>
             <p><b>Tap</b> a stone to pick it up; tap again to drop it.</p>
-            <p>In the gold ring <b>tap</b> to place. A ring shows the progress.</p>
+            <p>In the gold ring <b>tap</b> to place it on the tower. The host can set a building time in Settings.</p>
             <p>Frozen friend <b>and</b> a stone close? <b>Tap</b> = stone, <b>hold</b> = thaw.</p>
           </section>
           <section><h3><img src="/assets/ui/btn_kick.png" alt=""><span>KICK <small>K · Defenders</small></span></h3>
@@ -137,6 +152,7 @@
     </div>
     <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
     <div id="pr-box" class="modal game-panel"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
+    <div id="kick-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="kick-title"><div class="box"><div class="mt" id="kick-title">Remove player?</div><div class="ms" id="kick-text"></div><div class="mb"><button id="kick-cancel" class="btn blue" type="button">CANCEL</button><button id="kick-go" class="btn orange" type="button">REMOVE</button></div></div></div>
     <div id="train-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="train-title"><div class="box">
       <div class="mt" id="train-title">Training</div>
       <div class="ms">One player and three bots. No clock, no score. A coach shows each step.</div>
@@ -356,7 +372,6 @@
       <p class="final-total"></p>
     </section>
     <div class="final-actions">
-      <button id="btn-rematch" class="btn orange" hidden>PLAY AGAIN</button>
       <button id="btn-again" class="btn orange">PLAY AGAIN</button>
       <button id="btn-home" class="btn blue">MAIN MENU</button>
     </div>

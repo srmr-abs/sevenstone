@@ -64,7 +64,7 @@
    **You cannot hand a stone to a friend.** But you can **drop** it on the ground (press the Action button when you are carrying a stone, and you are not in the tower ring). Drop it **near your friend**, and he picks it up from the ground.
 
 8. **Strikers stack the stones at the tower.**
-   Run into the tower ring while carrying a stone and press the **same Action button** again (hold it for 1 second). The stone is placed on the tower. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
+   Run into the tower ring while carrying a stone and press the **same Action button** again (one tap). The stone is placed on the tower at once. The host can choose a building time (0.5, 1 or 2 seconds) in Settings; then the tap starts a hold of that length. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
 
 9. **Stack by size: biggest at the bottom, smallest on top.**
    Think of a pyramid. The **base is stone 7 (the biggest)**, then 6 on top of it, then 5, and so on, up to **1 at the very top**.
@@ -146,7 +146,7 @@
 | **Freeze** (frozen Striker cannot move) | **8 seconds** |
 | **Thaw** (friend holds Action) | **1.5 seconds** |
 | **Shield after freeze ends** | **5 seconds** (flickers in the last 1 second; frisbees bounce off) |
-| Place a stone (hold Action) | 1 second |
+| Place a stone (tap Action) | instant by default; host setting 0.5 / 1 / 2 seconds |
 | Take off a stone (hold Action) | 0.7 seconds |
 | Pick up / drop a stone | Tap, instant |
 | Wrong tower falls by itself | 10 seconds after it became wrong (no Defender points) |
@@ -223,7 +223,7 @@ On the first screen, under the Create Game box, there are two small buttons: **B
 
 - You play on the Red team with **one helper bot**. The other team is **two bots**.
 - **A coach box at the top tells you the next step** (STEP 1 OF 4 ...) and a big **gold arrow** points at the thing to go to. The steps change by themselves when you do them. On a phone the text says "touch and drag" and "drag the KICK button"; on a computer it says the keys.
-  - **Striker:** walk to stone 7, press ACTION to pick it up, carry it into the gold ring and hold ACTION to place it, then do stone 6 and watch for red-glow frisbees.
+  - **Striker:** walk to stone 7, press ACTION to pick it up, carry it into the gold ring and tap ACTION to place it, then do stone 6 and watch for red-glow frisbees.
   - **Defender:** walk to a frisbee, hold KICK and aim the dotted line, let go to kick, and freeze a Striker.
 - The bots are **gentle**. The Defender bots kick **slowly, rarely (every 5-8 seconds) and not very straight**, so you can learn to dodge. The Striker bots **stand still** as targets. Your helper bot only **thaws you** if you are frozen. It never builds the tower or kicks for you.
 - When you finish the steps, a **"Well done!" box** opens: **KEEP GOING** (carry on), **TRY the other role**, or **HOME**. If the round ends (tower built, or Total Freeze) a box lets you **PRACTICE AGAIN**. Practice never times out and does not count for anything. The red **X** button leaves at any time.
@@ -239,7 +239,7 @@ Every player sees **both buttons** on the screen all the time, next to the joyst
 | Where you are | What the Action button does |
 |---|---|
 | Next to a frozen friend | **Thaw** him (hold 1.5 seconds) |
-| Carrying a stone, inside the tower ring | **Place** the stone on the tower (hold 1 second) |
+| Carrying a stone, inside the tower ring | **Place** the stone on the tower (one tap; the host can set a building time) |
 | Carrying a stone, outside the tower ring | **Drop** the stone on the ground |
 | Empty hands, inside the tower ring, the tower is wrong | **Take off** the top stone (hold 0.7 seconds) |
 | Next to a stone | **Pick up** the stone |

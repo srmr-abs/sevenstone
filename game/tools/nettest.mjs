@@ -81,7 +81,7 @@ const snap2 = B0.last.s; const mineTeam = snap2.p.find((p) => p.n === 'Boss').tm
 for (const p of snap2.p) if (p.tm !== mineTeam) clients[p.n].send({ t: 'leave' });
 const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && fin.why === 'team-left' && fin.totals === null && fin.rounds.length === 0, 'if a whole team leaves, the other team wins by forfeit without scores');
 
-// ---- playtest feedback: short codes, host moderation, rematch
+// ---- playtest feedback: short codes, host moderation
 {
   const H = client(); await H.open; H.send({ t: 'create', name: 'Hosty' }); const c3 = await H.next('created'); H.send({ t: 'join', name: 'Hosty', code: c3.code }); await H.next('joined');
   const digits = c3.code.slice(4), G = client(); await G.open;

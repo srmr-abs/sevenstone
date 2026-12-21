@@ -1,4 +1,4 @@
-// Play a 2v2 Defender round; pan without movement on phone and desktop.
+// Play a 2v2 Defender round; look around (eye on) without moving the player, on phone and desktop. With the eye off nothing pans.
 // Server: SS_DEBUG=1 SS_DUMB=1 SS_FIRST=blue PORT=3211 node server/index.js
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
@@ -20,12 +20,12 @@ const state = async () => p.evaluate(async () => {
   const opponent = s.snaps.at(-1).p.find((p) => p.tm !== s.team && p.on);
   const r = viewRect(), P = proj(opponent.x, opponent.y);
   return { cam: (r.x0 + r.x1) / 2, opponentVisible: P.x > 0 && P.x < W && P.v > 0 && P.v < 1,
-    me: [me.x, me.y], input: [Input.mx, Input.my, Input.kick], panned: !document.querySelector('#camera-home').hidden };
+    me: [me.x, me.y], input: [Input.mx, Input.my, Input.kick], look: document.querySelector('#tb-look').getAttribute('aria-pressed') === 'true' };
 });
 const center = (sel) => p.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
 const stage = (props) => p.evaluate((m) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...m })), props);
 const playing = () => p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 });
-const visibleHome = (yes) => p.waitForFunction((yes) => document.querySelector('#camera-home').hidden === !yes, {}, yes);
+const eyeOn = (yes) => p.waitForFunction((yes) => document.querySelector('#tb-look').getAttribute('aria-pressed') === String(yes), {}, yes).catch(async (e) => { console.log('eyeOn timeout', yes, new Error().stack.split('\n')[2], await p.evaluate(() => ({ ph: window.__S.ph, panel: !!document.querySelector('.modal.on'), pressed: document.querySelector('#tb-look').getAttribute('aria-pressed'), eye: JSON.stringify(document.querySelector('#tb-look').getBoundingClientRect()), vis: getComputedStyle(document.querySelector('#tb-look')).visibility }))); throw e; });
 const painted = () => p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
 const watchOpening = (page, gap = '') => page.evaluate(async (gap) => {
     const { viewRect, proj, W, H, IMG } = await import('/js/render.js');
@@ -164,30 +164,39 @@ try {
   const cdp = await p.createCDPSession();
   const touch = (type, pts = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
   const tap = async (x, y) => { await touch('touchStart', [[x, y, 1]]); await touch('touchEnd'); };
-  await tap(712, 210); await visibleHome(false); // a tap on the ice is not a drag
-  const stick = await center('#joystick');
+  await tap(712, 210); await painted(); // a tap on the ice moves nothing
+  assert.ok(Math.abs((await state()).cam - atLeft.cam) < 0.01);
+  const stick = await center('#joystick'), eye = await center('#tb-look');
+  // With the eye OFF a swipe never moves the screen, anywhere (this used to work in the top part of the screen).
+  for (const y of [90, 230, 330]) {
+    await touch('touchStart', [[350, y, 1]]); await touch('touchMove', [[260, y, 1]]); await touch('touchMove', [[200, y, 1]]); await touch('touchEnd'); await painted();
+    assert.ok(Math.abs((await state()).cam - atLeft.cam) < 0.01, `a swipe at y=${y} does not pan while the eye is off`);
+  }
+  await tap(...eye); await eyeOn(true);
   // This used to summon the floating stick and move the character instead of panning.
   await touch('touchStart', [[350, 230, 1]]);
   await touch('touchMove', [[260, 210, 1]]);
-  await visibleHome(true); await painted();
+  await painted();
   assert.ok((await state()).cam > atLeft.cam + 2, 'left-center drag pans the camera');
   assert.deepEqual((await state()).input, [0, 0, false]);
   assert.deepEqual(await position(), atLeft.me);
   assert.deepEqual(await center('#joystick'), stick, 'the fixed stick does not move toward the touch');
-  await touch('touchEnd'); await tap(...await center('#camera-home')); await visibleHome(false);
+  await touch('touchEnd'); await tap(...eye); await eyeOn(false); await painted();
+  assert.ok(Math.abs((await state()).cam - atLeft.cam) < 0.01, 'tapping the eye again returns the camera to the player');
+  await tap(...eye); await eyeOn(true);
   const kick = [...await center('#btn-kick'), 1];
   await touch('touchStart', [kick]);
   await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Release to kick');
   // Pan with another finger while still holding KICK. Swipe more than once to reach the other end.
   await touch('touchStart', [kick, [780, 202, 2]]);
   for (let x = 745; x >= 430; x -= 35) await touch('touchMove', [kick, [x, 202, 2]]);
-  await visibleHome(true); await painted();
+  await painted();
   const whileCharging = await state();
   assert.ok(whileCharging.cam > atLeft.cam + 8, 'touch pan moved the camera');
   assert.deepEqual(whileCharging.input, [0, 0, true], 'panning does not release KICK or send movement/aim');
   assert.deepEqual(await position(), atLeft.me);
   await touch('touchCancel');
-  await visibleHome(true); await painted();
+  await painted();
   assert.ok(Math.abs((await state()).cam - whileCharging.cam) < 0.1, 'the view stays put after the drag ends');
 
   for (let i = 0; i < 2; i++) {
@@ -200,14 +209,15 @@ try {
   assert.equal(far.opponentVisible, true, 'the far-side opponent is now visible');
   assert.deepEqual(far.me, atLeft.me, 'the server still shows the player standing at the left wall');
   await painted();
-  const homePoint = await center('#camera-home');
-  assert.equal(await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, homePoint), 'camera-home', 'recenter button is not covered');
-  await tap(...homePoint); await visibleHome(false);
+  assert.equal(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#tb-look'), eye), true, 'the eye button is not covered');
+  await tap(...eye); await eyeOn(false);   // right after a swipe the browser may drop the click; the eye still answers
+  await new Promise((r) => setTimeout(r, 900)); assert.equal(await p.$eval('#tb-look', (e) => e.getAttribute('aria-pressed')), 'false', 'one tap toggles once (a trailing click is ignored)');
   assert.equal((await state()).opponentVisible, false);
-  console.log('OK: phone drag works while holding KICK and reaches the far side; Recenter returns to the player');
+  console.log('OK: phone drag works while holding KICK and reaches the far side; the eye returns to the player');
 
+  await tap(...eye); await eyeOn(true); await painted();     // the minimap touch area appears with look mode
   const map = await p.$eval('#camera-map', (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width * 0.96, r.top + r.height * 0.51]; });
-  await tap(...map); await visibleHome(true);
+  await tap(...map);
   assert.equal((await state()).opponentVisible, true, 'tapping the minimap jumps directly to the far side');
   // Reproduce the screenshot: look toward the near bank so the tower's far ring sits above the old sky cutoff.
   await tap(...await p.$eval('#camera-map', (e) => {
@@ -229,29 +239,34 @@ try {
   assert.ok(towerPixels.gold > 2, 'the physical upper ring is actually painted, not cut off by scenery');
   if (process.env.SS_CAMERA_SHOT) await p.screenshot({ path: process.env.SS_CAMERA_SHOT });
   console.log('OK: panning toward the near bank keeps the full tower ring on the playing field');
-  // Check that a normal movement gesture resumes follow instead of opening the camera.
+  // Look mode ends by itself when you leave it with the eye; the stick works the same in both modes.
+  await tap(...eye); await eyeOn(false);
   await touch('touchStart', [[...stick, 1]]);
   await touch('touchMove', [[stick[0] + 65, stick[1], 1]]); // finger can leave the pad after it starts on it
-  await visibleHome(false);
   assert.ok((await state()).input[0] > 0.9, 'stick still controls the player outside its pad after capture');
   assert.deepEqual(await center('#joystick'), stick);
   await touch('touchEnd');
   assert.deepEqual((await state()).input, [0, 0, false]);
-  console.log('OK: left-center and right drags pan; only the fixed stick moves the player');
+  console.log('OK: with the eye on, drags pan; only the fixed stick moves the player');
 
   await p.setViewport({ width: 1280, height: 720, isMobile: false, hasTouch: false });
   await playing(); await painted();
   const desktop = await state();
-  // Right drag on the left side works on desktop, too.
+  // A drag with the eye off does nothing on desktop either; with the eye on, a normal left drag looks around.
   await p.mouse.move(575, 350); await p.mouse.down({ button: 'right' });
   await p.mouse.move(245, 350, { steps: 7 }); await p.mouse.up({ button: 'right' });
-  await visibleHome(true); await painted();
+  await p.mouse.move(575, 350); await p.mouse.down();
+  await p.mouse.move(245, 350, { steps: 7 }); await p.mouse.up(); await painted();
+  assert.ok(Math.abs((await state()).cam - desktop.cam) < 0.01, 'dragging does not pan while the eye is off');
+  await p.keyboard.press('v'); await eyeOn(true);
+  await p.mouse.move(575, 350); await p.mouse.down();
+  await p.mouse.move(245, 350, { steps: 7 }); await p.mouse.up(); await painted();
   const mousePan = await state();
-  assert.ok(mousePan.cam > desktop.cam + 3, `right drag pans from ${desktop.cam} to ${mousePan.cam}`);
+  assert.ok(mousePan.cam > desktop.cam + 3, `drag pans from ${desktop.cam} to ${mousePan.cam}`);
   assert.deepEqual(mousePan.input, [0, 0, false]);
   assert.deepEqual(mousePan.me, desktop.me);
-  await p.keyboard.press('c'); await visibleHome(false);
-  console.log('OK: desktop right drag never moves the character, and C recenters');
+  await p.keyboard.press('c'); await eyeOn(false);
+  console.log('OK: desktop: drag only looks around with the eye on (V); it never moves the character; C comes back');
 
   // Exercise both a missing countdown and the older server format that announced no plan.
   for (const gap of ['all', 'legacy']) {

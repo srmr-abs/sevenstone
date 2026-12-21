@@ -1,5 +1,5 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
-import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity } from '../shared/constants.js';
+import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity, validBuildTime } from '../shared/constants.js';
 import { botThink, planSoloBots } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 import { aimFromInput, assistedKick, kickSpeed } from '../shared/frisbee.js';
@@ -14,7 +14,7 @@ const BOT_NAMES = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal'
 const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
 
 export class Room {
-  constructor(code, { frisbeeCount, max } = {}) {
+  constructor(code, { frisbeeCount, max, buildTime } = {}) {
     this.code = code;
     this.players = new Map();       // lower-case name -> player
     this.banned = new Set();        // lower-case names the host removed from this room
@@ -23,6 +23,7 @@ export class Room {
     this.round = 0;
     this.firstStriker = null;
     this.frisbeeCount = this.matchFrisbees = validFrisbeeCount(frisbeeCount) ? frisbeeCount : C.FRISBEES_DEFAULT;
+    this.buildTime = this.matchBuildTime = validBuildTime(buildTime) ? buildTime : C.BUILD_TIME_DEFAULT;   // seconds to place one stone (0 = instant); the match keeps the value it started with
     this.maxTeam = validTeamCapacity(max) ? max : C.MAX_TEAM;
     this.roles = { red: 'striker', blue: 'defender' };
     this.results = [];
@@ -77,14 +78,14 @@ export class Room {
     const pl = [...this.players.values()].filter((p) => p.inLobby).map((p) => ({
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
     }));
-    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount };
+    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount, buildTime: this.buildTime };
   }
   sendLobby() {
     const m = JSON.stringify(this.lobbyMsg());
     for (const p of this.players.values()) if (p.inLobby && p.ws && p.ws.readyState === 1) p.ws.send(m);
   }
 
-  settingsMsg() { return { t: 'settings', frisbeeCount: this.frisbeeCount, matchFrisbees: this.matchFrisbees }; }
+  settingsMsg() { return { t: 'settings', frisbeeCount: this.frisbeeCount, matchFrisbees: this.matchFrisbees, buildTime: this.buildTime, matchBuildTime: this.matchBuildTime }; }
 
   setFrisbeeCount(p, count) {
     const error = (msg) => this.send(p, { t: 'error', field: 'frisbeeCount', msg });
@@ -93,6 +94,15 @@ export class Room {
       return error(`Choose a frisbee count from ${C.FRISBEES_MIN} to ${C.FRISBEES_MAX}`);
     }
     this.frisbeeCount = count;
+    if (this.phase === 'lobby') this.sendLobby();
+    else this.broadcast(this.settingsMsg());
+  }
+
+  setBuildTime(p, seconds) {
+    const error = (msg) => this.send(p, { t: 'error', field: 'buildTime', msg });
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the tower building time');
+    if (!validBuildTime(seconds)) return error('Choose one of the listed building times');
+    this.buildTime = seconds;
     if (this.phase === 'lobby') this.sendLobby();
     else this.broadcast(this.settingsMsg());
   }
@@ -188,7 +198,7 @@ export class Room {
   }
 
   startMatch() {
-    this.matchFrisbees = this.frisbeeCount;
+    this.matchFrisbees = this.frisbeeCount; this.matchBuildTime = this.buildTime;
     this.round = 0; this.results = []; this.final = null;
     this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
     this.nextRound();
@@ -211,19 +221,6 @@ export class Room {
     }
   }
 
-  // The host starts the next match straight from the results screen. Everyone still connected keeps their seat.
-  rematch(p) {
-    if (this.phase !== 'final' || this.solo || this.practice || !p.admin) return;
-    const stay = [...this.players.values()].filter((q) => q.bot || q.connected);
-    const count = (t) => stay.filter((q) => q.team === t).length;
-    if (Math.min(count(RED), count(BLUE)) < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player. Go back to the lobby to rebalance.` });
-    for (const q of [...this.players.values()]) {
-      if (!q.bot && !q.connected) this.players.delete(q.name.toLowerCase());
-      else q.inLobby = true;
-    }
-    this.startMatch();
-  }
-
   // ------------------------------------------------------------------ rounds
   nextRound() {
     this.round++;
@@ -238,7 +235,7 @@ export class Room {
     if (this.practice) { this.introMsg = null; this.beginCountdown(); return; }
     this.phase = 'intro'; this.phaseT = C.INTRO;
     const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
-    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
+    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, matchBuildTime: this.matchBuildTime, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
     this.broadcast(this.introMsg);
   }
 
@@ -536,7 +533,7 @@ export class Room {
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
   }
   defenderNudge(p) {
-    const f = this.nearestFrisbee(p, C.KICK_REACH);
+    const f = this.nearestFrisbee(p, C.NUDGE_REACH);
     if (!f) return;
     // Stick held: push that way. Otherwise push the disc straight away from you.
     const away = hyp(f.x - p.x, f.y - p.y) > 0.05 ? Math.atan2(f.y - p.y, f.x - p.x) : p.face;
@@ -631,7 +628,9 @@ export class Room {
       if (p.lock) { j = this.lockJob(p); if (!j) { p.lock = null; p.prog = 0; p.needRel = true; } }     // impossible now: stop, press again
       if (!j) j = this.jobFor(p);
       p.job = j.job;
-      const hold = j.job === JOB.thaw || j.job === JOB.place || j.job === JOB.takeoff;
+      // Placing is one tap (as fast as picking up) unless the host chose a building time; then it is a timed job like thawing.
+      const instantPlace = j.job === JOB.place && this.matchBuildTime <= 0;
+      const hold = !instantPlace && (j.job === JOB.thaw || j.job === JOB.place || j.job === JOB.takeoff);
       // a frozen friend AND a stone are both in reach: a quick TAP drops / picks up the stone, a HOLD (0.22 s+) thaws the friend
       const alt = j.job === JOB.thaw && !p.lock ? this.altFor(p) : null;
       p.alt = alt ? alt.job : 0;
@@ -640,11 +639,12 @@ export class Room {
       if (p.lock && !act) { /* finger lifted a moment ago: wait */ }
       else if (p.lock) {
         if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.frozenBy = null; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name, p.name); } }
-        else if (j.job === JOB.place) { p.prog += dt / C.PLACE; if (p.prog >= 1) places.push(p); }
+        else if (j.job === JOB.place) { p.prog += dt / this.matchBuildTime; if (p.prog >= 1) places.push(p); }
         else if (j.job === JOB.takeoff) { p.prog += dt / C.TAKEOFF; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; if (T.stones.length) { p.carry = T.stones.pop(); this.ev('takeoff', 0, 0, p.carry, p.name); } } }
       } else {
         p.prog = 0;
-        if ((j.job === JOB.pickup || j.job === JOB.drop) && p.edgeT > 0) {
+        if (instantPlace && p.edgeT > 0) { p.edgeT = 0; places.push(p); }          // one press = one stone on the tower
+        else if ((j.job === JOB.pickup || j.job === JOB.drop) && p.edgeT > 0) {
           p.edgeT = 0; p.needRel = act;                  // one press = one pick up / drop
           if (j.job === JOB.pickup) { w.stones.splice(w.stones.indexOf(j.stone), 1); p.carry = j.stone.n; p.needRel = false; this.ev('pickup', p.x, p.y, j.stone.n, p.name); }   // thumb still down? walking into the ring and holding places it
           else this.doDrop(p);

@@ -13,7 +13,8 @@ export const C = {
   MIN_TEAM: 1, MIN_TEAM_CAPACITY: 2, MAX_TEAM: 6, SOLO_TEAM_SIZE: 4,
   // ---- timings from doc ----
   FREEZE: 8, THAW: 1.5, SHIELD: 5, SHIELD_FLICKER: 1,
-  PLACE: 1.0, TAKEOFF: 0.7, WRONG_FALL: 10, FINAL_STAND: 4, STUCK: 3,
+  BUILD_TIMES: [0, 0.5, 1, 2], BUILD_TIME_DEFAULT: 0,   // seconds to place one stone on the tower (a host setting). 0 = instant, one tap, as fast as picking up
+  TAKEOFF: 0.7, WRONG_FALL: 10, FINAL_STAND: 4, STUCK: 3,
   // ---- points ----
   P_STONE: 10, P_TIME_PER: 4 /* +1 per 4s left */, P_FREEZE: 5, P_TOWER: 10, P_TOTAL_FREEZE: 30,
   // ---- world (centre of tower = 0,0; +y is towards the camera) ----
@@ -27,7 +28,7 @@ export const C = {
   // ---- frisbee ----
   FRISBEES_DEFAULT: 2, FRISBEES_MIN: 1, FRISBEES_MAX: 6,
   FR_R: 0.3, KICK_MIN: 5.6, KICK_MAX: 14, CHARGE_T: 0.8, FRICTION: 3.0, FAST: 3.0, STRIKER_KICK: 10.5, KICK_REACH: 1.8,
-  NUDGE_SPEED: 2.4,      // Defender NUDGE: a short, harmless push (about one unit) for lining a frisbee up
+  NUDGE_SPEED: 2.8, NUDGE_REACH: 2.4,   // Defender NUDGE: a short, harmless push (about 1.3 units, always below the dangerous speed FAST) for lining a frisbee up; it reaches a little further than KICK so a thumb never has to be exact
   ALT_TAP: 0.22,         // a press shorter than this is a TAP; longer is a HOLD (pick up vs thaw, drop vs thaw)
   KICKABLE_SPEED: 2.5,   // below this speed a frisbee can be kicked again
   HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker
@@ -41,6 +42,7 @@ export const C = {
   TICK: 60, SEND_EVERY: 2,
 };
 export const validFrisbeeCount = (count) => Number.isInteger(count) && count >= C.FRISBEES_MIN && count <= C.FRISBEES_MAX;
+export const validBuildTime = (t) => C.BUILD_TIMES.includes(t);
 export const validTeamCapacity = (max) => Number.isInteger(max) && max >= C.MIN_TEAM_CAPACITY && max <= C.MAX_TEAM;
 export const JOB = { none: 0, pickup: 1, drop: 2, place: 3, takeoff: 4, thaw: 5 };
 export const FRISBEE_HIT_R = C.HIT_R + 0.8 * C.FR_R; // world-space radius around the disc, tested against the Striker's feet

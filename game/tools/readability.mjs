@@ -18,7 +18,7 @@ const open = async (path = '/', desktop = false) => {
 };
 const stage = (p, props) => p.evaluate((m) => window.__S.ws.send(JSON.stringify({ t: 'dbg', ...m })), props);
 const readout = (p, text) => p.waitForFunction((text) => !document.querySelector('#readout').hidden && document.querySelector('#readout-message').textContent.includes(text), { timeout: 4500 }, text);
-const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png` });
+const shot = async (p, name) => { await p.bringToFront(); return p.screenshot({ path: `${out}/${name}.png` }) };
 try {
   const s = await open('/?dev');
   console.log('Opening a test match');
@@ -43,6 +43,8 @@ try {
   await s.bringToFront();
   for (let i = 0; i < 2; i++) await s.click('#btn-bot'); // one extra Striker prevents the test hit from ending the round
   await s.waitForFunction(() => window.__S.lobby.players.length === 4);
+  await s.evaluate(() => window.__S.ws.send(JSON.stringify({ t: 'buildTime', seconds: 1 })));   // the staged builder pose is shown while a timed placing runs
+  await s.waitForFunction(() => window.__S.lobby.buildTime === 1);
   await s.click('#btn-start');
   await Promise.all([s, d].map((p) => p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000, polling: 80 })));
   await Promise.all([s, d].map((p) => p.evaluate(async () => { const { setMuted } = await import('/js/sfx.js'); setMuted(true); document.body.classList.remove('dev'); })));
@@ -60,6 +62,7 @@ try {
       return g;
     };
   })));
+  await s.waitForFunction(() => window.reviewView, { polling: 100 });
   const ally = await s.evaluate(() => window.reviewView.players.find((p) => p.tm === window.__S.team && p.n !== window.__S.you).n);
   await stage(s, { op: 'pos', x: -16, y: 8 });
   await stage(s, { op: 'pos', name: ally, x: -16, y: 8.35 });
