@@ -27,6 +27,8 @@ export const C = {
   // ---- frisbee ----
   FRISBEES_DEFAULT: 2, FRISBEES_MIN: 1, FRISBEES_MAX: 6,
   FR_R: 0.3, KICK_MIN: 5.6, KICK_MAX: 14, CHARGE_T: 0.8, FRICTION: 3.0, FAST: 3.0, STRIKER_KICK: 10.5, KICK_REACH: 1.8,
+  NUDGE_SPEED: 2.4,      // Defender NUDGE: a short, harmless push (about one unit) for lining a frisbee up
+  ALT_TAP: 0.22,         // a press shorter than this is a TAP; longer is a HOLD (pick up vs thaw, drop vs thaw)
   KICKABLE_SPEED: 2.5,   // below this speed a frisbee can be kicked again
   HIT_R: 0.7,             // base radius for dangerous frisbee contact with a Striker
   BOUNCE: 0.86,

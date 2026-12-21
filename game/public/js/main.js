@@ -5,7 +5,7 @@ import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } fro
 import { Input, initInput, setStageScale } from './input.js';
 import { sfx, unlock, setMuted, isMuted } from './sfx.js';
 import { kickTarget, roundGuide } from './readability.js';
-import { initCamera } from './camera.js';
+import { initCamera, ZOOMS } from './camera.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -18,7 +18,7 @@ if (params.has('dev')) document.body.classList.add('dev');
 const S = {
   ws: null, you: null, code: null, admin: false, team: null, lobby: null,
   snaps: [], ph: '', intro: null, final: null, lastEv: -1, started: false, flyDur: {}, screen: '',
-  prevCount: 0, pendingName: '', reconnect: 0, solo: false, practice: null, cf: {}, coachI: -1, coachDone: false,
+  prevCount: 0, pendingName: '', reconnect: 0, resumeTries: 0, solo: false, practice: null, cf: {}, coachI: -1, coachDone: false,
 };
 const R = new Renderer(cv, $('#over'));
 const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
@@ -40,6 +40,28 @@ function saveHomeSettings(changes) {
 const ADJ = ['Frosty', 'Snowy', 'Icy', 'Chilly', 'Polar', 'Arctic', 'Glacier', 'Frozen', 'Misty', 'Sparkly', 'Cozy', 'Brave'];
 const ANI = ['Fox', 'Otter', 'Penguin', 'Yeti', 'Wolf', 'Owl', 'Seal', 'Hare', 'Bear', 'Lynx', 'Walrus', 'Husky'];
 const randomName = () => ADJ[(Math.random() * ADJ.length) | 0] + ANI[(Math.random() * ANI.length) | 0];
+// One player name for the whole app: chosen once, kept for this browser tab's session, shown on every screen that needs it.
+// (Per tab, so two tabs on one computer can play against each other with different names.)
+const NAME_OK = /^[\p{L}\p{N}_ \-.]+$/u;
+const cleanName = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
+let playerName = '';
+try { const saved = cleanName(sessionStorage.getItem('ss_name')); if (saved && NAME_OK.test(saved)) playerName = saved; } catch { /* storage may be unavailable */ }
+if (!playerName) playerName = randomName();
+function savePlayerName(name) {
+  playerName = name;
+  try { sessionStorage.setItem('ss_name', name); } catch { /* the name still works for this visit */ }
+  for (const id of ['#in-create-name', '#in-join-name']) $(id).value = name;
+}
+// Room codes: ICE-1234. Joiners may type just the digits.
+const normCode = (v) => {
+  const raw = String(v ?? '').trim().toUpperCase(), m = /^(?:ICE)?(\d{4})$/.exec(raw.replace(/[^A-Z0-9]/g, ''));
+  return m ? 'ICE-' + m[1] : raw;
+};
+const FRIENDLY = {
+  'User already exists': 'That name is already taken in this room. Tap the pencil and pick another name.',
+  'Wrong game code': 'No room has that code. Check the 4 digits (ICE-1234).',
+  'Game already started': 'That match has already started. Ask the host to start a new one.',
+};
 const mmss = (t) => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -105,7 +127,7 @@ function onMsg(m) {
     case 'joined':
       finishSoloStart();
       S.you = m.you; S.code = m.code ?? null; S.admin = m.admin; S.team = m.team; S.solo = !!m.soloId;
-      S.resuming = false; S.ph = m.phase === 'lobby' ? 'lobby' : '';
+      S.resuming = false; S.resumeTries = 0; S.ph = m.phase === 'lobby' ? 'lobby' : '';
       openingShot = null; expectOpening = m.phase === 'countdown';
       R.reactions.clear();
       setPractice(m.practice || null);
@@ -115,6 +137,7 @@ function onMsg(m) {
     case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') show('s-lobby'); renderLobby(); break;
     case 'error': onError(m); break;
+    case 'kicked': goHome(); toast('The host removed you from the room'); break;
     case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; if (gamePanel === settings) paintSettings(); break;
     case 'intro':
       S.intro = m; S.matchFrisbees = m.matchFrisbees; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
@@ -139,11 +162,18 @@ function onMsg(m) {
 function onError(m) {
   if (m.field === 'solo') return finishSoloStart(m.msg);
   if (S.resuming) {
-    const solo = S.resuming === 'solo'; S.resuming = false;
-    if (solo) { goHome(); toast(m.msg); }
-    else { sessionStorage.removeItem('ss_sess'); S.you = null; }
+    const solo = S.resuming === 'solo';
+    // Right after a dropped connection the server may still hold the old socket for a second or two: try again before giving up.
+    if (!solo && m.msg === 'User already exists' && S.resumeTries < 6) {
+      S.resumeTries++;
+      const sess = JSON.parse(sessionStorage.getItem('ss_sess') || 'null');
+      if (sess) { setTimeout(() => { if (S.resuming) send({ t: 'join', name: sess.name, code: sess.code }); }, 1200); return; }
+    }
+    S.resuming = false; S.resumeTries = 0;
+    goHome(); toast(solo ? m.msg : `Could not rejoin your room: ${FRIENDLY[m.msg] ?? m.msg}`);
     return;
   }
+  m = { ...m, msg: FRIENDLY[m.msg] ?? m.msg };
   if ((m.field === 'frisbeeCount' || m.field === 'teamLimits') && gamePanel === settings) {
     const status = $('#match-settings-error'); status.textContent = m.msg; status.hidden = false;
   } else if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
@@ -158,6 +188,8 @@ function onSnap(m) {
   if (!S.you || S.ph === 'final' || S.ph === 'lobby') return;       // not in a game any more (e.g. just pressed Leave): ignore late snapshots
   const prevAt = S.snaps.length ? S.snaps[S.snaps.length - 1].at : now - 33;
   m.at = now;
+  const mine = m.p.find((p) => p.n === S.you);
+  if (mine && mine.tm !== S.team) S.team = mine.tm;     // team and role text always come from the server's own list
   S.snaps.push(m); if (S.snaps.length > 6) S.snaps.shift();
   syncMe(m, Math.max(0.01, Math.min(0.2, (now - prevAt) / 1000)));
   if (S.lastEv < 0) S.lastEv = (m.ev.length ? m.ev[m.ev.length - 1].id : 0);
@@ -219,6 +251,7 @@ function onEvent(e, m) {
   if (S.practice) practiceEvent(e, m);
   switch (e.k) {
     case 'kick': sfx.kick(e); break;
+    case 'nudge': sfx.kick(e); break;
     case 'freeze':
       R.burst(e.x, e.y, 18); sfx.freeze(e);
       if (e.name === S.you) R.confirmHit(e.x, e.y);
@@ -354,23 +387,48 @@ function updateHud(V) {
       } else if (wx.st === 'cleared') b.innerHTML = `<div class="bn-clear"><span class="s">⛅</span>WEATHER CLEARED</div>`;
     }
   }
+  // role badge: team colour + role + what to do, always on screen
+  const me = V.me, role = me ? V.roles[me.tm] : null, badge = $('#role-badge');
+  badge.hidden = !(me && role);
+  document.body.dataset.role = role || '';
+  if (me && role) {
+    badge.dataset.team = me.tm;
+    $('#rb-chip').src = `/assets/icons/chip_${me.tm}.png`;
+    setText('#rb-team', me.tm === 'red' ? 'RED TEAM' : 'BLUE TEAM');
+    setText('#rb-role', role === 'striker' ? 'STRIKER' : 'DEFENDER');
+    setText('#rb-job', role === 'striker' ? 'Builds the tower' : 'Freezes Strikers');
+  }
   // action button label
-  const me = V.me, role = me ? V.roles[me.tm] : null;
-  const ab = $('#btn-action'), kb = $('#btn-kick'), lab = $('#act-label');
-  ab.classList.toggle('off', role !== 'striker' || (me && me.fz > 0));
+  const ab = $('#btn-action'), nb = $('#btn-nudge'), kb = $('#btn-kick'), lab = $('#act-label');
+  ab.classList.toggle('off', me && me.fz > 0);
   let txt = '';
   if (role === 'striker' && me && me.fz <= 0 && V.ph === 'playing') {
-    txt = ['', 'PICK UP', 'DROP', 'HOLD 1s: PLACE', 'HOLD 0.7s: TAKE OFF', 'HOLD 1.5s: THAW'][me.j] || '';
-    if (!txt && !me.c && hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK && V.tower.s.length > 0 && !V.tower.wb) txt = 'TOWER IS CORRECT';     // why TAKE OFF is not offered
-    else if (!txt && Input.act) txt = 'NOTHING NEAR';
+    txt = ['', 'PICK UP', 'DROP', 'TAP: PLACE', 'TAP: TAKE OFF', 'TAP: THAW'][me.j] || '';
+    if (me.al) txt = `TAP: ${me.al === 1 ? 'PICK UP' : 'DROP'}\nHOLD: THAW`;          // a frozen friend and a stone are both in reach
+    else if (!txt && !me.c && hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK && V.tower.s.length > 0 && !V.tower.wb) txt = 'TOWER IS CORRECT';     // why TAKE OFF is not offered
+    else if (!txt && Input.held) txt = 'NOTHING NEAR';
   }
-  const holdJob = role === 'striker' && me && me.j >= 3 && me.j <= 5;                    // place / take off / thaw need a HOLD
-  if (Input.act && !S.actWas) S.actT = performance.now();
-  if (!Input.act && S.actWas && holdJob && me.pr < 0.05 && performance.now() - S.actT < 450) { S.keepUntil = performance.now() + 1400; sfx.deny(); }   // tapped, but it needs holding
-  S.actWas = Input.act;
-  if (S.keepUntil > performance.now() && holdJob) txt = 'KEEP HOLDING!';
+  // Place / take off / thaw are timed jobs. A quick tap starts them and the game keeps "holding" until they finish.
+  const now = performance.now(), holdJob = role === 'striker' && me && me.j >= 3 && me.j <= 5 && !me.al && V.ph === 'playing';
+  if (Input.held && !S.heldWas) { S.actT = now; if (Input.latch) { endLatch(); S.skipRelease = true; } }     // a new press cancels an auto-hold
+  if (!Input.held && S.heldWas) {
+    if (!S.skipRelease && holdJob && me.fz <= 0 && me.pr < 0.05 && now - S.actT < 450) startLatch(now);
+    S.skipRelease = false;
+  }
+  S.heldWas = Input.held;
+  if (Input.latch) {
+    if (me && me.pr > 0) S.latchSeen = true;
+    if (!me || me.fz > 0 || V.ph !== 'playing' || now - S.latchT > 4000 || (S.latchSeen ? me.pr === 0 : now - S.latchT > 800)) endLatch();
+  }
+  if (Input.latch && holdJob) txt = 'WORKING… (tap again to stop)';
   if (S.lblLast !== txt) { S.lblLast = txt; lab.textContent = txt; lab.classList.toggle('show', !!txt); }
+  const pr = me ? me.pr : 0, ringOn = pr > 0 && V.ph === 'playing';
+  if (S.prLast !== pr || S.proLast !== ringOn) {
+    S.prLast = pr; S.proLast = ringOn;
+    for (const b of [ab, nb]) { b.style.setProperty('--pr', pr); b.style.setProperty('--pro', ringOn ? 1 : 0); }
+  }
   ab.classList.toggle('hot', !!(me && me.j > 0 && me.pr === 0 && V.ph === 'playing'));
+  nb.classList.toggle('hot', role === 'defender' && V.kick.inReach && V.ph === 'playing');
   kb.classList.toggle('off', me && me.fz > 0);
   // KICK button: say what it does, and glow when a frisbee is close enough to kick
   const canKick = V.kick.inReach;
@@ -380,6 +438,8 @@ function updateHud(V) {
   kb.classList.toggle('hot', canKick && !Input.kick);
   S.canKick = canKick;
 }
+function startLatch(now) { Input.latch = true; S.latchT = now; S.latchSeen = false; Input.refresh?.(); }
+function endLatch() { if (!Input.latch) return; Input.latch = false; Input.refresh?.(); }
 
 // ------------------------------------------------------------------ sound that reacts to the game (music mood, steps, charge tone, danger beeps ...)
 const A = { mode: '', amb: null, stride: 0.85, footPos: null, sec: -1, dang: 0 };
@@ -417,11 +477,11 @@ let hintT = 0;
 function showHint(html, ms) { const h = $('#hint'); h.innerHTML = html; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), ms); }
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('nottouch', !isTouch);
-$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action &nbsp;·&nbsp; <b>K</b> kick (Defender: hold K + W A S D to aim)';
+$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action / nudge &nbsp;·&nbsp; <b>K</b> kick: hold, aim with <b>W A S D</b> or <b>← →</b>, release &nbsp;·&nbsp; <b>Z</b> zoom &nbsp;·&nbsp; <b>C</b> recenter';
 function roleHint(m) {
   const role = myRole(m);
-  if (role === 'striker') showHint('Stack <b>7 → 1</b> · Dodge double-arrow frisbees', 5000);
-  else if (role === 'defender') showHint(`Aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or arrows'}</b> · Stay outside the circle`, 5000);
+  if (role === 'striker') showHint('You are a <b>STRIKER</b> · build the tower: stack <b>7 → 1</b> · dodge double-arrow frisbees', 6000);
+  else if (role === 'defender') showHint(`You are a <b>DEFENDER</b> · freeze Strikers · aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or ← →'}</b> · stay outside the circle`, 6000);
 }
 const settingsButtons = [$('#tb-settings'), $('#btn-match-settings'), $('#btn-home-settings')];
 const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
@@ -531,6 +591,37 @@ fsBtn.onclick = async () => {
     else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
   } catch { toast('Full screen is not available'); }
 };
+// Touch overlay: on by default for touch screens, off for keyboard players. Either can be changed in Settings.
+const touchBtn = $('#tb-touch');
+let touchPref = null;
+try { touchPref = localStorage.getItem('ss_touch'); } catch { /* storage may be unavailable */ }
+const touchOn = () => (touchPref ? touchPref === 'on' : isTouch);
+function paintTouch() {
+  document.body.classList.toggle('hide-touch', !touchOn());
+  touchBtn.setAttribute('aria-pressed', String(touchOn()));
+  setText('#tb-touch-state', touchOn() ? 'On' : 'Off');
+}
+touchBtn.onclick = () => {
+  touchPref = touchOn() ? 'off' : 'on';
+  try { localStorage.setItem('ss_touch', touchPref); } catch { /* ignore */ }
+  sfx.click(); paintTouch();
+};
+paintTouch();
+const zoomBtn = $('#tb-zoom');
+const ZOOM_NAMES = ['Normal view', 'Wide view', 'Widest view'];
+function paintZoom() {
+  const i = camera.zoomIndex;
+  zoomBtn.dataset.view = ZOOM_NAMES[i];
+  zoomBtn.title = `${ZOOM_NAMES[i]} · tap to zoom ${i === ZOOMS.length - 1 ? 'back in' : 'out'} (Z)`;
+  zoomBtn.setAttribute('aria-label', zoomBtn.title);
+  zoomBtn.classList.toggle('on', i > 0);
+}
+function cycleZoom() { camera.cycleZoom(); paintZoom(); sfx.click(); toast(ZOOM_NAMES[camera.zoomIndex]); $('#toast span').style.background = '#1f5f9a'; }
+zoomBtn.onclick = cycleZoom;
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'z' || e.target?.tagName === 'INPUT' || gamePanel || S.screen !== 'game' || e.ctrlKey || e.metaKey) return;
+  cycleZoom();
+});
 const settingsLeave = $('#tb-leave');
 function exitGame() {
   clearTimeout(reconnectTimer);
@@ -565,7 +656,8 @@ addEventListener('keydown', (e) => {
   if (!gamePanel) return;
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
+    if (gamePanel === trainBox) setGamePanel(null, $('#btn-train'));
+    else if (gamePanel === controls) setGamePanel(settings, $('#tb-help'));
     else if (gamePanel === leave) cancelLeave();
     else resumeGame();
   } else if (e.key === 'Tab') {
@@ -596,18 +688,22 @@ const STEPS = {
     { t: () => `Walk to stone <b>7</b> (the number is on it). ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7) || V.stones.some((s) => s.n === 7 && hyp(s.x - me.x, s.y - me.y) < C.REACH),
       at: (V) => V.stones.find((s) => s.n === 7) },
-    { t: () => `Press <b>ACTION</b> to pick it up.${touchOrKey('', ' (<b>Space</b>)')}`,
+    { t: () => `<b>Tap ACTION</b> to pick it up.${touchOrKey('', ' (<b>Space</b>)')} Tap again, away from the tower, to drop a stone.`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7), at: (V) => V.stones.find((s) => s.n === 7) },
-    { t: () => 'Carry it into the <b>gold ring</b>, then <b>HOLD ACTION</b> for 1 second to put it on the tower.',
+    { t: () => 'Carry it into the <b>gold ring</b>, then <b>tap ACTION</b>. A ring fills for 1 second while it is placed on the tower.',
       ok: (V) => V.tower.s.includes(7), at: () => ({ x: 0, y: 0, lift: 90 }) },
-    { t: () => 'Now stone <b>6</b>. The tower goes <b>7 → 1</b>. Dodge frisbees with a <b>red glow</b>: they freeze you.',
+    { t: () => 'Now stone <b>6</b>. The tower goes <b>7 → 1</b>. Dodge frisbees with a <b>red glow</b>: they freeze you. They bounce off walls, rocks and bushes.',
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
+    { t: () => 'Your teammate just turned to ice! Stand next to them and <b>hold ACTION</b> (or tap it) to <b>thaw</b> them. A stone nearby? <b>Tap</b> = stone, <b>hold</b> = thaw.',
+      ok: () => S.cf.thawed || S.cf.mateFree, at: (V, me) => V.players.find((p) => p.tm === me.tm && p !== me && p.fz > 0) },
   ],
   defender: [
     { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
-      ok: (V, me) => S.cf.kicked || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
+      ok: (V, me) => S.cf.kicked || S.cf.nudged || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
-    { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b> and press <b>W A S D</b> to aim.')}`,
+    { t: () => `Line it up: press <b>NUDGE</b> ${touchOrKey('', '(<b>N</b>) ')}to push it a short, safe step. Hold the stick to choose the direction. It works even when a disc is stuck in a corner.`,
+      ok: () => S.cf.kicked || S.cf.nudged, at: (V, me) => nearest(V.frisbees, me) },
+    { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b>, aim with <b>W A S D</b> or turn smoothly with <b>← →</b>.')}`,
       ok: (V, me) => S.cf.kicked || Input.kick || me.kh === 1, at: practiceTarget },
     { t: () => '<b>LET GO</b> to kick. The longer you hold, the harder the kick.',
       ok: () => S.cf.kicked, at: practiceTarget },
@@ -623,12 +719,15 @@ function practiceTarget(V, me) {
 function nearest(list, me) { let b = null, bd = 1e9; for (const o of list) { const d = hyp(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; b = o; } } return b; }
 function setPractice(role) {
   S.practice = role; document.body.classList.toggle('practice', !!role);
-  S.cf = { kicked: false, froze: false }; S.coachDone = false; S.coachI = -1;
+  S.cf = { kicked: false, froze: false, nudged: false, thawed: false, mateFree: false }; S.coachDone = false; S.coachI = -1;
   $('#coach').classList.remove('show'); $('#pr-box').classList.remove('on'); R.setTarget(null);
 }
-function coachStart() { S.cf = { kicked: false, froze: false }; S.coachDone = false; S.coachI = -1; $('#hint').classList.remove('show'); }
+function coachStart() { S.cf = { kicked: false, froze: false, nudged: false, thawed: false, mateFree: false }; S.coachDone = false; S.coachI = -1; $('#hint').classList.remove('show'); }
 function practiceEvent(e, m) {
   if (e.k === 'kick' && e.name === S.you) S.cf.kicked = true;
+  if (e.k === 'nudge' && e.name === S.you) S.cf.nudged = true;
+  if (e.k === 'thaw' && e.by === S.you) S.cf.thawed = true;
+  if (e.k === 'unfreeze' && e.name !== S.you) S.cf.mateFree = true;
   if (e.k === 'freeze') {
     if (e.name === S.you) showHint('<b>You are frozen!</b> Wait 8 seconds, or let your friend stand next to you and thaw you.<br>After a thaw you get a <b>5 second shield</b>.', 6000);
     else if (myRole(m) === 'defender') S.cf.froze = true;
@@ -642,7 +741,7 @@ function coachTick(V) {
   let i = steps.findIndex((s) => !s.ok(V, V.me));
   if (i < 0) {                                              // everything done: show the finish box once
     box.classList.add('show', 'ok'); box.querySelector('.cs').textContent = 'DONE!'; box.querySelector('.ct').innerHTML = 'You know the basics. Keep playing or try the other role.'; R.setTarget(null);
-    if (!S.coachDone) { S.coachDone = true; sfx.win(); setTimeout(() => practiceBox('goal'), 900); }
+    if (!S.coachDone) { S.coachDone = true; markTrained(); sfx.win(); setTimeout(() => practiceBox('goal'), 900); }
     return;
   }
   box.classList.remove('ok');
@@ -666,24 +765,43 @@ function practiceBox(kind, m) {
 }
 function practiceEnd(m) { R.setTarget(null); $('#coach').classList.remove('show'); setTimeout(() => practiceBox(m.reason === 'built' ? 'built' : m.reason === 'freeze' ? 'freeze' : 'over', m), 700); }
 function startPractice(role) {
-  const name = S.you;
+  const name = S.you || playerName;
   if (S.you) send({ t: 'leave' });
   S.you = null; S.snaps = []; S.ph = '';
   send({ t: 'practice', role, name });
 }
+// Training: a short coached lesson for each role. The card says "Start here" until a lesson has been finished.
+function markTrained() { try { localStorage.setItem('ss_trained', '1'); } catch { /* ignore */ } document.body.classList.remove('untrained'); }
+try { if (!localStorage.getItem('ss_trained')) document.body.classList.add('untrained'); } catch { document.body.classList.add('untrained'); }
+const trainBox = $('#train-box');
+$('#btn-train').onclick = () => { unlock(); sfx.click(); settingsTrigger = $('#btn-train'); setGamePanel(trainBox, $('#train-striker')); };
+$('#train-close').onclick = () => { sfx.click(); setGamePanel(null, $('#btn-train')); };
+for (const role of ['striker', 'defender']) $('#train-' + role).onclick = () => { unlock(); sfx.click(); setGamePanel(null); startPractice(role); };
 $('#pr-go').onclick = () => { sfx.click(); if ($('#pr-go').dataset.kind === 'goal') $('#pr-box').classList.remove('on'); else startPractice(S.practice); };
 $('#pr-other').onclick = () => { sfx.click(); startPractice($('#pr-other').dataset.role); };
 $('#pr-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
 
 // ------------------------------------------------------------------ menu screens
-function bindEdit(inputId) {
-  const inp = $('#' + inputId);
-  inp.parentElement.querySelector('.pencil[data-edit]').addEventListener('click', () => { sfx.click(); inp.readOnly = false; inp.focus(); inp.select(); });
-  inp.addEventListener('blur', () => { inp.readOnly = true; inp.value = inp.value.trim() || randomName(); });
+// The name box is plain text until you press its pencil. Only then does it get a cursor (and a phone keyboard).
+function bindEdit(inputId, errId) {
+  const inp = $('#' + inputId), field = inp.parentElement;
+  const finish = () => {
+    if (inp.readOnly) return;
+    inp.readOnly = true; field.classList.remove('editing');
+    const next = cleanName(inp.value);
+    if (next && !NAME_OK.test(next)) { $(errId).textContent = 'Use letters, numbers, spaces, _ - or . only'; inp.value = playerName; return; }
+    $(errId).textContent = '';
+    savePlayerName(next || playerName);
+  };
+  inp.parentElement.querySelector('.pencil[data-edit]').addEventListener('click', () => {
+    sfx.click(); $(errId).textContent = ''; field.classList.remove('err');
+    inp.readOnly = false; field.classList.add('editing'); inp.focus(); inp.select();
+  });
+  inp.addEventListener('blur', finish);
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); });
 }
-bindEdit('in-create-name'); bindEdit('in-join-name');
-$('#in-create-name').value = randomName(); $('#in-join-name').value = randomName();
+bindEdit('in-create-name', '#err-create'); bindEdit('in-join-name', '#err-join-name');
+savePlayerName(playerName);
 $('#in-join-code').addEventListener('input', () => { $('#err-join-code').textContent = ''; $('#in-join-code').parentElement.classList.remove('err'); });
 $('#in-join-name').addEventListener('input', () => { $('#err-join-name').textContent = ''; $('#in-join-name').parentElement.classList.remove('err'); });
 $('#btn-solo').onclick = () => {
@@ -693,10 +811,11 @@ $('#btn-solo').onclick = () => {
   soloStartTimer = setTimeout(() => finishSoloStart('No response from the game server. Please try again.'), 5000);
   if (S.ws?.readyState === WebSocket.OPEN && !S.resuming) sendSolo();
 };
-$('#btn-multi').onclick = () => { unlock(); sfx.click(); finishSoloStart(); show('s-create'); };
+$('#btn-multi').onclick = () => { unlock(); sfx.click(); finishSoloStart(); $('#in-create-name').value = playerName; show('s-create'); };
+$('#btn-created-back').onclick = () => { sfx.click(); show('s-create'); };
 $('#btn-mode-back').onclick = () => { sfx.click(); show('s-home'); };
 $('#btn-create').onclick = () => { unlock(); sfx.click(); $('#err-create').textContent = ''; send({ t: 'create', name: $('#in-create-name').value, min: C.MIN_TEAM, ...homeSettings }); };
-$('#btn-havecode').onclick = () => { unlock(); sfx.click(); show('s-join'); };
+$('#btn-havecode').onclick = () => { unlock(); sfx.click(); $('#in-join-name').value = playerName; show('s-join'); };
 $('#btn-join-back').onclick = () => { sfx.click(); show('s-create'); };
 async function copyCode(code, input) {
   let copied = false;
@@ -724,8 +843,9 @@ $('#btn-join-admin').onclick = () => { unlock(); sfx.click(); send({ t: 'join', 
 $('#btn-join').onclick = () => {
   unlock(); sfx.click();
   $('#err-join-name').textContent = ''; $('#err-join-code').textContent = '';
-  const code = $('#in-join-code').value.trim();
+  const code = normCode($('#in-join-code').value);
   if (!code) { $('#err-join-code').textContent = 'Enter the game code'; $('#in-join-code').parentElement.classList.add('err'); return; }
+  $('#in-join-code').value = code;
   send({ t: 'join', name: $('#in-join-name').value, code });
 };
 $('#in-join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-join').click(); });
@@ -736,13 +856,14 @@ $('#btn-next').onclick = () => {
   if (S.ws?.readyState !== WebSocket.OPEN) return;
   sfx.click(); send({ t: 'ready' }); setRecapReady(true);
 };
-$('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };
+$('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };       // solo: new match · multiplayer: back to the room lobby
+$('#btn-rematch').onclick = () => { sfx.click(); send({ t: 'rematch' }); };    // host: new match right now with everyone still here
 $('#btn-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
-if (params.get('code')) { $('#in-join-code').value = params.get('code').toUpperCase(); }
+if (params.get('code')) { $('#in-join-code').value = normCode(params.get('code')); }
 function goHome() {
-  sessionStorage.removeItem('ss_sess'); S.you = null; S.code = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; S.solo = false; S.resuming = false;
-  S.frisbeeCount = S.matchFrisbees = null; setPractice(null);
-  $('#in-create-name').value = randomName(); $('#in-join-name').value = randomName();
+  sessionStorage.removeItem('ss_sess'); S.you = null; S.code = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; S.solo = false; S.resuming = false; S.resumeTries = 0;
+  S.frisbeeCount = S.matchFrisbees = null; setPractice(null); endLatch();
+  savePlayerName(playerName);          // the name you chose stays; it is not re-rolled after leaving a room
   show('s-home');
 }
 
@@ -751,14 +872,18 @@ function renderLobby() {
   const L = S.lobby; if (!L) return;
   $('#lobby-code').textContent = L.code;
   $('#code-chip').setAttribute('aria-label', `Copy game code ${L.code}`);
+  const mine = L.players.find((p) => p.name === S.you);
+  setText('#lobby-kicker', mine ? `Playing as ${S.you} · ${mine.team === 'red' ? 'Red' : 'Blue'} team` : 'Multiplayer · Ice arena');
   for (const t of ['red', 'blue']) {
     const list = L.players.filter((p) => p.team === t);
     $('#cnt-' + t).textContent = `${list.length} / ${L.max}`;
     const slots = list.map((p) => {
       const me = p.name === S.you;
       const tag = [me && 'You', p.admin && 'Host', p.bot && 'Bot'].filter(Boolean).join(' · ');
+      const arm = S.kickArm?.name === p.name && S.kickArm.until > Date.now();
+      const kick = S.admin && !me ? `<button type="button" class="slot-kick${arm ? ' arm' : ''}" data-kick="${esc(p.name)}" aria-label="Remove ${esc(p.name)} from the room">${arm ? 'Remove?' : '×'}</button>` : '';
       return el('li', `lineup-slot${me ? ' me' : ''}`, `
-        <div class="slot-stage"><img src="/assets/${t}/${p.admin ? 'cheer' : 'idle'}.png" alt="">${p.admin ? '<img class="host-crown" src="/assets/icons/crown.png" alt="">' : ''}</div>
+        <div class="slot-stage">${kick}<img src="/assets/${t}/${p.admin ? 'cheer' : 'idle'}.png" alt="">${p.admin ? '<img class="host-crown" src="/assets/icons/crown.png" alt="">' : ''}</div>
         <div class="slot-name" title="${esc(p.name)}">${esc(p.name)}</div>
         ${tag ? `<small class="slot-tag">${tag}</small>` : ''}`);
     });
@@ -774,11 +899,21 @@ function renderLobby() {
   if (gamePanel === settings) paintSettings();
 }
 
+// Host moderation: two taps (× then "Remove?") so a stray touch never removes someone.
+for (const list of ['#rows-red', '#rows-blue']) $(list).addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-kick]'); if (!btn || !S.admin) return;
+  const name = btn.dataset.kick;
+  sfx.click();
+  if (S.kickArm?.name === name && S.kickArm.until > Date.now()) { S.kickArm = null; send({ t: 'kick', name }); }
+  else { S.kickArm = { name, until: Date.now() + 3000 }; renderLobby(); setTimeout(() => { if (S.screen === 's-lobby') renderLobby(); }, 3100); }
+});
+
 // ------------------------------------------------------------------ round intro
 const ROLE = {
-  striker: { name: 'Strikers', goal: 'Stack the stones from 7 to 1', pose: 'carry1', prop: 'stones/s7.png' },
-  defender: { name: 'Defenders', goal: 'Freeze Strikers from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png' },
+  striker: { name: 'Strikers', goal: 'Builders: stack the stones from 7 to 1', pose: 'carry1', prop: 'stones/s7.png', you: 'STRIKER · BUILD THE TOWER (7 → 1)' },
+  defender: { name: 'Defenders', goal: 'Kickers: freeze Strikers from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png', you: 'DEFENDER · FREEZE STRIKERS WITH FRISBEES' },
 };
+const teamLabel = (t) => (t === 'red' ? 'Red' : 'Blue');
 function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.alt = ''; i.style.cssText = css; return i; }
 function renderIntro() {
   const m = S.intro; if (!m) return;
@@ -796,6 +931,8 @@ function renderIntro() {
     card.querySelector('.matchup-player').src = `/assets/${t}/${pose}.png`;
     card.querySelector('.matchup-prop').src = `/assets/${prop}`;
   }
+  const mineRole = S.team ? m.roles[S.team] : null;
+  setText('#intro-you', mineRole ? `YOU: ${teamLabel(S.team).toUpperCase()} TEAM · ${ROLE[mineRole].you}` : '');
 }
 
 // ------------------------------------------------------------------ round complete
@@ -809,7 +946,8 @@ function updateRecapClock(left) {
 function renderRoundEnd(m) {
   const r = m.res, striker = r.strikerTeam, defender = striker === 'red' ? 'blue' : 'red', last = m.next === 'reveal';
   const teamName = (team) => team === 'red' ? 'Red team' : 'Blue team';
-  $('#re-round').textContent = `Round ${m.round} of ${C.ROUNDS} complete`;
+  const mineTeam = S.team, mineRole = mineTeam ? (mineTeam === striker ? 'Strikers' : 'Defenders') : '';
+  $('#re-round').textContent = `Round ${m.round} of ${C.ROUNDS} complete${mineTeam ? ` · You: ${teamLabel(mineTeam)} team, ${mineRole}` : ''}`;
   $('#re-title').textContent = { built: 'TOWER BUILT!', freeze: 'TOTAL FREEZE!', time: "TIME’S UP!" }[r.reason] || 'ROUND COMPLETE!';
   $('#re-stones').innerHTML = `${r.standing}<small> / 7</small>`;
   $('#re-builders').textContent = teamName(striker) + ' · Strikers';
@@ -838,7 +976,8 @@ function renderRoundEnd(m) {
   award('#re-frozen', r.longestFrozen, striker, 'idle', 'icons/ice.png', 'No time on ice');
   award('#re-freezer', r.mostFreezeTime, defender, 'kick', 'props/frisbee-gold.png', 'No freeze time caused');
   $('#re-lock-note').textContent = last ? 'All three round scores are ready to reveal' : 'Scores stay sealed until the end of Round 3';
-  $('#re-next').textContent = last ? 'Up next: trophy ceremony' : m.next === 'swap' ? 'Up next: teams swap roles' : 'Up next: roles picked by chance';
+  const swapped = mineTeam ? (mineTeam === striker ? 'Defender' : 'Striker') : '';
+  $('#re-next').textContent = last ? 'Up next: trophy ceremony' : m.next === 'swap' ? `Up next: teams swap roles${swapped ? ` · you become a ${swapped}` : ''}` : 'Up next: roles picked by chance';
   $('#btn-next').textContent = last ? 'REVEAL SCORES' : 'NEXT ROUND';
   setRecapReady(!!m.ready);
   updateRecapClock(m.left ?? C.NEXT_AUTO);
@@ -854,20 +993,26 @@ function renderFinal() {
   scene.dataset.winner = scored ? winner : '';
   scene.classList.toggle('has-scores', scored);
   $('.champion-trophy').hidden = !scored;
-  $('#f-outcome').textContent = scored ? 'Match complete' : 'Match ended early';
+  const mineTeam = S.team, youWon = !!mineTeam && winner === mineTeam;
+  const you = mineTeam ? `You played on the ${teamLabel(mineTeam)} team` : '';
+  $('#f-outcome').textContent = `${scored ? 'Match complete' : 'Match ended early'}${you ? ` · ${you}` : ''}`;
   $('#f-title').textContent = scored ? `${team} TEAM WINS!` : team ? `${team} WINS BY FORFEIT` : 'NO WINNER';
   const breaks = { stones: 'Tie-break: more stones standing', freezes: 'Tie-break: more freezes', rounds: 'Tie-break: more rounds won', chance: 'Tie-break: chosen by chance' };
-  $('#f-sub').textContent = scored ? breaks[F.tie] || 'Seven Stone champions' : team
-    ? `${winner === 'red' ? 'Blue' : 'Red'} team left · Scores not revealed` : 'Both teams left · Scores not revealed';
+  const verdict = mineTeam && winner ? (youWon ? 'You won! ' : 'Your team lost. ') : '';
+  $('#f-sub').textContent = scored ? verdict + (breaks[F.tie] || (mineTeam && !youWon ? 'Better luck next match' : 'Seven Stone champions')) : team
+    ? `${verdict}${winner === 'red' ? 'Blue' : 'Red'} team left · Scores not revealed` : 'Both teams left · Scores not revealed';
   $('#f-rounds').replaceChildren(...(scored ? F.rounds : []).map((r, i) => {
     const score = (t, label) => `<span class="${t}" aria-label="${label}: ${r[t]} points"><img src="/assets/icons/chip_${t}.png" alt=""> ${r[t]}</span>`;
-    const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Red')}<i aria-hidden="true">:</i>${score('blue', 'Blue')}</div>`);
+    const roundWinner = r.red === r.blue ? '' : r.red > r.blue ? 'red' : 'blue';
+    const winLine = roundWinner ? `<em class="medal-win ${roundWinner}">${teamLabel(roundWinner)} won${roundWinner === mineTeam ? ' · you' : ''}</em>` : '<em class="medal-win">Draw</em>';
+    const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Red')}<i aria-hidden="true">:</i>${score('blue', 'Blue')}</div>${winLine}`);
     medal.style.setProperty('--arrive', `${180 + i * 200}ms`);
     return medal;
   }));
   for (const t of ['red', 'blue']) {
     const side = $('#f-' + t), champion = scored && winner === t;
     side.classList.toggle('champion', champion);
+    side.querySelector('h2').innerHTML = `${t === 'red' ? 'Red' : 'Blue'} team${mineTeam === t ? ' <span class="final-you">You</span>' : ''}`;
     const total = side.querySelector('.final-total');
     total.innerHTML = scored ? `${F.totals[t]} <small>PTS</small>` : '';
     const pose = scored ? champion ? 'cheer' : 'sad' : 'idle';
@@ -880,13 +1025,22 @@ function renderFinal() {
       mate.className = 'teammate'; cast.appendChild(mate);
     }
   }
+  // Buttons: say what each one does. Hosts can restart right away; everyone can go back to the room lobby.
+  const multi = !S.solo && !S.practice;
+  const host = multi && S.admin;
+  $('#btn-rematch').hidden = !host;
+  $('#btn-again').textContent = multi ? 'BACK TO LOBBY' : 'PLAY AGAIN';
+  setText('#final-note', !multi ? '' : host
+    ? 'PLAY AGAIN starts a new match now with everyone still here. BACK TO LOBBY lets people switch teams first.'
+    : 'The host can start a rematch from here. BACK TO LOBBY returns you to the room.');
   return { scored, winner };
 }
 
 // ------------------------------------------------------------------ boot + main loop
-const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock });
+const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), btnNudge: $('#btn-nudge'), onFirst: unlock });
 const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), joystick: $('#joystick'), map: $('#camera-map'), home: $('#camera-home'),
   canPan: () => S.screen === 'game' && S.ph === 'playing' && !goPending && !gamePanel });
+paintZoom();
 
 // Input goes to the server AT ONCE when a button / the stick starts, stops or changes (small stick wiggles: at most every 33 ms).
 // Every message has a number (q): the server tells us the last number it got, so our prediction can be corrected exactly.
@@ -921,6 +1075,7 @@ function localStep(dt) {
     if (!L.kick) { L.kick = true; L.charge = 0; L.aim = hyp(P.x, P.y) > 0.1 ? Math.atan2(-P.y, -P.x) : P.aim; }
     L.charge = Math.min(1, L.charge + dt / C.CHARGE_T);
     if (Input.aim !== null) L.aim = Input.aim;
+    Input.curAim = L.aim;
   } else { L.kick = false; L.charge = 0; }
   stepLocal(performance.now() / 1000, env);
 }

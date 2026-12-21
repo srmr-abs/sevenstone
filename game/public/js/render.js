@@ -81,7 +81,7 @@ const DECOR = (() => {
 // what covers the game picture (px on the 1536 x 864 stage): joystick, KICK, ACTION and the mini map
 export const MINI = { x: 18, y: 18, w: 190, h: 133 };      // top left, in the sky (never on the playing floor). 190 / 40 = 133 / 28 = 4.75 px per world unit
 const BLOCK = [      // the controls in their home place (the joystick floats to wherever the thumb is)
-  { x0: 40, y0: 664, x1: 210, y1: 834 }, { x0: 1244, y0: 716, x1: 1356, y1: 828 }, { x0: 1370, y0: 698, x1: 1502, y1: 830 },
+  { x0: 56, y0: 594, x1: 266, y1: 804 }, { x0: 1172, y0: 660, x1: 1316, y1: 804 }, { x0: 1336, y0: 640, x1: 1500, y1: 804 },
 ];
 const towerW = (n) => 0.78 + 0.13 * n;      // tower stone width (world units)
 const looseW = (n) => 0.5 + 0.07 * n;     // stone lying on the floor

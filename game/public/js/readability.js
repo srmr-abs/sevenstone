@@ -39,7 +39,7 @@ export function roundGuide(V) {
   if (!n) return { role, text: 'Protect the tower' };
   if (me.c === n) {
     const atRing = hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK;
-    return { role, text: atRing ? `Hold ACTION to place ${n}` : `Carry stone ${n} to the tower`, target: { x: 0, y: 0, label: 'TOWER', tower: true } };
+    return { role, text: atRing ? `Tap ACTION to place ${n}` : `Carry stone ${n} to the tower`, target: { x: 0, y: 0, label: 'TOWER', tower: true } };
   }
   if (me.c) return { role, text: `Need stone ${n} · Carrying ${me.c}` };
   const stone = V.stones.find((s) => s.n === n);

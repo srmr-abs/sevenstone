@@ -1,35 +1,44 @@
 // Joystick + ACTION / KICK buttons (touch, mouse) and keyboard.
 import { aimFromInput } from '/shared/frisbee.js';
 
-export const Input = { mx: 0, my: 0, act: false, kick: false, aim: null, defender: false, onChange: null };   // onChange: called at once when anything changes
+// held = a finger / key is physically on ACTION. act = held, or an auto-hold the game keeps going after a quick tap (latch).
+// curAim = the aim the game currently shows, so the keyboard can rotate it from there.
+export const Input = { mx: 0, my: 0, act: false, held: false, latch: false, kick: false, aim: null, curAim: 0, defender: false, onChange: null, refresh: null };   // onChange: called at once when anything changes
 const keys = new Set();
 let scale = 1;
 export function setStageScale(k) { scale = k; }
 
-function keyVec() {
+const FINE_AIM = 2.4;       // rad/s: how fast ← → turn the aim while KICK is held on a keyboard
+function keyVec(fineAim) {
   let x = 0, y = 0;
-  if (keys.has('arrowleft') || keys.has('a')) x -= 1;
-  if (keys.has('arrowright') || keys.has('d')) x += 1;
+  if ((!fineAim && keys.has('arrowleft')) || keys.has('a')) x -= 1;
+  if ((!fineAim && keys.has('arrowright')) || keys.has('d')) x += 1;
   if (keys.has('arrowup') || keys.has('w')) y -= 1;
   if (keys.has('arrowdown') || keys.has('s')) y += 1;
   const l = Math.hypot(x, y); return l ? [x / l, y / l] : [0, 0];
 }
 
-export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
+export function initInput({ joystick, knob, btnKick, btnAction, btnNudge, onFirst }) {
+  const actionBtns = [btnAction, btnNudge];
   let joyId = null, jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
-  let blocked = false;
+  let blocked = false, fine = null;      // fine: aim angle (rad) set with ← → while KICK is held on a keyboard
   const refresh = () => {
-    const kv = keyVec();
+    const fineKeys = keyK && Input.defender;
+    const kv = keyVec(fineKeys);
     Input.mx = jx || kv[0]; Input.my = jy || kv[1];
+    if (!keyK || !Input.defender) fine = null;
+    else if (kv[0] || kv[1]) fine = null;
+    if (fine !== null && !jx && !jy) { Input.mx = Math.cos(fine); Input.my = Math.sin(fine); }
     // Defenders: drag the KICK button to aim with one thumb (no stick needed)
     if (Input.defender && btnK && (kdx || kdy) && !jx && !jy && !kv[0] && !kv[1]) { Input.mx = kdx; Input.my = kdy; }
     const kick = btnK || keyK;
     if (kick && !Input.kick) Input.aim = null;
     if (kick) Input.aim = aimFromInput(Math.round(Input.mx * 100) / 100, Math.round(Input.my * 100) / 100) ?? Input.aim;
-    Input.act = btnA || keyA; Input.kick = kick;
-    btnKick.classList.toggle('press', Input.kick); btnAction.classList.toggle('press', Input.act);
+    Input.held = btnA || keyA; Input.act = Input.held || Input.latch; Input.kick = kick;
+    btnKick.classList.toggle('press', Input.kick); for (const b of actionBtns) b.classList.toggle('press', Input.held);
     if (Input.onChange) Input.onChange();
   };
+  Input.refresh = () => refresh();
   const setKnob = (dx, dy) => { knob.style.transform = `translate(${dx}px,${dy}px)`; };
   // Measure against the fixed pad. Only a gesture that starts on it can move the knob.
   const joyMove = (e) => {
@@ -53,7 +62,7 @@ export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
   };
   const joyEnd = (e) => { if (e.pointerId === joyId) { releaseJoy(); refresh(); } };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(type, joyEnd);
-  for (const el of [joystick, btnKick, btnAction]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const el of [joystick, btnKick, btnAction, btnNudge]) el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const hold = (el, set, drag) => {
     let id = null, sx = 0, sy = 0;
@@ -69,6 +78,7 @@ export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   };
   hold(btnAction, (v) => { btnA = v; });
+  hold(btnNudge, (v) => { btnA = v; });       // Defenders: the same signal, called NUDGE
   hold(btnKick, (v) => { btnK = v; }, true);
 
   addEventListener('keydown', (e) => {
@@ -77,19 +87,30 @@ export function initInput({ joystick, knob, btnKick, btnAction, onFirst }) {
     if ((k === ' ' || k === 'enter') && e.target?.tagName === 'BUTTON') return;
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
     onFirst && onFirst();
-    if (k === ' ' || k === 'e' || k === 'enter') keyA = true;
+    if (k === ' ' || k === 'e' || k === 'enter' || (k === 'n' && Input.defender)) keyA = true;
     else if (k === 'k' || k === 'j' || k === 'shift' || k === 'f') keyK = true;
     else keys.add(k);
+    if (keyK && Input.defender && (k === 'arrowleft' || k === 'arrowright')) fine ??= Input.aim ?? Input.curAim;
     refresh();
   });
   addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
-    if (k === ' ' || k === 'e' || k === 'enter') keyA = false;
+    if (k === ' ' || k === 'e' || k === 'enter' || k === 'n') keyA = false;
     else if (k === 'k' || k === 'j' || k === 'shift' || k === 'f') keyK = false;
     else keys.delete(k);
     refresh();
   });
-  const releaseAll = () => { releaseJoy(); kdx = kdy = 0; btnA = btnK = false; refresh(); };
+  // Keyboard fine aim: while KICK is held, ← → turn the aim smoothly instead of snapping to one of eight directions.
+  let fineT = performance.now();
+  setInterval(() => {
+    const now = performance.now(), dt = Math.min(0.1, (now - fineT) / 1000); fineT = now;
+    if (!keyK || !Input.defender || blocked) return;
+    const dir = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
+    if (!dir) return;
+    fine = (fine ?? Input.aim ?? Input.curAim) + dir * FINE_AIM * dt;
+    refresh();
+  }, 16);
+  const releaseAll = () => { releaseJoy(); kdx = kdy = 0; btnA = btnK = false; Input.latch = false; fine = null; refresh(); };
   const reset = () => { keys.clear(); keyA = keyK = false; releaseAll(); };
   addEventListener('blur', reset);
   document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });

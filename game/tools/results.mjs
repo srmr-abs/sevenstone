@@ -60,7 +60,7 @@ try {
     await p.waitForSelector('#s-roundend', { visible: true });
     await desktop.waitForFunction(() => document.querySelector('#s-roundend').classList.contains('on'), { polling: 50 });
     assert.deepEqual(await result(p, '#s-roundend'), await result(desktop, '#s-roundend'));
-    assert.equal(await txt('#re-round'), `Round ${i + 1} of 3 complete`);
+    assert.ok((await txt('#re-round')).startsWith(`Round ${i + 1} of 3 complete`));
     assert.equal(await p.$$eval('#re-stack .recap-stone', (list) => list.length), stones[i].length);
     assert.equal(await p.$eval('#s-final', (e) => e.classList.contains('on')), false);
     assert.equal(await p.$$eval('#f-rounds li', (list) => list.length), 0, 'no scores sent to the final UI before reveal');

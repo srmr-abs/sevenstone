@@ -7,6 +7,7 @@
 ## Table of contents
 
 - [Executive summary](#executive-summary)
+- [Status update](#status-update-2026-12-21)
 - [Highest-priority fixes](#highest-priority-fixes)
   - [P0 — Gameplay blockers and control clarity](#p0--gameplay-blockers-and-control-clarity)
   - [P1 — Multiplayer flow and match understanding](#p1--multiplayer-flow-and-match-understanding)
@@ -18,33 +19,92 @@
 
 The clearest blocker is that players struggled to understand their role and operate the game—especially on mobile. The most repeated concerns were confusing/small controls, camera movement interfering with touch input, unclear or inconsistent role indicators, and awkward hold-based interactions. Multiplayer onboarding and replay flow also need attention: names are requested or lost more than once, lobby actions are confusing, and match outcomes/replay options are not obvious enough.
 
+## Status update (2026-12-21)
+
+**Done:** all P0 items (1–7) and the P1 *Multiplayer flow and match understanding* items (8–14). Items 10 and 17 were already implemented.
+**Not started:** P1 *Gameplay balance and reliability* items 15, 16, 18, 19, and everything under *Lower-priority polish*.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Fix and clarify team roles | ✅ Fixed |
+| 2 | Mobile movement and camera input | ✅ Fixed |
+| 3 | Short-distance frisbee movement | ✅ Fixed (NUDGE) |
+| 4 | Desktop controls without a mouse | ✅ Fixed |
+| 5 | Unfreeze vs pick-up | ✅ Fixed (tap / hold) |
+| 6 | Hide unavailable actions | ✅ Fixed |
+| 7 | Simplify hold-based actions | ✅ Fixed |
+| 8 | Name entry and persistence | ✅ Fixed |
+| 9 | Explicit edit action for usernames | ✅ Fixed |
+| 10 | Duplicate names | ✅ Already implemented |
+| 11 | Lobby and room controls | ✅ Fixed |
+| 12 | Host moderation | ✅ Fixed |
+| 13 | Match completion and replay | ✅ Fixed |
+| 14 | Training / onboarding | ✅ Fixed |
+| 15 | Freeze, balance, pacing | ⏳ Open |
+| 16 | Tower-building time | ⏳ Open |
+| 17 | Configurable frisbee count | ✅ Already implemented |
+| 18 | Playtest analytics | ⏳ Open |
+| 19 | Stability and session issues | ⏳ Open |
+
+Details of each change: `doc/Fun_Friday_Playtest_Fixes.md`. Tests: `game/tools/feedback.mjs` plus the existing mechanics, network and browser suites.
+
 ## Highest-priority fixes
 
 ### P0 — Gameplay blockers and control clarity
 
 1. **Fix and clarify team roles** — Players saw themselves or their team labeled as strikers while being expected to build, and some players took a long time to work out whether they were defenders or builders. Ensure role assignment, team color, on-screen role text, and available actions always agree. Show the role clearly at match start and during play. (17:17–17:51, 22:35–22:38, 42:23–42:29, 49:22–49:39)
+
+   > ✅ **Fixed.** A team-and-role badge (e.g. `BLUE TEAM · STRIKER · Builds the tower`) stays on screen. The matchup screen says "YOU: BLUE TEAM · STRIKER · BUILD THE TOWER" and the recap/results name your team. The client's team now always follows the server's player list. Help calls Strikers "builders" and Defenders "kickers".
 2. **Redesign mobile movement and camera input** — Players found movement and aiming difficult; the controls felt too small/low, and touching or moving a finger away from the controls could move the camera instead. Enlarge and clearly separate the movement/action area from camera input. Consider restricting camera swipe to a dedicated upper-screen area or using a player-follow camera, and offer zoom-out. (6:07–6:35, 7:22–7:53, 24:40–25:06, 43:24–44:43, 46:08–46:22)
+
+   > ✅ **Fixed.** Bigger, higher stick and buttons. Camera swipes only start in the top 60% of a touch screen, so the controls area never moves the camera. A zoom button (and `Z`) cycles normal / wide / wider and is remembered.
 3. **Enable precise short-distance frisbee movement** — Allow players to move a frisbee a small distance at a time, including when it is near a ground corner, so they can adjust their aim. The current control sends it too far, making precise aiming and recovery difficult. (45:26–45:37)
+
+   > ✅ **Fixed.** New Defender **NUDGE** (button / `N`) pushes a close frisbee about one unit, harmlessly, in the stick direction. It works out of corners.
 4. **Make desktop controls independent of a mouse** — Desktop players asked how to aim while kicking and wanted keyboard-based aiming/redirecting rather than being forced to use the mouse or only eight fixed movement directions. Provide clear, dedicated desktop controls, including flexible directional aiming. Let desktop players hide mobile/touch control overlays. (2:10–2:38, 3:11–3:28, 25:41–26:33, 29:39–29:49)
+
+   > ✅ **Fixed.** `← →` while holding KICK turn the aim smoothly (no mouse needed). The touch overlay is hidden by default on non-touch computers, and Settings has a Touch controls toggle. Help and the key strip list the keys.
 5. **Separate or disambiguate nearby actions** — The same interaction button was reported to unfreeze a nearby teammate instead of picking up a nearby stone. Give unfreeze and pick-up distinct, predictable actions, or make context selection explicit so the intended action can be chosen. (24:12–24:34, 47:18–47:39)
+
+   > ✅ **Fixed.** With a frozen teammate and a stone both in reach, a **tap** picks up/drops the stone and a **hold** thaws. The button label shows which.
 6. **Hide unavailable striker actions** — Remove the stone-pickup action button for strikers when their role cannot pick up stones; do not show it in a disabled state. (24:12–24:34)
+
+   > ✅ **Fixed.** The stone ACTION button is not shown to Defenders; they get KICK and NUDGE instead.
 7. **Simplify hold-based actions** — Players found long-pressing to pick up, place, or throw stones slow and confusing; some said they could not aim or place reliably. Make the interaction feedback clear and consider a quicker tap/hold flow or adjustable hold duration. Explain charging/placement in the controls. (3:33–4:04, 21:16–21:25, 48:33–48:57, 52:50–53:02)
+
+   > ✅ **Fixed.** A quick tap starts place / take off / thaw and the game keeps holding; a real early release still cancels. The button shows a progress ring, and Help explains it.
 
 ### P1 — Multiplayer flow and match understanding
 
 8. **Improve player-name entry and persistence** — Players were asked to edit their name in multiple places, and names appeared to reset after leaving/rejoining. Persist the chosen name for the session (and make the persistence behavior clear), avoid duplicate prompts, and show the player’s name after joining. (12:12–13:35, 40:01–40:34, 41:18–41:32)
+
+   > ✅ **Fixed.** One name per browser tab session, reused on create, join and lobby. Leaving a room no longer re-rolls it. The lobby shows "Playing as NAME".
 9. **Require an explicit edit action for usernames** — Clicking the username text box alone should not place a cursor in it. Keep the field non-editable until the player clicks the edit icon; then show the cursor and open the on-screen keyboard on mobile. (40:01–40:34)
-10. **Prevent duplicate player names** — The playtest explicitly raised duplicate usernames as a lobby problem. Reject a name already in use and explain that the name is taken; consider a clear device/player identifier where needed. (38:45–39:29)
+
+   > ✅ **Fixed.** Name boxes have no cursor and take no focus until the pencil icon is pressed; Enter finishes editing.
+10. **Prevent duplicate player names** *(Already implemented)* — The playtest explicitly raised duplicate usernames as a lobby problem. Reject a name already in use and explain that the name is taken; consider a clear device/player identifier where needed. (38:45–39:29)
+
+   > ✅ **Already implemented.** The error message was made friendlier ("That name is already taken in this room…").
 11. **Make lobby and room controls clearer** — Improve discoverability of how to leave a room, return to the lobby, and create or join a game. Review the placement and appearance of the low-positioned Create Game button to reduce accidental taps. Simplify or clarify the room-code format, and ensure the displayed/copied code matches what joiners should enter. (12:12–13:59, 14:24–15:04)
+
+   > ✅ **Fixed.** Labelled **Leave room** button and Back on the created-room screen. Create game / Join with code screens moved up. Codes accept `1234`, `ice1234` or `ice 1234`, with a hint under the box. Remaining: the code format itself (`ICE-1234`) was kept.
 12. **Add host moderation** — Provide a way for the host to remove a player from a room when necessary. (39:52–40:01)
+
+   > ✅ **Fixed.** The host can remove a lobby player (× then "Remove?"). The player is told and cannot rejoin with that name.
 13. **Make match completion and replay obvious** — Players were unsure who won, which team they were on, or who won an individual round. Display the player’s team, the winner, scores, and round results clearly. Use an immediately visible and accurately named action such as **Next Round** or **Play Again**; make the return-to-lobby option distinct. Investigate reports that rejoining/retrying sometimes took several minutes or initially failed. (10:30–11:20, 14:24–14:51, 27:37–28:00, 33:02–33:39, 35:49–35:57)
+
+   > ✅ **Fixed.** Results show your team, win/loss, per-round winners and scores, with **PLAY AGAIN** (host rematch), **BACK TO LOBBY** and **MAIN MENU**. Rejoin now retries while the server clears an old connection, and failed rejoins explain why. Not reproduced: the "several minutes" retry report. Scores stay sealed until round 3, so per-round winners appear on the final screen.
 14. **Add a short training/onboarding path** — Players said the in-game instructions were easy to miss and that they did not know the controls or their role. Add a brief, practical tutorial or training area that teaches movement, aiming, picking/placing stones, throwing, freezing, and unfreezing. Explain frisbee repositioning and relevant collision/obstacle behavior as well. Do not rely only on text that players may not read. (3:33–4:04, 36:51–37:41, 45:26–46:36)
+
+   > ✅ **Fixed.** New **Training** card on the home screen ("Start here" until finished) with coached lessons for both roles: movement, pick-up/place, dodging, thawing, NUDGE, aiming, kicking and frisbee bounces.
 
 ### P1 — Gameplay balance and reliability
 
 15. **Review freeze, team balance, and round pacing** — Feedback included concern that one player could freeze the opposing team too easily, that it could become difficult to stop the strikers, and that teams could be uneven. Review freeze duration/effect and the attack window. Allow teams to be balanced in the lobby and consider bots to fill uneven teams. (4:04–4:30, 9:06–10:18, 16:16–16:38, 20:33–20:59, 37:22–37:41)
 16. **Check tower-building time** — Players said tower-building takes too long; verify the build duration and tune it if testing confirms it is excessive. (50:15–50:33)
-17. **Make the number of frisbees configurable** — Several players felt there were too many frisbees and suggested reducing the count (one suggestion was three). They also wanted to be able to adjust the count between matches. (47:55, 50:25–50:33, 53:10–53:18)
+17. **Make the number of frisbees configurable** *(Already implemented)* — Several players felt there were too many frisbees and suggested reducing the count (one suggestion was three). They also wanted to be able to adjust the count between matches. (47:55, 50:25–50:33, 53:10–53:18)
+
+   > ✅ **Already implemented** (setting in Settings, applies next match).
 18. **Add playtest analytics** — Log player activity and match duration, and track outcomes across players and matches so usability problems and persistent team advantages can be identified. (9:23–10:18, 28:31–28:39)
 19. **Investigate reported stability and session issues** — One player reported their phone hanging and needing to restart before rejoining; another said the lobby did not open once. Players also described being returned to a home/lobby screen and one retry/rejoin taking several minutes. Check whether these were device-specific performance problems, user navigation choices, or game/session failures, then improve recovery and preserve room state where possible. (7:22–7:35, 10:26–11:20, 12:52, 35:49–35:57)
 
@@ -62,6 +122,6 @@ The clearest blocker is that players struggled to understand their role and oper
 1. Correct role assignment and role display.
 2. Fix mobile controls/camera conflicts, support precise frisbee movement, and clarify which actions are available to each role.
 3. Provide usable desktop keyboard controls and clean up touch-control overlays on desktop.
-4. Fix username persistence, duplicate handling, and edit-on-icon behavior; simplify multiplayer joining.
+4. Fix username persistence and edit-on-icon behavior; simplify multiplayer joining.
 5. Improve result, next-round, and replay screens; investigate retry/rejoin failures.
 6. Add training, balance adjustments (including tower-building time), and analytics; investigate reported mobile stability; then address audio/readability polish and platform extensions.

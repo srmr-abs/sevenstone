@@ -66,6 +66,6 @@ await p.keyboard.down('ArrowRight'); await wait(850); await p.keyboard.up('Arrow
 ok(await p.evaluate(() => window.testSteps) === stepsAtWall, 'holding movement against a wall does not play steps');
 await tap('#tb-settings'); await tap('#tb-leave'); ok(await open('#leave-box'), 'Leave asks first');
 await tap('#lv-stay'); ok(!await open('#leave-box'), 'STAY closes it and the game goes on');
-await tap('#tb-settings'); await tap('#tb-leave'); await tap('#lv-go'); await wait(400);
+await tap('#tb-leave'); await tap('#lv-go'); await wait(400);       // STAY returned to Settings, so Leave is right there
 console.log('screen', await p.evaluate(() => window.__S.screen + ' ' + window.__S.ph)); ok(await p.evaluate(() => window.__S.screen === 's-home'), 'LEAVE goes back to the start screen');
 await b.close(); console.log(fails ? `${fails} FAILED` : 'all ok'); process.exit(fails ? 1 : 0);

@@ -33,6 +33,11 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096, perMess
 const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const validName = (s) => s.length >= 1 && /^[\p{L}\p{N}_ \-.]+$/u.test(s);
 const newCode = () => { for (;;) { const c = 'ICE-' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
+// Joiners may type "1234", "ice1234" or "ice 1234": all mean ICE-1234.
+const normCode = (s) => {
+  const raw = String(s ?? '').trim().toUpperCase(), m = /^(?:ICE)?(\d{4})$/.exec(raw.replace(/[^A-Z0-9]/g, ''));
+  return m ? 'ICE-' + m[1] : raw;
+};
 const err = (ws, msg, field) => ws.send(JSON.stringify({ t: 'error', msg, field }));
 
 function attachPlayer(ws, r, p) {
@@ -93,16 +98,18 @@ wss.on('connection', (ws, req) => {
         break;
       }
       case 'join': {
-        const name = cleanName(m.name), code = String(m.code ?? '').trim().toUpperCase();
+        const name = cleanName(m.name), code = normCode(m.code);
         if (!validName(name)) return err(ws, 'Please enter a username', 'name');
         const r = rooms.get(code);
         if (!r || r.solo) return err(ws, 'Wrong game code', 'code');
+        if (r.banned.has(name.toLowerCase())) return err(ws, 'The host removed this name from the room. Choose another name.', 'name');
         let pl = r.players.get(name.toLowerCase());
         if (pl) {
           if (pl.connected || pl.bot) return err(ws, 'User already exists', 'name');
           if (r.phase === 'lobby' && !r.returnToLobby(pl)) return err(ws, 'Game is full', 'code');
           if (!pl.joinedAt) pl.joinedAt = Date.now();     // the Admin's first join
         } else {
+          if (r.phase === 'final') return err(ws, 'That match just ended. Ask the host to open the lobby, then join again.', 'code');
           if (r.phase !== 'lobby') return err(ws, 'Game already started', 'code');
           pl = r.addPlayer(name);
           if (!pl) return err(ws, 'Game is full', 'code');
@@ -128,6 +135,8 @@ wss.on('connection', (ws, req) => {
       } break;
       case 'ready': if (p && room.phase === 'roundEnd') p.ready = true; break;
       case 'again': if (p) room.playAgain(p); break;
+      case 'rematch': if (p) room.rematch(p); break;
+      case 'kick': if (p) room.kickPlayer(p, m.name); break;
       case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice || rr.solo) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {
         if (room.addBot()) room.sendLobby(); else err(ws, 'Teams are full');

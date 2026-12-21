@@ -93,7 +93,7 @@ try {
   await readout(s, 'Carry stone 7 to the tower');
   await s.waitForFunction(() => window.bodyMoves['focus:carry1']?.tilt >= .1);
   await stage(s, { op: 'pos', x: 0, y: 1.9 });
-  await readout(s, 'Hold ACTION to place 7');
+  await readout(s, 'Tap ACTION to place 7');
   await shot(s, 'striker-tower');
   await s.keyboard.down('Space');
   await readout(s, 'Find stone 6');
@@ -103,7 +103,7 @@ try {
   await shot(s, 'striker-cheer-hop');
 
   await stage(s, { op: 'carry', n: 6 }); await stage(s, { op: 'pos', x: 0, y: -1.1 });
-  await readout(s, 'Hold ACTION to place 6');
+  await readout(s, 'Tap ACTION to place 6');
   await s.waitForFunction(() => window.reviewView.me.y < -1 && !window.reviewView.me.onStone);
   await s.keyboard.down('Space');
   await s.waitForFunction(() => {

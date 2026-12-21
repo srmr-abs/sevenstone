@@ -469,7 +469,7 @@ for (const role of ['striker', 'defender']) {
 { const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8; a.carry = 4;
   press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
   ok(!a.carry && r.w.stones.length === 1 && b.frozen > 0, 'tap next to a frozen friend while carrying: drops the stone');
-  press(a, true); run(r, 0.3); ok(a.prog > 0.1 && b.frozen > 0, 'holding there still thaws'); }
+  press(a, true); run(r, 0.7); ok(a.prog > 0.1 && b.frozen > 0, 'holding there still thaws'); }
 
 // ---- 26. 4v4 solo bots split jobs instead of running as a pack, in both role assignments.
 { const prevDumb = process.env.SS_DUMB; delete process.env.SS_DUMB;
@@ -511,5 +511,39 @@ for (const role of ['striker', 'defender']) {
     }
   } finally { if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
 }
+
+// ---- 27. playtest feedback: unfreeze vs pick up, defender NUDGE, host moderation, rematch
+{ const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8;
+  r.w.stones.push({ n: 3, x: 6, y: 6.6, fly: 0 });
+  press(a, true); run(r, 0.1); press(a, false); run(r, 0.1);
+  ok(a.carry === 3 && b.frozen > 0, 'frozen friend AND a stone in reach: a quick TAP picks up the stone, it does not thaw');
+  ok(r.snapshot().p.find((p) => p.n === a.name).al >= 0, 'snapshot carries the alternate action (al)'); }
+{ const { r, S } = setup(); const a = S[0], b = S[1]; put(a, 6, 6); put(b, 6.8, 6); b.frozen = 8;
+  r.w.stones.push({ n: 3, x: 6, y: 6.6, fly: 0 });
+  press(a, true); run(r, 0.1);
+  ok(r.snapshot().p.find((p) => p.n === a.name).al === 1, 'while both are in reach the button reports TAP = pick up (al 1)');
+  run(r, 1.8);
+  ok(!a.carry && b.frozen === 0, 'holding there thaws the friend and leaves the stone'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10.9, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  const f = r.w.frisbees[0]; d.input = { mx: 0, my: 0, act: true, kick: false }; d.actLatch = true; run(r, 0.05); d.input.act = false;
+  ok(Math.hypot(f.vx, f.vy) > 1 && Math.hypot(f.vx, f.vy) < C.FAST && r.events.some((e) => e.k === 'nudge'), 'Defender NUDGE pushes a close frisbee gently (below the dangerous speed)');
+  run(r, 2); ok(f.x > 10.9 && f.x < 12.4 && !r.armedFrisbee(f), 'a nudge moves it about one unit, away from the defender, and never arms it'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: C.AX - 0.4, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  put(d, C.AX - 1.4, 6); const f = r.w.frisbees[0];
+  d.input = { mx: 0, my: -1, act: true, kick: false }; d.actLatch = true; run(r, 0.05); d.input = { mx: 0, my: 0, act: false, kick: false }; run(r, 1.5);
+  ok(f.y < 5.4 && f.y > 4, 'NUDGE with the stick steers a frisbee along the wall, out of a corner'); }
+{ const { r, S } = setup(); const a = S[0]; put(a, 3, 3); r.w.frisbees.push({ x: 3.8, y: 3, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  a.input = { mx: 0, my: 0, act: true, kick: false }; a.actLatch = true; run(r, 0.1);
+  ok(r.w.frisbees[0].vx === 0, 'Strikers cannot NUDGE (ACTION is for stones)'); }
+{ const r = new Room('MOD'); r.broadcast = () => {};
+  const host = r.addPlayer('Host', { admin: true }), g = r.addPlayer('Guest'); let sent = [];
+  for (const p of [host, g]) { p.connected = true; p.joinedAt = Date.now(); p.ws = { readyState: 1, send: (m) => sent.push(JSON.parse(m)) }; }
+  r.kickPlayer(g, 'Host'); ok(r.players.has('host'), 'a guest cannot remove the host');
+  r.kickPlayer(host, 'Guest'); ok(!r.players.has('guest') && r.banned.has('guest') && sent.some((m) => m.t === 'kicked'), 'the host removes a player: they are told, removed and cannot rejoin under that name'); }
+{ const { r, R, B } = setup(2, 2); const host = R[0]; host.admin = true;
+  r.endRound('time'); run(r, 0); r.phaseT = 0; r.tick(DT); r.tick(DT);
+  r.round = C.ROUNDS; r.results = [r.results[0], r.results[0], r.results[0]]; r.finishMatch(null, 'normal');
+  r.rematch(B[0]); ok(r.phase === 'final', 'only the host can start a rematch');
+  r.rematch(host); ok(r.phase === 'intro' && r.round === 1 && r.results.length === 0, 'host PLAY AGAIN starts a fresh match straight from the results'); }
 
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

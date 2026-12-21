@@ -41,7 +41,7 @@ let s = await state();
 ok(s.roles.red === 'striker' && s.p.length === 4, 'striker practice: I am a Striker, 4 players (me, a helper, 2 bots)');
 ok(s.time > 9000, 'no clock in practice');
 ok((await p.evaluate(() => document.querySelector('#clock-time').textContent)) === 'PRACTICE', 'clock shows PRACTICE');
-let c = await coach(); ok(c.show && c.s.startsWith('STEP 1 OF 4'), `coach step 1 shown: "${c.t.slice(0, 40)}…"`);
+let c = await coach(); ok(c.show && c.s.startsWith('STEP 1 OF 5'), `coach step 1 shown: "${c.t.slice(0, 40)}…"`);
 await p.screenshot({ path: `${out}/p1-striker-step1.png` });
 const seven = s.st.find((q) => q.n === 7);
 await dbg({ op: 'pos', x: seven.x + 0.4, y: seven.y }); await wait(500);
@@ -58,7 +58,12 @@ ok(await p.evaluate(() => window.bodyFrames['red:focus:carry1'] >= .1 &&
 c = await coach(); ok(c.s.startsWith('STEP 4'), 'step 4 shown');
 await p.screenshot({ path: `${out}/p2-striker-step4.png` });
 await dbg({ op: 'tower', stones: [7, 6] }); await wait(900);
-c = await coach(); ok(c.s === 'DONE!', 'all steps done: DONE box');
+c = await coach(); ok(c.s.startsWith('STEP 5'), 'step 5: a teammate is frozen and must be thawed');
+s = await state(); const buddy = s.p.find((q) => q.tm === 'red' && q.n !== s.me.n);
+ok(buddy.fz > 0, 'the practice helper really turned to ice');
+await dbg({ op: 'pos', x: buddy.x + 0.6, y: buddy.y }); await wait(300);
+{ const k = await rect('#btn-action'); await touch('touchStart', [k]); await wait(2000); await touch('touchEnd', []); await wait(500); }
+c = await coach(); ok(c.s === 'DONE!', 'all steps done after thawing: DONE box');
 await wait(1500); let bx = await box(); ok(bx.on && bx.t === 'Well done!', 'the finish box opens');
 await p.screenshot({ path: `${out}/p3-striker-done.png` });
 await tap('#pr-go'); bx = await box(); ok(!bx.on, 'KEEP GOING closes the box and play continues');
@@ -72,18 +77,24 @@ await practice('defender');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 s = await state(); ok(s.roles.red === 'defender', 'defender practice: I am a Defender');
 const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.every((q) => q.mv), 'both opposing Strikers immediately run toward their stones');
-c = await coach(); ok(c.s.startsWith('STEP 1 OF 4'), 'defender coach step 1');
+c = await coach(); ok(c.s.startsWith('STEP 1 OF 5'), 'defender coach step 1');
 const fr = s.fr[0];
 await dbg({ op: 'pos', x: fr.x + 0.8, y: fr.y });
 await p.waitForFunction(() => document.querySelector('#coach .cs').textContent.startsWith('STEP 2'), { timeout: 2000 });
-c = await coach(); ok(c.s.startsWith('STEP 2'), 'next to a frisbee: step 2 (hold KICK)');
+c = await coach(); ok(c.s.startsWith('STEP 2') && /NUDGE/.test(c.t), 'next to a frisbee: step 2 (NUDGE)');
+ok(await p.evaluate(() => getComputedStyle(document.querySelector('#btn-action')).display === 'none' && getComputedStyle(document.querySelector('#btn-nudge')).display !== 'none'), 'Defenders do not see the stone ACTION button, they see NUDGE');
+await tap('#btn-nudge');
+await p.waitForFunction(() => window.__S.cf.nudged, { timeout: 3000 });
+await p.waitForFunction(() => document.querySelector('#coach .cs').textContent.startsWith('STEP 3'), { timeout: 2000 });
+s = await state(); { const f2 = s.fr[0]; ok(Math.hypot(f2.x - fr.x, f2.y - fr.y) > 0.3, 'NUDGE moved the frisbee a short way'); await dbg({ op: 'pos', x: f2.x + 0.8, y: f2.y }); await wait(100); }
+c = await coach(); ok(c.s.startsWith('STEP 3'), 'then: hold KICK');
 const k = await rect('#btn-kick');
 await touch('touchStart', [k]);
 await p.waitForFunction(() => {
   const s = window.__S, m = s.snaps.at(-1);
   return m?.p.some((q) => q.n === s.you && q.ch >= .75) && [7, 6].every((n) => m.p.some((q) => q.tm === 'blue' && q.mv && q.c === n));
 }, { timeout: 5000 });
-c = await coach(); ok(c.s.startsWith('STEP 3'), 'holding KICK: step 3 (let go) while both Strikers carry stones');
+c = await coach(); ok(c.s.startsWith('STEP 4'), 'holding KICK: step 4 (let go) while both Strikers carry stones');
 const shot = await p.evaluate(async () => {
   const { C } = await import('/shared/constants.js');
   const s = window.__S, m = s.snaps.at(-1), disc = m.fr[0];

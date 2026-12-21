@@ -17,6 +17,7 @@ export class Room {
   constructor(code, { frisbeeCount, max } = {}) {
     this.code = code;
     this.players = new Map();       // lower-case name -> player
+    this.banned = new Set();        // lower-case names the host removed from this room
     this.phase = 'lobby';           // lobby | intro | countdown | playing | ending | roundEnd | final
     this.phaseT = 0;
     this.round = 0;
@@ -120,6 +121,21 @@ export class Room {
     if (this.phase === 'lobby') this.sendLobby();
   }
 
+  // Host moderation: remove someone from the lobby. They cannot walk straight back in under the same name.
+  kickPlayer(host, name) {
+    const error = (msg) => this.send(host, { t: 'error', msg });
+    if (this.phase !== 'lobby' || !host.admin || !host.inLobby || this.practice || this.solo) return error('Only the host can remove players from the lobby.');
+    const target = this.players.get(String(name ?? '').toLowerCase());
+    if (!target || target === host || !target.inLobby) return error('That player is no longer in the lobby.');
+    if (!target.bot) this.banned.add(target.name.toLowerCase());
+    const ws = target.ws;
+    this.send(target, { t: 'kicked' });
+    if (ws) { ws.player = null; ws.room = null; }
+    target.ws = null; target.connected = target.bot;
+    this.removePlayer(target);
+    return true;
+  }
+
   disconnect(p, left = false) {
     p.awayUntil = left ? 0 : Date.now() + C.REJOIN_GRACE_MS;
     p.connected = p.bot; p.ws = null; p.input = { mx: 0, my: 0, act: false, kick: false };
@@ -193,6 +209,19 @@ export class Room {
       if (!this.admin) p.admin = true;
       this.sendLobby();
     }
+  }
+
+  // The host starts the next match straight from the results screen. Everyone still connected keeps their seat.
+  rematch(p) {
+    if (this.phase !== 'final' || this.solo || this.practice || !p.admin) return;
+    const stay = [...this.players.values()].filter((q) => q.bot || q.connected);
+    const count = (t) => stay.filter((q) => q.team === t).length;
+    if (Math.min(count(RED), count(BLUE)) < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player. Go back to the lobby to rebalance.` });
+    for (const q of [...this.players.values()]) {
+      if (!q.bot && !q.connected) this.players.delete(q.name.toLowerCase());
+      else q.inLobby = true;
+    }
+    this.startMatch();
   }
 
   // ------------------------------------------------------------------ rounds
@@ -389,6 +418,11 @@ export class Room {
   simulate(dt) {
     const w = this.w, T = w.tower;
     w.time -= dt;
+    if (this.practice === 'striker' && !w.thawLesson && T.stones.length >= 2) {      // lesson: a teammate turns to ice, the learner thaws them
+      const mate = [...this.players.values()].find((q) => q.bot && q.team === RED && q.connected);
+      w.thawLesson = true;
+      if (mate) this.freeze(mate, null);
+    }
     this.updateWeather();
     for (const p of this.players.values()) this.updatePlayer(p, dt);
     this.updateActions(dt);
@@ -460,6 +494,10 @@ export class Room {
     if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
     const isStriker = this.striker(p);
     p.moving = false;
+    // Defender NUDGE (the second button): push a nearby frisbee a short, harmless distance to line up a shot.
+    const nudge = !isStriker && ((inp.act && !p.nudgeWas) || p.actLatch);
+    p.nudgeWas = inp.act;
+    if (nudge && !kickNow && !p.kickHeld) this.defenderNudge(p);
     if (!isStriker && kickNow) {                 // defender: hold = aim + charge
       if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
       p.charge = Math.min(1, p.charge + dt / C.CHARGE_T);
@@ -496,6 +534,15 @@ export class Room {
     p.face = a;
     f.vx = Math.cos(a) * sp; f.vy = Math.sin(a) * sp; f.kicker = p; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
+  }
+  defenderNudge(p) {
+    const f = this.nearestFrisbee(p, C.KICK_REACH);
+    if (!f) return;
+    // Stick held: push that way. Otherwise push the disc straight away from you.
+    const away = hyp(f.x - p.x, f.y - p.y) > 0.05 ? Math.atan2(f.y - p.y, f.x - p.x) : p.face;
+    const a = aimFromInput(p.input.mx, p.input.my) ?? away;
+    f.vx = Math.cos(a) * C.NUDGE_SPEED; f.vy = Math.sin(a) * C.NUDGE_SPEED; f.kicker = null; f.stuckT = 0;   // too slow to hurt, and it never arms the disc
+    p.kickAnim = 0.2; this.ev('nudge', f.x, f.y, 2, p.name);
   }
   strikerKick(p) {
     const f = this.nearestFrisbee(p, C.KICK_REACH);
@@ -537,11 +584,23 @@ export class Room {
     const inRing = hyp(p.x, p.y) <= C.RING_R + C.PLACE_SLACK;
     if (p.carry && inRing && T.stones.length < 7) return { job: JOB.place };        // 2. place
     if (!p.carry && inRing && this.towerWrong()) return { job: JOB.takeoff };       // 3. take off
-    if (p.carry) return { job: JOB.drop };                                          // 4. drop
-    let bs = null; bd = C.REACH + 0.2;                                              // 5. pick up
-    for (const s of w.stones) { if (s.fly > 0) continue; const d = hyp(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; bs = s; } }
-    if (bs) return { job: JOB.pickup, stone: bs };
-    return { job: JOB.none };
+    return this.altFor(p) ?? { job: JOB.none };                                     // 4. drop, 5. pick up
+  }
+
+  // The quick action ACTION can take instead of thawing: drop what you carry, or pick up a stone within reach.
+  altFor(p) {
+    if (p.carry) return { job: JOB.drop };
+    let bs = null, bd = C.REACH + 0.2;
+    for (const s of this.w.stones) { if (s.fly > 0) continue; const d = hyp(s.x - p.x, s.y - p.y); if (d < bd) { bd = d; bs = s; } }
+    return bs ? { job: JOB.pickup, stone: bs } : null;
+  }
+
+  doAlt(p, alt) {
+    if (alt.job === JOB.drop) return this.doDrop(p);
+    const w = this.w, i = w.stones.indexOf(alt.stone);
+    if (i < 0) return;
+    w.stones.splice(i, 1); p.carry = alt.stone.n; p.needRel = false;
+    this.ev('pickup', p.x, p.y, alt.stone.n, p.name);
   }
 
   // A hold job (thaw / place / take off) is LOCKED when the hold starts. It cannot turn into another job
@@ -558,7 +617,7 @@ export class Room {
     const w = this.w, T = w.tower, places = [];
     for (const p of this.players.values()) {
       const act = !!p.input.act;
-      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.prog = 0; p.lock = null; p.needRel = act; p.actWas = act; p.actLatch = false; p.holdT = 0; p.relT = 0; continue; }
+      if (!this.striker(p) || p.frozen > 0 || !p.connected) { p.job = 0; p.alt = 0; p.prog = 0; p.lock = null; p.needRel = act; p.actWas = act; p.actLatch = false; p.holdT = 0; p.relT = 0; continue; }
       const edge = (act && !p.actWas) || p.actLatch;     // actLatch: a tap shorter than one tick is not lost
       p.actWas = act; p.actLatch = false;
       if (edge) { p.edgeT = 0.22; p.needRel = false; }
@@ -573,10 +632,11 @@ export class Room {
       if (!j) j = this.jobFor(p);
       p.job = j.job;
       const hold = j.job === JOB.thaw || j.job === JOB.place || j.job === JOB.takeoff;
-      // carrying a stone next to a frozen friend: a quick TAP drops the stone, holding (0.22 s+) thaws
-      const tapDrop = j.job === JOB.thaw && p.carry > 0;
-      if (tapDrop && !act && p.edgeT > 0 && !p.lock) { this.doDrop(p); p.edgeT = 0; continue; }
-      if (!p.lock && act && !p.needRel && hold && !(tapDrop && p.holdT < 0.22)) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
+      // a frozen friend AND a stone are both in reach: a quick TAP drops / picks up the stone, a HOLD (0.22 s+) thaws the friend
+      const alt = j.job === JOB.thaw && !p.lock ? this.altFor(p) : null;
+      p.alt = alt ? alt.job : 0;
+      if (alt && !act && p.edgeT > 0) { this.doAlt(p, alt); p.edgeT = 0; continue; }
+      if (!p.lock && act && !p.needRel && hold && !(alt && p.holdT < C.ALT_TAP)) { p.lock = { job: j.job, target: j.target || null }; p.prog = 0; }
       if (p.lock && !act) { /* finger lifted a moment ago: wait */ }
       else if (p.lock) {
         if (j.job === JOB.thaw) { p.prog += dt / C.THAW; if (p.prog >= 1) { p.prog = 0; p.lock = null; p.needRel = true; j.target.frozen = 0; j.target.frozenBy = null; j.target.shield = C.SHIELD; this.ev('thaw', j.target.x, j.target.y, 0, j.target.name, p.name); } }
@@ -788,7 +848,7 @@ export class Room {
       p: [...this.players.values()].map((p) => ({
         n: p.name, tm: p.team, x: r2(p.x), y: r2(p.y), f: r2(p.face), c: p.carry, fz: r2(p.frozen), sh: r2(p.shield), pr: r2(p.prog), j: p.job,
         wet: r2(p.wet), mud: r2(p.mud),
-        ch: r2(p.charge), a: r2(p.aim), mv: p.moving ? 1 : 0, ka: p.kickAnim > 0 ? 1 : 0, on: p.connected ? 1 : 0, kh: p.kickHeld ? 1 : 0,
+        ch: r2(p.charge), a: r2(p.aim), al: p.alt | 0, mv: p.moving ? 1 : 0, ka: p.kickAnim > 0 ? 1 : 0, on: p.connected ? 1 : 0, kh: p.kickHeld ? 1 : 0,
       })),
       op: this.phase === 'countdown' || (this.phase === 'playing' && this.tickN - this.playTick <= C.TICK * 5) ? this.opening : undefined,
       st: w.stones.map((s) => ({ n: s.n, x: r2(s.x), y: r2(s.y), fl: r2(s.fly) })),

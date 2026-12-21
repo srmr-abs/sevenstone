@@ -80,4 +80,21 @@ const byTeam = (t) => [B0, B1, B2 && Dup, B3, B4].filter(Boolean);
 const snap2 = B0.last.s; const mineTeam = snap2.p.find((p) => p.n === 'Boss').tm; const clients = { Boss: B0, Q1: B1, Q2: Dup, Q3: B3, Q4: B4 };
 for (const p of snap2.p) if (p.tm !== mineTeam) clients[p.n].send({ t: 'leave' });
 const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && fin.why === 'team-left' && fin.totals === null && fin.rounds.length === 0, 'if a whole team leaves, the other team wins by forfeit without scores');
+
+// ---- playtest feedback: short codes, host moderation, rematch
+{
+  const H = client(); await H.open; H.send({ t: 'create', name: 'Hosty' }); const c3 = await H.next('created'); H.send({ t: 'join', name: 'Hosty', code: c3.code }); await H.next('joined');
+  const digits = c3.code.slice(4), G = client(); await G.open;
+  G.send({ t: 'join', name: 'Gus', code: digits }); const gj = await G.next('joined');
+  ok(!!gj && gj.code === c3.code, 'joining with just the 4 digits works and lands in the same room');
+  const G2 = client(); await G2.open; G2.send({ t: 'join', name: 'Gina', code: c3.code.toLowerCase().replace('-', ' ') }); ok(!!(await G2.next('joined')), '"ice 1234" style codes are accepted');
+  G.send({ t: 'kick', name: 'Gina' }); await wait(200); ok(H.last.lobby.players.some((p) => p.name === 'Gina'), 'a guest cannot remove players');
+  H.send({ t: 'kick', name: 'Gina' }); const kicked = await G2.next('kicked');
+  ok(!!kicked && !H.last.lobby.players.some((p) => p.name === 'Gina'), 'the host can remove a player; they are told they were removed');
+  const G3 = client(); await G3.open; G3.send({ t: 'join', name: 'gina', code: c3.code }); const ban = await G3.next('error');
+  ok(ban?.field === 'name' && /removed/.test(ban.msg), 'a removed name cannot walk straight back in');
+  H.send({ t: 'start' }); await H.next('intro');
+  await wait(300);
+  const late = client(); await late.open; late.send({ t: 'join', name: 'Lena', code: c3.code }); ok((await late.next('error'))?.msg === 'Game already started', 'a new name still cannot join a running match');
+}
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);
