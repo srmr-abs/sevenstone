@@ -9,6 +9,7 @@
 - [Executive summary](#executive-summary)
 - [Status update](#status-update-2026-12-21)
 - [Round 2 follow-up](#round-2-follow-up-2026-12-21)
+- [December 21, 2026 follow-up: remaining issues](#december-21-2026-follow-up-remaining-issues)
 - [Highest-priority fixes](#highest-priority-fixes)
   - [P0 — Gameplay blockers and control clarity](#p0--gameplay-blockers-and-control-clarity)
   - [P1 — Multiplayer flow and match understanding](#p1--multiplayer-flow-and-match-understanding)
@@ -22,14 +23,14 @@ The clearest blocker is that players struggled to understand their role and oper
 
 ## Status update (2026-12-21)
 
-**Implementation record:** all P0 items (1–7) and the P1 *Multiplayer flow and match understanding* items (8–14) were marked done; items 10 and 17 were already implemented. The reviewed feedback below records follow-up testing and remaining issues.
-**Not started:** P1 *Gameplay balance and reliability* items 15, 16, 18, 19, and everything under *Lower-priority polish*.
+**Round 2 implementation record:** all P0 items (1–7) and the P1 *Multiplayer flow and match understanding* items (8–14) were marked done; items 10 and 17 were already implemented. The status table below includes the additional follow-up findings.
+**Not started:** P1 *Gameplay balance and reliability* items 15, 18, 19, and everything under *Lower-priority polish*. Item 16 was implemented in seconds, but needs the unit change recorded below.
 
 | # | Item | Status | Reviewed feedback (2026-12-21) |
 |---|---|---|---|
 | 1 | Fix and clarify team roles | ✅ Fixed (round 2) | Role was visible but looked poor. Badge redesigned (see *Round 2*). |
-| 2 | Mobile movement and camera input | ✅ Fixed (round 2) | Swiping only worked in the top part of the screen. Swipe panning removed; an eye button now controls looking around; zoom removed. |
-| 3 | Short-distance frisbee movement | 🟡 Improved (round 2), needs a phone check | Works on desktop, not properly on mobile. The fault could not be reproduced in the emulated phone; likely causes were fixed (see *Round 2*). |
+| 2 | Mobile movement and camera input | 🟡 Follow-up required | Swipe/camera behavior was changed in round 2; controls still need a medium size and enough transparency not to obscure the ground (see the December 21 follow-up). |
+| 3 | Short-distance frisbee movement | 🟡 Follow-up required | The mobile NUDGE still needs a real-phone check; the December 21 follow-up also identifies desktop kick responsiveness and the need to unify mobile short/long kick controls. |
 | 4 | Desktop controls without a mouse | ✅ Fixed | Not yet confirmed in testing. |
 | 5 | Unfreeze vs pick-up | ✅ Fixed (tap / hold) | Not yet confirmed in testing. |
 | 6 | Hide unavailable actions | ✅ Fixed | Implemented, but not working properly on desktop. |
@@ -37,12 +38,12 @@ The clearest blocker is that players struggled to understand their role and oper
 | 8 | Name entry and persistence | ✅ Fixed | Needs to be checked. |
 | 9 | Explicit edit action for usernames | ✅ Fixed | Fixed. |
 | 10 | Duplicate names | ✅ Already implemented | Fixed. |
-| 11 | Lobby and room controls | ✅ Fixed (round 2) | Play Again and Back to Lobby did the same job. Multiplayer now has one button (**BACK TO LOBBY**). |
-| 12 | Host moderation | 🟡 Improved (round 2), needs a phone check | The × showed but removing did not work. Could not reproduce a hard failure; likely causes fixed (see *Round 2*). |
+| 11 | Lobby and room controls | 🟡 Follow-up required | The round 2 changes clarified match-end navigation, but the waiting-lobby **Leave room** button is now reported to do nothing (see the December 21 follow-up). |
+| 12 | Host moderation | 🟡 Follow-up required | Host removal is available, but a removed player cannot rejoin using the same username; removal should not permanently block that name (see the December 21 follow-up). |
 | 13 | Match completion and replay | ✅ Fixed | Not reviewed. |
 | 14 | Training / onboarding | ✅ Fixed | Fixed, but needs a small improvement: the bot is staying idle. |
 | 15 | Freeze, balance, pacing | ⏳ Open | Not reviewed. |
-| 16 | Tower-building time | ✅ Done (round 2) | Host setting in Settings (Instant / 0.5 s / 1 s / 2 s). A volume control was added in the same place. |
+| 16 | Tower-building time | 🟡 Follow-up required | The setting was added in seconds (Instant / 0.5 s / 1 s / 2 s); the follow-up requests minute-based configuration instead. |
 | 17 | Configurable frisbee count | ✅ Already implemented | Fixed. |
 | 18 | Playtest analytics | ⏳ Open | Not reviewed. |
 | 19 | Stability and session issues | ⏳ Open | Not reviewed. |
@@ -61,7 +62,7 @@ Changes made for the review comments above. Everything below was checked with th
 | 2 | Swiping never moves the screen any more, anywhere. An **eye button** replaces the zoom button in the top-right corner. Tap it (or press `V`) to enter **look mode**: drag the arena or tap the minimap to see what is happening, then tap the eye again to return to your player. A "LOOK MODE" note shows while it is on. The zoom button, the `Z` key and the Recenter button are gone. The eye answers a tap that comes straight after a swipe. |
 | 7 | **Placing a stone is one tap**, as fast as picking up (about 150 ms in the browser test). Taking a wrong stone off the tower stays a short timed action. |
 | 11 | The extra host-only PLAY AGAIN button was removed. Multiplayer shows **BACK TO LOBBY** and **MAIN MENU**; the host starts the next match from the lobby. Solo still shows PLAY AGAIN. |
-| 16 | **Tower building time** is a host setting (Instant by default, 0.5 s, 1 s, 2 s). It is saved for new rooms and solo, set in the lobby, and applies from the next match, like the frisbee count. Settings also has a **volume control** (− / + buttons and a slider, saved in the browser). I read "tower building time" as the time to place each stone; the round length is unchanged. |
+| 16 | **Tower building time** is a host setting (Instant by default, 0.5 s, 1 s, 2 s). It is saved for new rooms and solo, set in the lobby, and applies from the next match, like the frisbee count. Settings also has a **volume control** (− / + buttons and a slider, saved in the browser). I read "tower building time" as the time to place each stone; the round length is unchanged. **Follow-up:** expose this setting in minutes rather than seconds (see the December 21 follow-up). |
 
 ### Improved, but not confirmed on a real phone
 
@@ -82,6 +83,30 @@ Changes made for the review comments above. Everything below was checked with th
 
 `mechanics` 236/236, `nettest` 39/39, `selftest` (bots play a full match), `feedback`, `camera`, `holdtest`, `touch`, `practice`, `results`, `frisbees`, `menus`, `home`, `solo`, `facetest` all pass.
 
+## December 21, 2026 follow-up: remaining issues
+
+The follow-up review found that several behaviors described as fixed above were not fully resolved. This section records the remaining requirements and supersedes earlier status notes where they conflict.
+
+1. **Allow kicked players to rejoin with the same username** — The host can remove a player, but the removed player is then blocked from rejoining with the same name. Treat removal as leaving the current room, not as a permanent name ban; allow that player to rejoin under the same username while still preventing two active players in the room from using the same name.
+
+   ![Host removal confirmation currently says the removed player cannot rejoin with this name](images/2026-12-21-host-remove-player-confirmation.png)
+
+2. **Fix or remove the waiting-lobby Leave room button** — The button in the bottom-left corner currently does nothing when clicked. Make it reliably leave the room and return to the appropriate screen, or remove it if leaving is not supported there; do not leave a nonfunctional control visible.
+
+   ![Waiting lobby with the Leave room button in the bottom-left corner](images/2026-12-21-waiting-lobby-leave-room.png)
+
+3. **Make kick input work consistently on desktop and mobile** — Short kick works on mobile, but is not effective enough on desktop. Improve desktop responsiveness and reliability. On mobile, replace the separate short-kick and long-kick buttons with one kick button: a tap performs a short kick and a press-and-hold performs a long kick. Make the two actions predictable and provide clear input feedback.
+
+4. **Configure tower-building time in minutes** — The setting currently uses seconds. Change its user-facing units and options to minutes, and ensure the selected duration is applied consistently. Convert to seconds internally only if required by the game logic.
+
+5. **Keep gameplay controls medium-sized and translucent** — Use a medium control size and enough transparency for players to see the ground beneath and around the controls. Preserve clear labels and usable touch targets without obscuring the play area. The available gameplay capture is a desktop view and does not show the mobile control overlay.
+
+**Additional supplied captures:** These screenshots are included as general UI context; they do not directly show the tower-building setting or the mobile control overlay.
+
+![Desktop gameplay view and keyboard control hints](images/2026-12-21-desktop-gameplay-controls.png)
+
+![Round one results screen](images/2026-12-21-round-one-results-context.png)
+
 ## Highest-priority fixes
 
 ### P0 — Gameplay blockers and control clarity
@@ -91,10 +116,10 @@ Changes made for the review comments above. Everything below was checked with th
    > ✅ **Fixed.** A team-and-role badge (e.g. `BLUE TEAM · STRIKER · Builds the tower`) stays on screen. The matchup screen says "YOU: BLUE TEAM · STRIKER · BUILD THE TOWER" and the recap/results name your team. The client's team now always follows the server's player list. Help calls Strikers "builders" and Defenders "kickers".
 2. **Redesign mobile movement and camera input** — Players found movement and aiming difficult; the controls felt too small/low, and touching or moving a finger away from the controls could move the camera instead. Enlarge and clearly separate the movement/action area from camera input. Consider restricting camera swipe to a dedicated upper-screen area or using a player-follow camera, and offer zoom-out. (6:07–6:35, 7:22–7:53, 24:40–25:06, 43:24–44:43, 46:08–46:22)
 
-   > ✅ **Fixed.** Bigger, higher stick and buttons. Camera swipes only start in the top 60% of a touch screen, so the controls area never moves the camera. A zoom button (and `Z`) cycles normal / wide / wider and is remembered.
+   > ✅ **Camera follow-up from round 2:** Bigger, higher stick and buttons; camera swipes only start in the top 60% of a touch screen. 🟡 **Still required:** Set controls to medium size and make them translucent enough not to obscure the ground (see the December 21 follow-up).
 3. **Enable precise short-distance frisbee movement** — Allow players to move a frisbee a small distance at a time, including when it is near a ground corner, so they can adjust their aim. The current control sends it too far, making precise aiming and recovery difficult. (45:26–45:37)
 
-   > ✅ **Fixed.** New Defender **NUDGE** (button / `N`) pushes a close frisbee about one unit, harmlessly, in the stick direction. It works out of corners.
+   > ✅ **Round 2 implementation:** New Defender **NUDGE** (button / `N`) pushes a close frisbee about one unit, harmlessly, in the stick direction. It works out of corners. The December 21 follow-up separately requests a more effective desktop short kick and one mobile button for short/long kicks.
 4. **Make desktop controls independent of a mouse** — Desktop players asked how to aim while kicking and wanted keyboard-based aiming/redirecting rather than being forced to use the mouse or only eight fixed movement directions. Provide clear, dedicated desktop controls, including flexible directional aiming. Let desktop players hide mobile/touch control overlays. (2:10–2:38, 3:11–3:28, 25:41–26:33, 29:39–29:49)
 
    > ✅ **Fixed.** `← →` while holding KICK turn the aim smoothly (no mouse needed). The touch overlay is hidden by default on non-touch computers, and Settings has a Touch controls toggle. Help and the key strip list the keys.
@@ -121,10 +146,10 @@ Changes made for the review comments above. Everything below was checked with th
    > ✅ **Already implemented.** The error message was made friendlier ("That name is already taken in this room…").
 11. **Make lobby and room controls clearer** — Improve discoverability of how to leave a room, return to the lobby, and create or join a game. Review the placement and appearance of the low-positioned Create Game button to reduce accidental taps. Simplify or clarify the room-code format, and ensure the displayed/copied code matches what joiners should enter. (12:12–13:59, 14:24–15:04)
 
-   > ✅ **Fixed.** Labelled **Leave room** button and Back on the created-room screen. Create game / Join with code screens moved up. Codes accept `1234`, `ice1234` or `ice 1234`, with a hint under the box. Remaining: the code format itself (`ICE-1234`) was kept.
+   > 🟡 **Follow-up required:** The **Leave room** button was added, but it is now reported to do nothing; fix its behavior or remove it. The created-room Back action and code-entry improvements remain as implemented.
 12. **Add host moderation** — Provide a way for the host to remove a player from a room when necessary. (39:52–40:01)
 
-   > ✅ **Fixed.** The host can remove a lobby player (× then "Remove?"). The player is told and cannot rejoin with that name.
+   > 🟡 **Follow-up required:** The host can remove a lobby player, but the removed player is incorrectly blocked from rejoining with the same username. Allow same-name rejoining while continuing to prevent simultaneous duplicate names.
 13. **Make match completion and replay obvious** — Players were unsure who won, which team they were on, or who won an individual round. Display the player’s team, the winner, scores, and round results clearly. Use an immediately visible and accurately named action such as **Next Round** or **Play Again**; make the return-to-lobby option distinct. Investigate reports that rejoining/retrying sometimes took several minutes or initially failed. (10:30–11:20, 14:24–14:51, 27:37–28:00, 33:02–33:39, 35:49–35:57)
 
    > ✅ **Fixed.** Results show your team, win/loss, per-round winners and scores, with **PLAY AGAIN** (host rematch), **BACK TO LOBBY** and **MAIN MENU**. Rejoin now retries while the server clears an old connection, and failed rejoins explain why. Not reproduced: the "several minutes" retry report. Scores stay sealed until round 3, so per-round winners appear on the final screen.
