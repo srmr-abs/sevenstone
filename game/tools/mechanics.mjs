@@ -1,6 +1,7 @@
 // Rule checks against the authoritative simulation (no network). node tools/mechanics.mjs
 import { Room } from '../server/room.js';
-import { C, JOB } from '../shared/constants.js';
+import { SOLO, SOLO_DEFAULT, SOLO_EXPERT } from '../server/bots.js';
+import { C, JOB, roleColour } from '../shared/constants.js';
 import { assistedKick, kickSpeed } from '../shared/frisbee.js';
 import { inPuddle, stepMove, terrainSpeed } from '../shared/move.js';
 let fails = 0, n = 0;
@@ -42,6 +43,8 @@ const press = (p, on) => { p.input.act = on; };
 }
 
 // Solo defenders can reach the opposite side and deliberately break a build instead of chasing the nearest body.
+// (These checks are about routing and aiming, so the bots play at full strength here; the human-like settings are tested further down.)
+Object.assign(SOLO, SOLO_EXPERT);
 {
   const { r, S, D } = setup(2, 2);
   r.solo = true;
@@ -78,6 +81,7 @@ const press = (p, on) => { p.input.act = on; };
   ok(charging === 1 && r.w.stat.collapses === 1 && r.events.filter((e) => e.k === 'kick').length === 1,
     'solo Defenders reserve one disc for the tower instead of wasting both shots');
 }
+Object.assign(SOLO, SOLO_DEFAULT);
 
 // Exercise the real movement, pickup and placement path, including when a test server has stationary match bots.
 { const prevDumb = process.env.SS_DUMB;
@@ -420,7 +424,7 @@ for (const ns of [1, 2, 6]) {
 { const { r, S } = setup(); const a = S[0]; put(a, 6, 6); r.w.stones.push({ n: 4, x: 6.3, y: 6, fly: 0 });
   a.actLatch = true; a.input.act = false; run(r, 0.1); ok(a.carry === 4, 'ACTION tap shorter than one tick still picks up'); }
 { const { r, D } = setup(); const d = D[0]; put(d, 7.5, 6); r.w.frisbees.push({ x: 8.2, y: 6, vx: 0, vy: 0, stuckT: 0 });
-  d.kickLatch = true; d.input = { mx: -1, my: 0, act: false, kick: false }; run(r, 0.2); ok(r.w.frisbees[0].vx < -5, 'KICK tap shorter than one tick still kicks'); }
+  d.kickLatch = true; d.input = { mx: -1, my: 0, act: false, kick: false }; run(r, 0.2); ok(r.events.some((e) => e.k === 'nudge') && r.w.frisbees[0].vx < -0.5, 'KICK tap shorter than one tick still counts (a short kick the way the stick pointed)'); }
 // ---- 19. walking uses the shared movement (this is what the phone predicts): exact speed, stops at once
 { const { r, S } = setup(); const a = S[0]; put(a, 0, 9); a.input = { mx: 1, my: 0, act: false, kick: false }; run(r, 1); ok(Math.abs(a.x - C.SPEED) < 0.15, `walks ${C.SPEED} units in 1s (${a.x.toFixed(2)})`);
   a.input = { mx: 0, my: 0, act: false, kick: false }; const x0 = a.x; run(r, 0.5); ok(a.x === x0, 'stops on the same tick the stick is released (no sliding)'); }
@@ -456,7 +460,19 @@ for (const role of ['striker', 'defender']) {
 { const r = new Room('PRACTICE-2'); r.broadcast = () => {}; const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, 'striker');
   for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
   run(r, 4); const buddy = r.players.get('buddy bot'), mine = h.carry;
-  ok(!buddy.carry && !r.w.tower.stones.length, 'practice: the helper does not build the tower for you'); }
+  ok(!r.w.tower.stones.length && (!buddy.carry || buddy.carry === 5), 'practice: the helper does not build the tower for you or take stones 7 and 6');
+  r.w.frisbees = [];   // no gentle Defender shots in this check
+  run(r, 25); ok(buddy.carry === 5 && !r.w.tower.stones.length && r.w.stones.some((s) => s.n === 7) && !h.carry,
+    'practice: the helper is busy (it has fetched stone 5 and waits with it) but leaves stones 7 and 6 to the learner'); }
+{ const r = new Room('PRACTICE-3'); r.broadcast = () => {}; const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, 'striker');
+  for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
+  const buddy = r.players.get('buddy bot'); r.w.thawLesson = true; r.w.frisbees = [];   // after the thaw lesson the helper builds with the learner
+  run(r, 60); ok(r.w.tower.stones.length >= 3 && r.w.tower.stones.join() === [7, 6, 5, 4, 3, 2, 1].slice(0, r.w.tower.stones.length).join(), `practice: after the thaw lesson the helper builds the tower too, in order (${r.w.tower.stones})`); }
+{ const r = new Room('PRACTICE-4'); r.broadcast = () => {}; const h = r.addPlayer('Me', { admin: true }); h.connected = true; r.startPractice(h, 'defender');
+  for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
+  const buddy = r.players.get('buddy bot'); let kicked = false;
+  for (let i = 0; i < DT * 0 + 60 * 25 && !kicked; i++) { r.tick(DT); if (buddy.kickHeld) kicked = true; }
+  ok(kicked, 'defender practice: the helper kicks too (on a disc the learner is not standing at)'); }
 // ---- 25. real-phone habits: thumb stays down after pick-up, tiny finger slips, tap next to a frozen friend
 { const { r, S } = timed(setup()); const a = S[0]; put(a, 5, 0); r.w.stones.push({ n: 7, x: 5.3, y: 0, fly: 0 });
   a.input = { mx: 0, my: 0, act: true, kick: false }; run(r, 0.2); ok(a.carry === 7, 'pick up with the thumb held down');
@@ -472,8 +488,30 @@ for (const role of ['striker', 'defender']) {
   ok(!a.carry && r.w.stones.length === 1 && b.frozen > 0, 'tap next to a frozen friend while carrying: drops the stone');
   press(a, true); run(r, 0.7); ok(a.prog > 0.1 && b.frozen > 0, 'holding there still thaws'); }
 
-// ---- 26. 4v4 solo bots split jobs instead of running as a pack, in both role assignments.
+// ---- 26b. solo bots play at a human pace: slower legs, a pause after each stone, and they miss sometimes
 { const prevDumb = process.env.SS_DUMB; delete process.env.SS_DUMB;
+  try {
+    const run1 = (skill) => {
+      Object.assign(SOLO, skill);
+      const r = new Room('SOLO'); r.broadcast = () => {};
+      const h = r.addPlayer('You', { admin: true }); h.connected = true; r.startSolo(h);
+      r.firstStriker = h.team === 'red' ? 'blue' : 'red'; r.round = 0; r.nextRound();   // the bots build
+      for (let i = 0; i < OPENING_TICKS && r.phase !== 'playing'; i++) r.tick(DT);
+      const builders = [...r.players.values()].filter((p) => p.bot && r.striker(p));
+      builders.forEach((p, i) => put(p, 5, -6 + i * 4)); put(h, -17, 12);
+      r.w.stones = builders.map((p, i) => ({ n: 7 - i, x: p.x - 3, y: p.y, fly: 0 })); r.w.frisbees = [];
+      const start = builders.map((p) => ({ x: p.x, y: p.y }));
+      run(r, 1); const moved = builders.map((p, i) => Math.hypot(p.x - start[i].x, p.y - start[i].y));
+      run(r, 9); const placed = r.w.tower.stones.length;
+      return { top: Math.max(...moved), placed };
+    };
+    const fast = run1(SOLO_EXPERT), slow = run1(SOLO_DEFAULT);
+    ok(slow.top < fast.top * 0.8, `human-pace bots run slower (${slow.top.toFixed(1)} vs ${fast.top.toFixed(1)} units in 1 s)`);
+    ok(slow.placed < fast.placed, `human-pace bots build more slowly (${slow.placed} vs ${fast.placed} stones in 10 s)`);
+  } finally { Object.assign(SOLO, SOLO_DEFAULT); if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
+}
+// ---- 26. 4v4 solo bots split jobs instead of running as a pack, in both role assignments.
+{ const prevDumb = process.env.SS_DUMB; delete process.env.SS_DUMB; Object.assign(SOLO, SOLO_EXPERT);
   try {
     const r = new Room('SOLO'); r.broadcast = () => {};
     const h = r.addPlayer('You', { admin: true }); h.connected = true; r.startSolo(h);
@@ -510,7 +548,7 @@ for (const role of ['striker', 'defender']) {
          new Set(r.events.filter((e) => e.k === 'place').map((e) => e.name)).size === builders.length,
          `${label}: different builders bring their stones back and place them in order`);
     }
-  } finally { if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
+  } finally { Object.assign(SOLO, SOLO_DEFAULT); if (prevDumb !== undefined) process.env.SS_DUMB = prevDumb; }
 }
 
 // ---- 27. playtest feedback: unfreeze vs pick up, defender NUDGE, host moderation
@@ -540,13 +578,29 @@ for (const role of ['striker', 'defender']) {
   const host = r.addPlayer('Host', { admin: true }), g = r.addPlayer('Guest'); let sent = [];
   for (const p of [host, g]) { p.connected = true; p.joinedAt = Date.now(); p.ws = { readyState: 1, send: (m) => sent.push(JSON.parse(m)) }; }
   r.kickPlayer(g, 'Host'); ok(r.players.has('host'), 'a guest cannot remove the host');
-  r.kickPlayer(host, 'Guest'); ok(!r.players.has('guest') && r.banned.has('guest') && sent.some((m) => m.t === 'kicked'), 'the host removes a player: they are told, removed and cannot rejoin under that name'); }
+  r.kickPlayer(host, 'Guest'); ok(!r.players.has('guest') && sent.some((m) => m.t === 'kicked'), 'the host removes a player: they are told and removed');
+  const again = r.addPlayer('Guest'); ok(!!again && again.inLobby, 'a removed player can join again with the same name (no ban list)'); }
 { const { r, R, B } = setup(2, 2); const host = R[0]; host.admin = true;
   r.endRound('time'); run(r, 0); r.phaseT = 0; r.tick(DT); r.tick(DT);
   r.round = C.ROUNDS; r.results = [r.results[0], r.results[0], r.results[0]]; r.finishMatch(null, 'normal');
   ok(r.phase === 'final' && typeof r.rematch === 'undefined', 'the results screen has one way into a new multiplayer match: BACK TO LOBBY, then Start');
   r.playAgain(B[0]); ok(r.phase === 'lobby' && B[0].inLobby && !host.inLobby, 'BACK TO LOBBY opens the room lobby for whoever pressed it');
   r.playAgain(host); ok(host.inLobby && host.admin, 'the host returns too and is still the host'); }
+
+// ---- 27b. one KICK control: a tap is a short kick, a hold is the long kick
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10.9, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  const f = r.w.frisbees[0]; d.input = { mx: 0, my: 0, act: false, kick: true }; run(r, 0.1); d.input.kick = false; run(r, 0.05);
+  ok(r.events.some((e) => e.k === 'nudge') && !r.events.some((e) => e.k === 'kick') && Math.hypot(f.vx, f.vy) < C.FAST && !r.armedFrisbee(f), 'a quick KICK tap is a short, harmless kick (no long kick)');
+  run(r, 2); ok(f.x > 10.9 && f.x < 12.4, 'the tap moves the disc about one unit, away from the Defender when no direction is held'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10.9, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  const f = r.w.frisbees[0]; d.input = { mx: 0, my: -1, act: false, kick: true }; d.kickLatch = true; d.kickAim = -Math.PI / 2; run(r, 0.1); d.input = { mx: 0, my: 0, act: false, kick: false }; run(r, 0.05); run(r, 1.5);
+  ok(f.y < 6 - 0.5 && f.y > 6 - 2 && Math.abs(f.x - 10.9) < 0.3, 'a tap with the stick held up pushes the disc up'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10.9, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  const f = r.w.frisbees[0]; d.input = { mx: 1, my: 0, act: false, kick: true }; run(r, C.TAP_T + 0.2); d.input.kick = false; run(r, 0.05);
+  ok(r.events.some((e) => e.k === 'kick') && Math.hypot(f.vx, f.vy) > C.FAST && r.armedFrisbee(f), 'holding KICK longer than a tap is the long, dangerous kick'); }
+{ const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 10.9, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
+  d.input = { mx: 0, my: 0, act: false, kick: false }; d.kickLatch = true; run(r, 0.03); run(r, 0.05);
+  ok(r.events.some((e) => e.k === 'nudge'), 'a KICK press shorter than one server tick is still a tap, not lost'); }
 
 // ---- 28. playtest round 2: placing is one tap (as fast as picking up); the building time is a host setting
 { const { r, D } = setup(); const d = D[0]; put(d, 10, 6); r.w.frisbees.push({ x: 12.2, y: 6, vx: 0, vy: 0, stuckT: 0, kicker: null });
@@ -590,5 +644,23 @@ for (const t of C.BUILD_TIMES.filter((t) => t > 0)) {
   r.tryStart(host); ok(r.matchBuildTime === 2, 'the match starts with the chosen building time');
   r.setBuildTime(host, 0.5); ok(r.buildTime === 0.5 && r.matchBuildTime === 2, 'a change during a match applies from the next match');
   ok(r.introMsg.matchBuildTime === 2 && r.settingsMsg().buildTime === 0.5 && r.settingsMsg().matchBuildTime === 2, 'the clients are told both the running and the next value'); }
+
+// ---- tower building time in minutes (the round clock): host setting, 1 to 5 minutes in half-minute steps
+{ ok(C.BUILD_MINUTES.join() === '1,1.5,2,2.5,3,3.5,4,4.5,5' && C.BUILD_MINUTES_DEFAULT === 5, 'building time options: 1 to 5 minutes in steps of 0.5, default 5');
+  const r = new Room('BM'); r.broadcast = () => {}; const sent = [];
+  const host = r.addPlayer('Host', { admin: true }), g = r.addPlayer('Guest');
+  for (const p of [host, g]) { p.connected = true; p.joinedAt = Date.now(); p.ws = { readyState: 1, send: (m) => sent.push(JSON.parse(m)) }; }
+  r.setBuildMinutes(g, 2); ok(r.buildMinutes === 5 && sent.some((m) => m.t === 'error' && m.field === 'buildMinutes'), 'a guest cannot change the building time in minutes');
+  for (const bad of [0.5, 5.5, 2.25, 0, 300, '3', null]) { sent.length = 0; r.setBuildMinutes(host, bad); ok(r.buildMinutes === 5 && sent.some((m) => m.field === 'buildMinutes'), `${JSON.stringify(bad)} minutes is refused`); }
+  sent.length = 0; r.setBuildMinutes(host, 3.5); ok(r.buildMinutes === 3.5 && sent.some((m) => m.t === 'lobby' && m.buildMinutes === 3.5), 'the host sets 3.5 minutes in the lobby and everybody sees it');
+  ok(new Room('X', { buildMinutes: 2.5 }).buildMinutes === 2.5 && new Room('X', { buildMinutes: 9 }).buildMinutes === 5, 'a new room takes a valid time and ignores an invalid one');
+  const p1 = r.addPlayer('Two'); p1.team = host.team === 'red' ? 'blue' : 'red'; p1.connected = true;
+  r.tryStart(host); ok(r.matchBuildMinutes === 3.5 && r.w.time === 210 && r.w.total === 210, 'the match starts with a 3:30 round clock');
+  r.setBuildMinutes(host, 1); ok(r.buildMinutes === 1 && r.matchBuildMinutes === 3.5 && r.w.time === 210, 'a change during a match applies from the next match');
+  ok(r.introMsg.matchBuildMinutes === 3.5 && r.settingsMsg().buildMinutes === 1 && r.settingsMsg().matchBuildMinutes === 3.5, 'the clients are told both the running and the next value'); }
+{ const { r } = setup(); r.matchBuildMinutes = 1; r.nextRound(); ok(r.w.time === 60, 'a 1 minute setting gives a 60 s round');
+  r.w.time = 60 - 14; r.phase = 'playing'; r.updateWeather(); ok(r.w.weather.state === 'active', 'weather windows count from the start of play, also in a short round'); }
+// ---- colour = role (Strikers red, Defenders blue), never the team
+{ ok(roleColour('striker') === 'red' && roleColour('defender') === 'blue' && roleColour(undefined, 'blue') === 'blue', 'Strikers are red and Defenders are blue'); }
 
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

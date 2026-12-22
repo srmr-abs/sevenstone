@@ -36,7 +36,7 @@ try {
       const r = el.getBoundingClientRect(), root = el.closest('.screen').getBoundingClientRect();
       const label = el.querySelector('small').getBoundingClientRect(), code = el.querySelector('b').getBoundingClientRect();
       return label.top > r.top + 3 && label.bottom <= code.top && code.bottom < r.bottom - 3 &&
-        Math.abs((r.left + r.right) - (root.left + root.right)) < 1 && /^ICE-\d{4}$/.test(el.querySelector('b').textContent);
+        Math.abs((r.left + r.right) - (root.left + root.right)) < 1 && /^ICE\d{4}$/.test(el.querySelector('b').textContent);
     }), `CODE and the actual room code fit inside the centered lobby chip on ${layout}`);
     await shot(p, `lobby-code-${layout}`);
   }
@@ -130,7 +130,7 @@ try {
   await stage(d, { op: 'frisbee', x: 14, y: 0.25, vx: -11 });
   await readout(d, 'Wait for the frisbee to slow');
   await stage(d, { op: 'frisbee', x: 15.45, y: 0 });
-  await readout(d, 'Hold KICK to aim');
+  await readout(d, 'Tap KICK: short · Hold: long');
   assert.equal(await d.evaluate(() => window.reviewView.kick.disc.x), 15.45);
   assert.deepEqual(await d.evaluate(async () => {
     const { frisbeeState } = await import('/js/readability.js');

@@ -89,9 +89,9 @@ try {
   assert.equal(final.rounds[0][builders[1]], 5);
   assert.deepEqual(final.rounds[1], { red: 0, blue: 0 });
   assert.ok(final.rounds[2][builders[2]] >= 70);
-  assert.equal(await txt('#f-title'), `${final.winner.toUpperCase()} TEAM WINS!`);
+  assert.equal(await txt('#f-title'), `${final.winner === 'red' ? 'TEAM A' : 'TEAM B'} WINS!`);
   for (const [i, r] of final.rounds.entries()) {
-    assert.deepEqual(await p.$$eval(`#f-rounds li:nth-child(${i + 1}) .medal-score span`, (list) => list.map((e) => Number(e.textContent))), [r.red, r.blue]);
+    assert.deepEqual(await p.$$eval(`#f-rounds li:nth-child(${i + 1}) .medal-score span`, (list) => list.map((e) => Number(e.textContent.replace(/^\s*[AB]/, '')))), [r.red, r.blue]);
   }
   for (const t of ['red', 'blue']) assert.equal(await txt(`#f-${t} .final-total`), `${final.totals[t]} PTS`);
   await shot('final');

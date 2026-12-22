@@ -35,9 +35,9 @@
     <div id="camera-zone" aria-hidden="true"></div>
     <div id="countdown">
       <div class="opening-matchup">
-        <span class="opening-team"><img src="/assets/icons/chip_red.png" alt="Red team"><b id="opening-red"></b></span>
+        <span class="opening-team"><img src="/assets/icons/chip_red.png" alt="Strikers"><b id="opening-red"></b></span>
         <span id="opening-round"></span>
-        <span class="opening-team"><img src="/assets/icons/chip_blue.png" alt="Blue team"><b id="opening-blue"></b></span>
+        <span class="opening-team"><img src="/assets/icons/chip_blue.png" alt="Defenders"><b id="opening-blue"></b></span>
       </div>
       <div id="cd-num" hidden></div>
       <div id="cd-text"></div>
@@ -59,7 +59,6 @@
     <div id="btns">
       <div id="btn-kick" class="gbtn"><img src="/assets/ui/btn_kick.png" alt=""><span class="lbl">KICK</span><div id="kick-label"></div></div>
       <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
-      <div id="btn-nudge" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">NUDGE</span><div id="nudge-label"></div></div>
     </div>
     <div id="game-tools">
       <button id="tb-look" class="arena-icon" title="Look around (V)" aria-label="Look around" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
@@ -82,11 +81,15 @@
           </section>
           <section class="match-settings-card" id="build-setting" aria-labelledby="build-label">
             <h3 id="build-label"><span class="card-title"><img src="/assets/stones/s7.png" alt="">Tower building time</span><b id="build-count" aria-live="polite"></b></h3>
-            <div id="build-choices" role="group" aria-labelledby="build-label"></div>
+            <div id="build-choices" class="stepper-row" role="group" aria-labelledby="build-label">
+              <button type="button" id="build-down" aria-label="Shorter building time">−</button>
+              <div id="build-pips" aria-hidden="true"></div>
+              <button type="button" id="build-up" aria-label="Longer building time">+</button>
+            </div>
             <p id="build-note"></p>
           </section>
           <section class="match-settings-card" id="team-setting" aria-labelledby="team-setting-title" hidden>
-            <h3 id="team-setting-title"><span class="card-title"><span class="team-art" aria-hidden="true"><img src="/assets/red/head.png" alt=""><i>VS</i><img src="/assets/blue/head.png" alt=""></span>Players per team</span></h3>
+            <h3 id="team-setting-title"><span class="card-title"><span class="team-art" aria-hidden="true"><b class="team-chip red">A</b><i>VS</i><b class="team-chip blue">B</b></span>Players per team</span></h3>
             <div class="team-limit-grid">
               <div class="team-limit" role="group" aria-labelledby="team-min-label">
                 <span id="team-min-label">Minimum to start</span>
@@ -130,19 +133,19 @@
       <div class="box">
         <h2 id="controls-title">How to play</h2>
         <div class="role-guide">
-          <p><b class="rg-s">Striker</b> = builder: carry stones 7 → 1 into the gold ring. <b class="rg-d">Defender</b> = kicker: freeze Strikers with frisbees. Your team and role are always shown top left.</p>
+          <p><b class="rg-s">Striker</b> (red) = builder: carry stones 7 → 1 into the gold ring. <b class="rg-d">Defender</b> (blue) = kicker: freeze Strikers with frisbees. Your team and role are always shown top left.</p>
         </div>
         <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — the stick (bottom left) or <b>WASD / arrows</b>.</span></div>
         <div class="look-guide"><b>Look</b> — tap the <b>eye</b> (top right, or <b>V</b>), then drag the screen or tap the minimap to see what is happening. Tap the eye again to come back to your player. The screen never moves by swiping unless the eye is on.</div>
         <div class="control-guide">
           <section><h3><img src="/assets/ui/btn_action.png" alt=""><span>ACTION <small>Space · Strikers</small></span></h3>
             <p><b>Tap</b> a stone to pick it up; tap again to drop it.</p>
-            <p>In the gold ring <b>tap</b> to place it on the tower. The host can set a building time in Settings.</p>
+            <p>In the gold ring <b>tap</b> to place it on the tower.</p>
             <p>Frozen friend <b>and</b> a stone close? <b>Tap</b> = stone, <b>hold</b> = thaw.</p>
           </section>
           <section><h3><img src="/assets/ui/btn_kick.png" alt=""><span>KICK <small>K · Defenders</small></span></h3>
-            <p><b>Hold KICK</b>, aim (drag KICK, stick, <b>WASD</b> or <b>← →</b>), <b>release</b>. Longer = harder.</p>
-            <p><b>NUDGE</b> (<b>N</b>): a short, safe push, even out of a corner.</p>
+            <p><b>Tap KICK</b> = a short, safe kick (a small push, even out of a corner). Hold the stick or <b>WASD</b> to choose the way.</p>
+            <p><b>Hold KICK</b> (longer than a third of a second) = long kick: aim (drag KICK, stick, <b>WASD</b> or <b>← →</b>), then <b>release</b>. Longer = harder.</p>
             <p>Frisbees bounce off walls, rocks and bushes. Strikers: tap KICK to knock one away.</p>
           </section>
         </div>
@@ -152,7 +155,7 @@
     </div>
     <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
     <div id="pr-box" class="modal game-panel"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
-    <div id="kick-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="kick-title"><div class="box"><div class="mt" id="kick-title">Remove player?</div><div class="ms" id="kick-text"></div><div class="mb"><button id="kick-cancel" class="btn blue" type="button">CANCEL</button><button id="kick-go" class="btn orange" type="button">REMOVE</button></div></div></div>
+    <div id="kick-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="kick-title" aria-describedby="kick-text"><div class="box"><div class="kick-icon" aria-hidden="true"><svg><use href="#i-close"/></svg></div><div class="mt" id="kick-title">Remove player?</div><div class="kick-name" id="kick-text"></div><div class="mb"><button id="kick-cancel" class="btn blue" type="button">CANCEL</button><button id="kick-go" class="btn orange" type="button">REMOVE</button></div></div></div>
     <div id="train-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="train-title"><div class="box">
       <div class="mt" id="train-title">Training</div>
       <div class="ms">One player and three bots. No clock, no score. A coach shows each step.</div>
@@ -240,9 +243,9 @@
       <p id="err-join-name" class="entry-error" role="alert"></p>
       <p id="name-note-join" class="name-note">Same name as before. Tap the pencil only to change it.</p>
       <label class="arena-label" for="in-join-code">Game code</label>
-      <div class="field code-field"><input id="in-join-code" maxlength="12" placeholder="ICE-1234" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="err-join-code"></div>
+      <div class="field code-field"><span class="code-prefix" aria-hidden="true">ICE</span><input id="in-join-code" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" placeholder="1234" spellcheck="false" autocomplete="off" aria-label="Game code: the 4 digits after ICE" aria-describedby="err-join-code"></div>
       <p id="err-join-code" class="entry-error" role="alert"></p>
-      <p class="name-note code-note">Looks like ICE-1234. Typing just the 4 digits works too.</p>
+      <p class="name-note code-note">The code looks like ICE1234. ICE is already filled in. Type just the 4 digits.</p>
       <div class="entry-actions">
         <button id="btn-join" class="arena-action primary">Join game <span aria-hidden="true">›</span></button>
         <button id="btn-join-back" class="arena-action">‹ Back</button>
@@ -269,11 +272,11 @@
       </div>
       <button id="code-chip" class="pencil copy" aria-label="Copy game code" title="Copy game code"><small>Game code</small><b id="lobby-code"></b></button>
       <div class="lineup red">
-        <div class="lineup-heading"><img src="/assets/icons/chip_red.png" alt=""><h2 id="lineup-red">Red team</h2><span id="cnt-red"></span></div>
+        <div class="lineup-heading"><b class="team-chip red" aria-hidden="true">A</b><h2 id="lineup-red">Team A</h2><span id="cnt-red"></span></div>
         <ul class="lineup-slots" id="rows-red" aria-labelledby="lineup-red"></ul>
       </div>
       <div class="lineup blue">
-        <div class="lineup-heading"><img src="/assets/icons/chip_blue.png" alt=""><h2 id="lineup-blue">Blue team</h2><span id="cnt-blue"></span></div>
+        <div class="lineup-heading"><b class="team-chip blue" aria-hidden="true">B</b><h2 id="lineup-blue">Team B</h2><span id="cnt-blue"></span></div>
         <ul class="lineup-slots" id="rows-blue" aria-labelledby="lineup-blue"></ul>
       </div>
       <div class="lobby-showpiece" aria-hidden="true"><span>VS</span><div class="arena-halo"></div><div class="stone-stack"></div></div>
@@ -301,7 +304,7 @@
       <p id="matchup-kind"></p>
     </header>
     <article class="matchup-card red" id="rc-red" aria-labelledby="matchup-red">
-      <header><img src="/assets/icons/chip_red.png" alt=""><h2 id="matchup-red">Red team</h2><span class="matchup-count"></span></header>
+      <header><img src="/assets/icons/chip_red.png" alt=""><h2 id="matchup-red">Team A</h2><span class="matchup-count"></span></header>
       <div class="matchup-art" aria-hidden="true"><img class="matchup-player" alt=""><img class="matchup-prop" alt=""></div>
       <div class="matchup-mission"><p class="matchup-role"></p><p class="matchup-goal"></p></div>
       <p class="matchup-you" hidden>Your team</p>
@@ -310,7 +313,7 @@
       <span class="matchup-vs">VS</span><div class="arena-halo"></div><div class="stone-stack"></div>
     </div>
     <article class="matchup-card blue" id="rc-blue" aria-labelledby="matchup-blue">
-      <header><img src="/assets/icons/chip_blue.png" alt=""><h2 id="matchup-blue">Blue team</h2><span class="matchup-count"></span></header>
+      <header><img src="/assets/icons/chip_blue.png" alt=""><h2 id="matchup-blue">Team B</h2><span class="matchup-count"></span></header>
       <div class="matchup-art" aria-hidden="true"><img class="matchup-player" alt=""><img class="matchup-prop" alt=""></div>
       <div class="matchup-mission"><p class="matchup-role"></p><p class="matchup-goal"></p></div>
       <p class="matchup-you" hidden>Your team</p>
@@ -360,15 +363,15 @@
       <p id="f-sub"></p>
     </header>
     <div class="champion-trophy"><img src="/assets/icons/trophy.png" alt=""></div>
-    <section id="f-red" class="final-team red" aria-label="Red team">
+    <section id="f-red" class="final-team red" aria-label="Team A">
       <div class="final-cast" aria-hidden="true"></div>
-      <h2>Red team</h2>
+      <h2>Team A</h2>
       <p class="final-total"></p>
     </section>
     <ol id="f-rounds" aria-label="Round scores"></ol>
-    <section id="f-blue" class="final-team blue" aria-label="Blue team">
+    <section id="f-blue" class="final-team blue" aria-label="Team B">
       <div class="final-cast" aria-hidden="true"></div>
-      <h2>Blue team</h2>
+      <h2>Team B</h2>
       <p class="final-total"></p>
     </section>
     <div class="final-actions">

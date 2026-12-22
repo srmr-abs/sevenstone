@@ -32,11 +32,11 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096, perMess
 
 const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const validName = (s) => s.length >= 1 && /^[\p{L}\p{N}_ \-.]+$/u.test(s);
-const newCode = () => { for (;;) { const c = 'ICE-' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
-// Joiners may type "1234", "ice1234" or "ice 1234": all mean ICE-1234.
+const newCode = () => { for (;;) { const c = 'ICE' + String(1000 + Math.floor(Math.random() * 9000)); if (!rooms.has(c)) return c; } };
+// Joiners may type "1234", "ice1234" or "ice 1234": all mean ICE1234 (the older "ICE-1234" form is accepted too).
 const normCode = (s) => {
   const raw = String(s ?? '').trim().toUpperCase(), m = /^(?:ICE)?(\d{4})$/.exec(raw.replace(/[^A-Z0-9]/g, ''));
-  return m ? 'ICE-' + m[1] : raw;
+  return m ? 'ICE' + m[1] : raw;
 };
 const err = (ws, msg, field) => ws.send(JSON.stringify({ t: 'error', msg, field }));
 
@@ -71,7 +71,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'solo': {
         if (room) return err(ws, 'Leave your current match before starting another.', 'solo');
-        const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount, buildTime: m.buildTime }); rooms.set(r.code, r);
+        const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount, buildTime: m.buildTime, buildMinutes: m.buildMinutes }); rooms.set(r.code, r);
         const human = r.addPlayer('You', { admin: true }); human.connected = true;
         r.startSolo(human);
         attachPlayer(ws, r, human);
@@ -102,7 +102,6 @@ wss.on('connection', (ws, req) => {
         if (!validName(name)) return err(ws, 'Please enter a username', 'name');
         const r = rooms.get(code);
         if (!r || r.solo) return err(ws, 'Wrong game code', 'code');
-        if (r.banned.has(name.toLowerCase())) return err(ws, 'The host removed this name from the room. Choose another name.', 'name');
         let pl = r.players.get(name.toLowerCase());
         if (pl) {
           if (pl.connected || pl.bot) return err(ws, 'User already exists', 'name');
@@ -120,6 +119,7 @@ wss.on('connection', (ws, req) => {
       }
       case 'switch': if (p) room.switchTeam(p); break;
       case 'frisbeeCount': if (p) room.setFrisbeeCount(p, m.count); break;
+      case 'buildMinutes': if (p) room.setBuildMinutes(p, m.minutes); break;
       case 'buildTime': if (p) room.setBuildTime(p, m.seconds); break;
       case 'teamLimits': if (p) room.setTeamLimits(p, m.min, m.max); break;
       case 'start': if (p) room.tryStart(p); break;

@@ -132,12 +132,14 @@ try {
   await watchOpening(p);
   await p.click('#btn-start');
   await p.waitForSelector('#s-intro.on', { visible: true, timeout: 1500 });
-  assert.equal(await p.$eval('#rc-red .matchup-role', (e) => e.textContent), 'Defenders');
-  assert.equal(await p.$eval('#rc-blue .matchup-role', (e) => e.textContent), 'Strikers');
+  // colour = role: the red card is always the Strikers, the blue card the Defenders
+  assert.equal(await p.$eval('#rc-red .matchup-role', (e) => e.textContent), 'Strikers');
+  assert.equal(await p.$eval('#rc-blue .matchup-role', (e) => e.textContent), 'Defenders');
+  assert.equal(await p.$eval('#rc-blue h2', (e) => e.textContent), 'Team A', 'the Defenders card names the team (Team A is the team of the host who switched to red)');
   if (process.env.SS_ROUND_SHOTS) await p.screenshot({ path: `${process.env.SS_ROUND_SHOTS}/roles.png` });
   await p.waitForSelector('body.cd #countdown', { visible: true });
-  assert.match(await p.$eval('#opening-red', (e) => e.textContent), /^Defenders.*Your team$/);
-  assert.match(await p.$eval('#opening-blue', (e) => e.textContent), /^Strikers/);
+  assert.match(await p.$eval('#opening-blue', (e) => e.textContent), /^Defenders · Team A · \d+ · You$/);
+  assert.match(await p.$eval('#opening-red', (e) => e.textContent), /^Strikers · Team B · \d+$/);
   if (process.env.SS_ROUND_SHOTS) {
     await p.evaluate(() => document.body.classList.remove('dev'));
     await p.waitForFunction(() => window.openingCheck.frame);
@@ -158,7 +160,7 @@ try {
   await p.evaluate(() => document.body.classList.remove('dev'));
   await stage({ op: 'pos', x: -17.5, y: 0 });
   await stage({ op: 'frisbee', x: -16.1, y: 0 });
-  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Hold KICK to aim');
+  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Tap KICK: short · Hold: long');
   const atLeft = await state(); assert.equal(atLeft.opponentVisible, false);
 
   const cdp = await p.createCDPSession();

@@ -1,5 +1,5 @@
 // Canvas renderer: 3/4 "balcony" view of the arena (matches the final screens).
-import { C, OBSTACLES, FRISBEE_HIT_R, JOB } from '/shared/constants.js';
+import { C, OBSTACLES, FRISBEE_HIT_R, JOB, roleColour } from '/shared/constants.js';
 import { kickSpeed, shotPath } from '/shared/frisbee.js';
 import { inPuddle, terrainSpeed } from '/shared/move.js';
 import { frisbeeState } from './readability.js';
@@ -525,8 +525,9 @@ export class Renderer {
 
   player(V, p, now, opts = {}) {
     const ctx = this.ctx, P = proj(p.x, p.y), { pose, lift, tilt, stretch } = this.gestureFor(V, p, now);
-    const im = IMG[`${p.tm}/${pose}.png`];
-    const ref = IMG[`${p.tm}/idle.png`], sc = (BASE_H * P.s) / ref.height;
+    const col = roleColour(V.roles?.[p.tm], p.tm);      // Strikers wear red, Defenders wear blue
+    const im = IMG[`${col}/${pose}.png`];
+    const ref = IMG[`${col}/idle.png`], sc = (BASE_H * P.s) / ref.height;
     const w = im.width * sc, h = im.height * sc;
     // Among Us style: the picture flips to the last left / right you walked. A little hysteresis, so near-vertical walking never flickers.
     const cx = Math.cos(p.f), thr = (p.kh || p.ka) ? 0.1 : 0.3;
@@ -673,7 +674,7 @@ export class Renderer {
       ctx.font = `800 ${fs}px Baloo, sans-serif`; const tw = ctx.measureText(label).width + 22, th = fs + 8;
       ctx.save(); ctx.translate(p.sx, top);
       const g = ctx.createLinearGradient(0, -th, 0, 0);
-      if (p.tm === 'red') { g.addColorStop(0, '#f0584c'); g.addColorStop(1, '#b3201c'); } else { g.addColorStop(0, '#4aa0f5'); g.addColorStop(1, '#1b5fc9'); }
+      if (roleColour(V.roles?.[p.tm], p.tm) === 'red') { g.addColorStop(0, '#f0584c'); g.addColorStop(1, '#b3201c'); } else { g.addColorStop(0, '#4aa0f5'); g.addColorStop(1, '#1b5fc9'); }
       ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.roundRect(-tw / 2, -th, tw, th, th / 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 2; ctx.fillText(label, 0, -th / 2 + 1);
@@ -868,7 +869,7 @@ export class Renderer {
     } else if (me.fz <= 0) {
       const disc = V.kick?.disc;
       if (disc) list.push({ ...disc, c: DISC_COLOR.ready });
-      near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 1).forEach((p) => list.push({ ...p, c: p.tm === 'red' ? '#ff9187' : '#9bd1ff' }));
+      near(V.players.filter((p) => p.on && p.tm !== me.tm && p.fz <= 0), 1).forEach((p) => list.push({ ...p, c: roleColour(V.roles[p.tm], p.tm) === 'red' ? '#ff9187' : '#9bd1ff' }));
     }
     const cx = W / 2, cy = 470, X0 = 54, X1 = W - 54, Y0a = V.panning ? 320 : 200, Y1a = 610;
     for (const a of list) {
@@ -934,7 +935,7 @@ export class Renderer {
     // teammates (never the other team)
     for (const p of V.players) {
       if (!p.on || p.tm !== me.tm || p.n === me.n) continue;
-      const x = mx(p.x), y = my(p.y), col = p.tm === 'red' ? '#ff5a4d' : '#4aa0f5';
+      const x = mx(p.x), y = my(p.y), col = roleColour(V.roles[p.tm], p.tm) === 'red' ? '#ff5a4d' : '#4aa0f5';
       if (p.fz > 0) { ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(now * 5)); ctx.fillStyle = '#c8f2ff'; ctx.strokeStyle = '#1e90d6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill(); ctx.stroke();
         ctx.strokeStyle = '#1e90d6'; ctx.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 1.047; ctx.moveTo(x + Math.cos(a) * 4, y + Math.sin(a) * 4); ctx.lineTo(x - Math.cos(a) * 4, y - Math.sin(a) * 4); } ctx.stroke(); ctx.globalAlpha = 1; }
       else { ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 4.2, 0, 6.3); ctx.fill(); ctx.stroke(); }
@@ -942,7 +943,7 @@ export class Renderer {
     // Defenders also see the Strikers (the people they must hit); Strikers never see the Defenders
     if (V.roles[me.tm] === 'defender') for (const p of V.players) {
       if (!p.on || p.tm === me.tm) continue;
-      const x = mx(p.x), y = my(p.y), col = p.tm === 'red' ? '#ff5a4d' : '#4aa0f5';
+      const x = mx(p.x), y = my(p.y), col = roleColour(V.roles[p.tm], p.tm) === 'red' ? '#ff5a4d' : '#4aa0f5';
       ctx.fillStyle = p.fz > 0 ? '#c8f2ff' : col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5.5, y + 4); ctx.lineTo(x - 5.5, y + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     // me

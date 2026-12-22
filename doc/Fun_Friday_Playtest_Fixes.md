@@ -5,7 +5,7 @@
 
 | # | Feedback | What changed |
 |---|---|---|
-| 1 | Role / team confusion | A team-and-role badge (`BLUE TEAM · STRIKER · Builds the tower`) is always on screen; the matchup screen says "YOU: BLUE TEAM · STRIKER · BUILD THE TOWER"; the round recap and results name your team; the client's team always follows the server's player list. Strikers are called *builders* and Defenders *kickers* in Help and on the matchup cards. |
+| 1 | Role / team confusion | A team-and-role badge (`TEAM B · STRIKER · Builds the tower`) is always on screen; the matchup screen says "YOU: TEAM B · STRIKER · BUILD THE TOWER"; the round recap and results name your team; the client's team always follows the server's player list. Strikers are called *builders* and Defenders *kickers* in Help and on the matchup cards. |
 | 2 | Mobile movement and camera | Bigger, higher stick and buttons with a larger touch target. Camera swipes only start in the top 60% of a touch screen, so touching near the controls never moves the camera. A zoom button (and `Z`) offers normal / wide / wider, remembered between visits. |
 | 3 | Short frisbee moves | New Defender **NUDGE** (button / `N`): pushes a close frisbee about one unit, harmless, in the stick direction (or away from you), so a disc can be steered along a wall and out of a corner. |
 | 4 | Desktop without a mouse | `← →` while holding KICK turn the aim smoothly. Touch overlay is hidden by default on non-touch computers; Settings has a Touch controls toggle. Help and the key strip list the keys. |
@@ -35,3 +35,35 @@ Tests: `node tools/mechanics.mjs` (207 checks), `node tools/nettest.mjs <port>` 
 | 16 | Tower building time and volume in Settings | Host setting: Instant (default), 0.5 s, 1 s, 2 s per stone; applies from the next match. Volume: − / + and a slider, saved in the browser. |
 
 Tests: `node tools/mechanics.mjs` (236 checks), `node tools/nettest.mjs <port>` (39), `node tools/feedback.mjs <port>`, `camera.mjs`, `holdtest.mjs` (now sets a 1 s building time) and the other browser suites. Known failures that also fail on the earlier code: the gear check in `uxtest.mjs`, `weather.mjs` and the reload check in `flow.mjs`.
+
+## Follow-up (2026-12-21 review, fixed 2026-12-22)
+
+| # | Review comment | What changed |
+|---|---|---|
+| 1 | Removed player cannot rejoin with the same name | The room no longer keeps a ban list. Removal is leaving the room: the same name can join again. Two active players still cannot share a name.  |
+| 2 | Waiting-lobby **Leave room** does nothing | The invisible lobby footer was laid over the button and took the clicks. The footer now ignores clicks except on Start. The button opens "Leave this lobby?" as intended. |
+| 3 | Short kick weak on desktop; two mobile kick buttons | One KICK control everywhere. **Tap** (released within 0.3 s) = short, safe kick (the old NUDGE push; direction from the stick / keys, otherwise away from you). **Hold** = aim and charge the long kick. The NUDGE button is gone; N / Space still give the short kick. The label says what a tap and a hold do, a ring fills while a long kick charges and the long-kick preview only appears once you are holding. Desktop: a HUD button that kept keyboard focus no longer swallows Space / Enter / N. |
+| 5 | Controls medium-sized and translucent | Stick 190 (was 210), buttons 148 / 132 (were 164 / 144); stick idle opacity .4, buttons .5 (pressed .9). A Defender's single KICK button takes the main button spot. |
+| 4 | Configure tower-building time in minutes | The host sets the time the Strikers get to build the tower, i.e. the round clock: **1 to 5 minutes in steps of 0.5** (default 5). Shown as "N min" in Settings (home, lobby, in game). It applies to all three rounds of the next match; weather windows still count from the start of play. The per-stone placing time (0.5 / 1 / 2 s) is no longer offered in Settings; placing is a single tap. |
+| 6 | Colour = role | **Strikers are always red, Defenders always blue**, in every round, in the arena, on the minimap, in the role badge, countdown, matchup cards and the round recap. Teams are now **Team A / Team B** (gold / teal in the lobby and on the final screen, where players are tinted in the team colour), so a colour never means two things. The matchup screen always shows Strikers on the left (red) and Defenders on the right (blue). |
+| 7 | Remove-player dialog | Only the title, the player's name and **Cancel / Remove**. It is smaller (430 px wide instead of 620), with a red alert badge, and the name sits in a highlighted pill. |
+
+Tests: `mechanics.mjs` (259), `nettest.mjs` (40), `feedback.mjs` (new checks for Leave room hit-testing, same-name rejoin, tap/hold KICK on phone and desktop, control size / opacity), `practice.mjs`, `camera.mjs`, `holdtest.mjs`, `touch.mjs`, `results.mjs`, `frisbees.mjs`, `menus.mjs`, `home.mjs`, `facetest.mjs`.
+
+## Follow-up (2026-12-22, second pass)
+
+| # | Review comment | What changed |
+|---|---|---|
+| 8 | Building time as − / + instead of a row of buttons | Settings shows **− [pips] +** for the tower building time (1 to 5 min, steps of 0.5); the gold badge shows the value ("2.5 MIN"). − is off at 1 min, + is off at 5 min. Same for the home, lobby and in-game Settings. |
+| 9 | Game code without hyphen; ICE pre-filled | Codes are now `ICE1234`. The join field shows a fixed **ICE** and accepts only the four digits (letters, hyphens and extra digits are dropped, also when pasted). Shared links (`?code=ICE1234`) fill in the digits. The server still accepts the older `ICE-1234` form. |
+| 10 | Settings looked like an app | Game-style Settings: gold frame, uppercase carved card titles, gold score badges, chunky buttons that press down, pips for the build time, icon tiles for the shortcuts. Sizes are unchanged, so it still fits small phones. |
+
+## Follow-up (2026-12-22, third pass)
+
+| # | Review comment | What changed |
+|---|---|---|
+| 11 | Single-player bots too strong | Solo bots now play at a human pace (`SOLO` table in `server/bots.js`): about 60% run speed, a 1-2.6 s pause after each stone and 1.5-3.5 s at the ring before placing, they notice only about 30% of incoming frisbees, and Defenders wait 3-5.5 s between kicks with aim error, partial lead and varying power. Bot-vs-bot test matches: tower built in about 65 s (was 17-25 s) with 7 freezes (was up to 44). |
+| 12 | Teammate bot idle in Training | The helper now plays: Striker lesson - it fetches a stone two ahead and waits with it far on the left (steps 1-4 stay yours), then builds with you after the thaw lesson. Defender lesson - it kicks discs the learner is not standing at. |
+| 13 | Code still `ICE-` on Create | Both the server and the screen now use `ICE1234`. The screen also strips the hyphen from whatever the server sends, so an old server that has not been restarted still shows `ICE1234`. |
+| 14 | Remove (×) mark hides the player on a phone | On phones it is a small badge (about 18 px) in the corner of the slot with a larger invisible tap area. Desktop is unchanged. |
+| 15 | Touch controls too small | Stick about 112 px and ACTION/KICK about 96 / 86 px on screen on every phone (before: 70-110 px, depending on the phone), and more see-through (idle stick 30%, buttons 36%). |

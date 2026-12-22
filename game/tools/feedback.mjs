@@ -49,20 +49,39 @@ try {
   assert.ok(await s.$eval('#btn-lobby-leave', (e) => { const r = e.getBoundingClientRect(); return r.width > 40 && r.bottom <= innerHeight; }), 'a labelled Leave room button is visible');
   if ((await s.evaluate(() => window.__S.team)) !== 'blue') { await s.click('#btn-switch'); await s.waitForFunction(() => window.__S.team === 'blue'); }
   const code = await s.evaluate(() => window.__S.code);
-  console.log('OK: lobby shows who you are and has a labelled Leave room button');
+  // the button must really receive taps: nothing (the footer used to) may cover any part of it
+  const covered = await s.$eval('#btn-lobby-leave', (e) => { const r = e.getBoundingClientRect(); const bad = [];
+    for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.2, 0.5, 0.8]) { const t = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); if (!e.contains(t)) bad.push(t?.id || t?.tagName); }
+    return bad; });
+  assert.deepEqual(covered, [], 'nothing covers the Leave room button');
+  await s.click('#btn-lobby-leave'); await s.waitForSelector('#leave-box.on');
+  await s.click('#lv-stay'); await s.waitForFunction(() => !document.querySelector('#leave-box.on'));
+  assert.equal(await s.evaluate(() => window.__S.screen), 's-lobby', 'STAY keeps you in the lobby');
+  console.log('OK: lobby shows who you are; the Leave room button takes a click in its middle and opens the confirmation');
 
   // a guest joins with only the four digits; the host removes them with two taps
   const g = await open({ width: 1280, height: 720 }, '/');
   await g.click('#btn-multi'); await g.click('#btn-havecode');
-  await g.type('#in-join-code', code.slice(4)); await g.click('#btn-join');
+  assert.equal(await g.$eval('.code-prefix', (e) => e.textContent), 'ICE', 'ICE is already on the join screen');
+  await g.type('#in-join-code', 'ICE-12a345');   // letters, hyphens and extra digits are ignored: only 4 digits fit
+  assert.equal(await g.$eval('#in-join-code', (e) => e.value), '1234', 'the code field takes only the 4 digits');
+  await g.$eval('#in-join-code', (e) => { e.value = ''; });
+  await g.type('#in-join-code', code.slice(3)); await g.click('#btn-join');
   await g.waitForSelector('#code-chip', { visible: true });
   assert.equal(await g.$eval('#lobby-code', (e) => e.textContent), code, 'typing just the digits joined the room; the lobby shows the full code');
   const guest = await g.evaluate(() => window.__S.you);
   await s.bringToFront();
   await s.waitForSelector(`[data-kick="${guest}"]`);
   const kickBtn = `[data-kick="${guest}"]`;
-  const box = await s.$eval(kickBtn, (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
-  assert.ok(box[0] >= 28 && box[1] >= 28, `the remove button is a real finger target on a phone (${box.map(Math.round)} px)`);
+  // On a phone the remove mark is a small badge in the corner of the slot: it must not hide the player, but a finger still has to land on it.
+  const mark = await s.$eval(kickBtn, (e) => {
+    const r = e.getBoundingClientRect(), c = e.parentElement.querySelector('img').getBoundingClientRect();
+    const w = Math.max(0, Math.min(r.right, c.right) - Math.max(r.left, c.left)), h = Math.max(0, Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top));
+    const near = (x, y) => !!document.elementFromPoint(x, y)?.closest('[data-kick]');
+    return { size: r.width, covered: w * h / (c.width * c.height), edge: near(r.right + 5, r.top + r.height / 2) && near(r.left + r.width / 2, r.bottom + 5) };
+  });
+  assert.ok(mark.size <= 24 && mark.covered < 0.3, `on a phone the remove mark is a small badge that does not hide the player (${Math.round(mark.size)} px wide, covers ${Math.round(mark.covered * 100)}% of the player)`);
+  assert.ok(mark.edge, 'the small remove mark still has a finger-sized tap area around it');
   await s.evaluate((sel) => { window.__kickNode = document.querySelector(sel); }, kickBtn);
   await wait(2300);      // the server repeats the lobby every second: an unchanged lobby must not be rebuilt under a finger
   assert.equal(await s.evaluate(() => window.__kickNode.isConnected), true, 'the lobby is not rebuilt while nothing changed');
@@ -77,10 +96,11 @@ try {
   assert.match(await g.$eval('#toast', (e) => e.textContent), /removed you/);
   await g.click('#btn-multi'); await g.click('#btn-havecode');
   assert.equal(await g.$eval('#in-join-name', (e) => e.value), guest, 'a removed player keeps their name; leaving a room does not re-roll it');
-  await g.$eval('#in-join-code', (e) => { e.value = ''; }); await g.type('#in-join-code', code); await g.click('#btn-join');
-  await g.waitForFunction(() => /removed/.test(document.querySelector('#err-join-name').textContent));
+  await g.$eval('#in-join-code', (e) => { e.value = ''; }); await g.type('#in-join-code', code.slice(3)); await g.click('#btn-join');
+  await g.waitForSelector('#code-chip', { visible: true });
+  assert.equal(await g.evaluate(() => window.__S.you), guest, 'the removed player joined again with the same name');
   await g.close();
-  console.log('OK: digits-only codes work; the host removes a player with a tap and a confirmation and they cannot walk straight back in');
+  console.log('OK: digits-only codes work; the host removes a player with a tap and a confirmation and they can join again with the same name');
 
   await s.bringToFront();
   for (let i = 0; i < 5; i++) { await s.click('#btn-bot'); await wait(80); }
@@ -89,8 +109,9 @@ try {
   // ------------------------------------------------------------- Striker on a phone
   const info = await s.evaluate(() => ({ role: window.__S.snaps.at(-1).roles[window.__S.team], badge: document.querySelector('#role-badge').hidden ? '' : document.querySelector('#role-badge').textContent }));
   assert.equal(info.role, 'striker');
-  assert.ok(/STRIKER/.test(info.badge) && /BLUE TEAM/.test(info.badge), `role badge shows team and role (${info.badge})`);
-  assert.equal(await s.evaluate(() => getComputedStyle(document.querySelector('#btn-nudge')).display), 'none', 'Strikers have no NUDGE button');
+  assert.ok(/STRIKER/.test(info.badge) && /TEAM B/.test(info.badge), `role badge shows team and role (${info.badge})`);
+  assert.equal(await s.evaluate(() => document.querySelector('#role-badge').dataset.team), 'red', 'a Striker\'s badge is RED (colour = role, not team)');
+  assert.equal(await s.evaluate(() => document.querySelector('#btn-nudge')), null, 'there is no separate NUDGE button any more (one KICK button)');
   assert.notEqual(await s.evaluate(() => getComputedStyle(document.querySelector('#btn-action')).display), 'none');
   console.log('OK: the badge names the team and the role; the buttons match the role');
 
@@ -139,7 +160,7 @@ try {
   // volume + building time in the in-game settings (phone)
   await s.tap('#tb-settings'); await s.waitForSelector('#settings-box.on');
   assert.equal(await s.$eval('#build-choices', (e) => e.hidden), false, 'the host sees the building-time choices');
-  assert.equal(await s.$eval('#build-count', (e) => e.textContent), 'Instant');
+  assert.equal(await s.$eval('#build-count', (e) => e.textContent), '5 min');
   const vol0 = await s.$eval('#vol-range', (e) => Number(e.value));
   await s.tap('#vol-down'); await s.tap('#vol-down');
   assert.equal(await s.$eval('#vol-range', (e) => Number(e.value)), vol0 - 20, 'the − button lowers the volume by 10% per tap');
@@ -158,12 +179,29 @@ try {
   await t.waitForSelector('#btn-start', { visible: true });
   if ((await t.evaluate(() => window.__S.team)) !== 'blue') { await t.click('#btn-switch'); await t.waitForFunction(() => window.__S.team === 'blue'); }
   await t.tap('#btn-match-settings'); await t.waitForSelector('#settings-box.on');
-  await t.tap('#build-choices button:nth-child(3)');
-  await t.waitForFunction(() => document.querySelector('#build-count').textContent === '1 s');
+  assert.equal(await t.$eval('#build-count', (e) => e.textContent), '5 min', 'the default is 5 minutes');
+  assert.equal(await t.$eval('#build-up', (e) => e.disabled), true, '+ is off at the 5 minute maximum');
+  assert.equal(await t.$$eval('#build-pips i.on', (p) => p.length), 9, 'a full row of 9 pips at 5 minutes');
+  await t.tap('#build-down');
+  await t.waitForFunction(() => document.querySelector('#build-count').textContent === '4.5 min');   // minus / plus step half a minute
+  for (let i = 0; i < 4; i++) await t.tap('#build-down');
+  await t.waitForFunction(() => document.querySelector('#build-count').textContent === '2.5 min');
+  await t.tap('#build-up'); await t.waitForFunction(() => document.querySelector('#build-count').textContent === '3 min');
+  await t.tap('#build-down'); await t.waitForFunction(() => document.querySelector('#build-count').textContent === '2.5 min');
+  assert.equal(await t.$$eval('#build-pips i.on', (p) => p.length), 4, 'four pips at 2.5 minutes');
+  for (let i = 0; i < 4; i++) await t.tap('#build-down');
+  await t.waitForFunction(() => document.querySelector('#build-count').textContent === '1 min');
+  assert.equal(await t.$eval('#build-down', (e) => e.disabled), true, '− is off at the 1 minute minimum');
+  for (let i = 0; i < 3; i++) await t.tap('#build-up');
+  await t.waitForFunction(() => document.querySelector('#build-count').textContent === '2.5 min');
   await t.tap('#tb-close');
+  await t.evaluate(() => window.__S.ws.send(JSON.stringify({ t: 'buildTime', seconds: 1 })));   // dev-only: the per-stone placing time is no longer in Settings, the engine for it is still tested
   for (let i = 0; i < 5; i++) { await t.click('#btn-bot'); await wait(80); }
   await t.click('#btn-start'); await playing(t); await wait(800);
-  assert.equal(await t.evaluate(() => window.__S.matchBuildTime), 1, 'the running match knows its building time');
+  assert.equal(await t.evaluate(() => window.__S.matchBuildTime), 1, 'the running match knows its per-stone placing time');
+  assert.equal(await t.evaluate(() => window.__S.matchBuildMinutes), 2.5, 'the running match knows its tower building time in minutes');
+  const clockNow = await t.$eval('#clock-time', (e) => e.textContent);
+  assert.ok(/^2:(2\d|30)$/.test(clockNow), `the round clock started from 2:30 (${clockNow})`);
   const tcdp = await t.createCDPSession();
   const ttouch = (type, pts = []) => tcdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
   await dbg(t, { op: 'pos', x: 0, y: 1.5 }); await dbg(t, { op: 'carry', n: 7 }); await wait(500);
@@ -174,10 +212,10 @@ try {
   await dbg(t, { op: 'carry', n: 6 }); await wait(400);
   await ttouch('touchStart', [[...tact, 1]]); await wait(500); await ttouch('touchEnd'); await wait(1500);
   assert.equal(await t.evaluate(() => window.__S.snaps.at(-1).tw.s.length), 1, 'letting go halfway cancels a timed placing');
-  console.log('OK: the building time is a host setting; with 1 s a tap starts a placing that finishes by itself, an early release cancels it');
+  console.log('OK: the building time is a host setting in minutes (1-5, steps of 0.5); with a 1 s per-stone time a tap starts a placing that finishes by itself, an early release cancels it');
   await t.close();
 
-  // ------------------------------------------------------------- Defender on a phone: NUDGE with real touches
+  // ------------------------------------------------------------- Defender on a phone: one KICK button, tap = short kick, hold = long kick
   const m = await open(phone);
   await m.click('#btn-multi'); await m.click('#btn-create'); await m.waitForSelector('#btn-join-admin', { visible: true }); await m.click('#btn-join-admin');
   await m.waitForSelector('#btn-start', { visible: true });
@@ -185,26 +223,31 @@ try {
   for (let i = 0; i < 5; i++) { await m.click('#btn-bot'); await wait(80); }
   await m.click('#btn-start'); await playing(m); await wait(800);
   assert.equal(await m.evaluate(() => window.__S.snaps.at(-1).roles[window.__S.team]), 'defender');
-  const labels = await m.evaluate(() => ['#btn-kick', '#btn-nudge'].map((id) => document.querySelector(id + ' .lbl').textContent + ':' + parseFloat(getComputedStyle(document.querySelector(id + ' .lbl')).fontSize)));
-  assert.ok(labels.every((l) => parseFloat(l.split(':')[1]) >= 14), `the KICK and NUDGE buttons carry a readable caption (${labels})`);
+  const labels = await m.evaluate(() => ['#btn-kick'].map((id) => document.querySelector(id + ' .lbl').textContent + ':' + parseFloat(getComputedStyle(document.querySelector(id + ' .lbl')).fontSize)));
+  assert.ok(labels.every((l) => parseFloat(l.split(':')[1]) >= 14), `the KICK button carries a readable caption (${labels})`);
+  const look = await m.evaluate(() => ({ kick: document.querySelector('#btn-kick').getBoundingClientRect().width, stick: document.querySelector('#joystick').getBoundingClientRect().width,
+    imgOp: +getComputedStyle(document.querySelector('#btn-kick img')).opacity, joyOp: +getComputedStyle(document.querySelector('#joystick')).opacity }));
+  assert.ok(look.kick >= 90 && look.stick >= 105, `the touch controls are big enough for a thumb on a phone (KICK ${Math.round(look.kick)}, stick ${Math.round(look.stick)} screen px)`);
+  assert.ok(look.imgOp <= 0.4 && look.joyOp <= 0.35, `the controls are translucent so the ground shows through (button ${look.imgOp}, stick ${look.joyOp})`);
   const mcdp = await m.createCDPSession();
   const mtouch = (type, pts = []) => mcdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id })) });
   const discs = () => m.evaluate(() => window.__S.snaps.at(-1).fr.map((f) => [f.x, f.y]));
   const mine = () => m.evaluate(() => { const q = window.__S.snaps.at(-1).p.find((p) => p.n === window.__S.you); return [q.x, q.y]; });
   const nearest = async () => { const [x, y] = await mine(); return (await discs()).sort((a, c) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(c[0] - x, c[1] - y))[0]; };
-  const nudgeBtn = await center(m, '#btn-nudge'), stickBase = await center(m, '#joystick');
+  const nudgeBtn = await center(m, '#btn-kick'), stickBase = await center(m, '#joystick');
   // far from every disc: a tap says so
   await dbg(m, { op: 'pos', x: -2, y: 12 }); await wait(500);
   await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(120);
-  assert.match(await m.$eval('#nudge-label', (e) => e.textContent), /NO FRISBEE/, 'a tap with nothing in reach explains itself instead of doing nothing');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /NO FRISBEE/, 'a tap with nothing in reach explains itself instead of doing nothing');
   await mtouch('touchEnd'); await wait(200);
   // a disc at 2.2 units (beyond KICK, inside NUDGE reach): the button glows and the tap pushes it about a unit
   await dbg(m, { op: 'pos', x: 8, y: -8 }); await dbg(m, { op: 'frisbee', x: 10.2, y: -8, vx: 0, vy: 0 }); await wait(700);
-  assert.ok(await m.$eval('#btn-nudge', (e) => e.classList.contains('hot')), 'NUDGE glows when a disc is within its reach');
+  assert.ok(await m.$eval('#btn-kick', (e) => e.classList.contains('hot')), 'KICK glows when a disc is within reach');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /TAP.*SHORT[\s\S]*HOLD.*LONG/, 'the button says what a tap and a hold do');
   const d0 = await nearest();
   await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(70); await mtouch('touchEnd'); await wait(1500);
   const d1 = await nearest(), pushed = Math.hypot(d1[0] - d0[0], d1[1] - d0[1]);
-  assert.ok(pushed > 0.8 && pushed < 1.8, `one touch on NUDGE pushes the disc about a unit (${pushed.toFixed(2)})`);
+  assert.ok(pushed > 0.8 && pushed < 1.8, `one tap on KICK is a short kick: the disc moves about a unit (${pushed.toFixed(2)})`);
   // steer with the stick (left thumb) while tapping NUDGE (right thumb): a disc in the corner is pushed along the wall, out of it
   await dbg(m, { op: 'pos', x: 18.4, y: 13.9 }); await dbg(m, { op: 'frisbee', x: 19.65, y: 14.65, vx: 0, vy: 0 }); await wait(700);
   const c0 = await nearest();
@@ -215,7 +258,16 @@ try {
   await mtouch('touchEnd'); await wait(300);
   const c1 = await nearest();
   assert.ok(c1[1] < c0[1] - 0.5, `with the stick held up, NUDGE moves a corner disc along the wall, out of the corner (${c0.map((v) => v.toFixed(1))} -> ${c1.map((v) => v.toFixed(1))})`);
-  console.log(`OK: on a phone NUDGE answers a single touch (pushed ${pushed.toFixed(2)}), explains an empty tap, glows in reach and works together with the stick`);
+  // press and hold: the same button is now the long kick (aim + charge), which flies far and fast
+  await dbg(m, { op: 'pos', x: 8, y: -8 }); await dbg(m, { op: 'frisbee', x: 8.9, y: -8, vx: 0, vy: 0 }); await wait(700);
+  await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(150);
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /SHORT KICK[\s\S]*LONG/, 'while still under the tap time the label says: let go = short, keep holding = long');
+  await wait(500);
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /RELEASE TO KICK/, 'after the tap time the label says it is now a long kick');
+  assert.ok(await m.$eval('#btn-kick', (e) => getComputedStyle(e, '::before').opacity) > 0, 'a ring fills on the button while a long kick charges');
+  await mtouch('touchEnd'); await wait(300);
+  assert.ok(await m.evaluate(() => window.__S.snaps.at(-1).fr.some((f) => Math.hypot(f.vx, f.vy) > 3)), 'holding KICK is the long, fast kick');
+  console.log(`OK: on a phone one KICK button: a tap is a short kick, a hold is the long kick; pushed ${pushed.toFixed(2)}, an empty tap explains itself, it glows in reach and works together with the stick`);
   await m.close();
 
   // ------------------------------------------------------------- Defender on a desktop
@@ -226,7 +278,8 @@ try {
   for (let i = 0; i < 5; i++) { await d.click('#btn-bot'); await wait(80); }
   await d.click('#btn-start'); await playing(d); await wait(1000);
   const dinfo = await d.evaluate(() => ({ role: window.__S.snaps.at(-1).roles[window.__S.team], badge: document.querySelector('#role-badge').textContent, joy: getComputedStyle(document.querySelector('#joystick')).display, btns: getComputedStyle(document.querySelector('#btns')).display }));
-  assert.equal(dinfo.role, 'defender'); assert.ok(/DEFENDER/.test(dinfo.badge) && /RED TEAM/.test(dinfo.badge));
+  assert.equal(dinfo.role, 'defender'); assert.ok(/DEFENDER/.test(dinfo.badge) && /TEAM A/.test(dinfo.badge));
+  assert.equal(await d.evaluate(() => document.querySelector('#role-badge').dataset.team), 'blue', 'a Defender\'s badge is BLUE (colour = role, not team)');
   assert.equal(dinfo.joy, 'none', 'the touch stick is hidden on a keyboard-and-mouse desktop'); assert.equal(dinfo.btns, 'none');
   await d.click('#tb-settings');
   await d.click('#tb-touch'); assert.equal(await d.evaluate(() => getComputedStyle(document.querySelector('#joystick')).display), 'block', 'Settings can bring the touch controls back');
@@ -253,6 +306,19 @@ try {
   const f1 = await d.evaluate(`(${near})(window.__S.snaps.at(-1))`);
   const moved = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]);
   assert.ok(moved > 0.5 && moved < 1.6, `N nudges a frisbee about one unit (${moved.toFixed(2)})`);
+  // one KICK key on desktop too: a tap of K is the short kick (same as the phone), a hold is the long kick
+  const kdist = async () => { const f1b = await d.evaluate(`(${near})(window.__S.snaps.at(-1))`); return Math.hypot(f1b[0] - f0[0], f1b[1] - f0[1]); };
+  await dbg(d, { op: 'pos', x: 9, y: -6 }); await dbg(d, { op: 'frisbee', x: 9.9, y: -6, vx: 0, vy: 0 }); await wait(2200);
+  await d.keyboard.down('KeyK'); await wait(60); await d.keyboard.up('KeyK'); await wait(1800);
+  const kt = await kdist();
+  assert.ok(kt > 0.5 && kt < 1.7, `a tap of K is a short kick on desktop (${kt.toFixed(2)})`);
+  // a HUD button that kept focus after a mouse click must not swallow Space / N / K
+  await d.focus('#tb-look'); await dbg(d, { op: 'pos', x: 9, y: -6 }); await dbg(d, { op: 'frisbee', x: 9.9, y: -6, vx: 0, vy: 0 }); await wait(2200);
+  const f0b = await d.evaluate(`(${near})(window.__S.snaps.at(-1))`);
+  await d.keyboard.down('Space'); await wait(60); await d.keyboard.up('Space'); await wait(1800);
+  const f1c = await d.evaluate(`(${near})(window.__S.snaps.at(-1))`);
+  assert.ok(Math.hypot(f1c[0] - f0b[0], f1c[1] - f0b[1]) > 0.5, 'Space still works after a HUD button had keyboard focus');
+  assert.equal(await d.evaluate(() => document.querySelector('#tb-look').classList.contains('on')), false, 'and it did not press that button');
   await d.keyboard.press('KeyV'); assert.ok(await d.evaluate(() => document.querySelector('#tb-look').classList.contains('on')), 'V turns look mode on');
   await d.keyboard.press('KeyV'); assert.ok(await d.evaluate(() => !document.querySelector('#tb-look').classList.contains('on')), 'V turns it off again');
   const dv0 = await d.evaluate(async () => { const v = (await import('/js/render.js')).viewRect(); return v.x0; });

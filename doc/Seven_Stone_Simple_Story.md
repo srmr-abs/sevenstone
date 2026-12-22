@@ -64,7 +64,7 @@
    **You cannot hand a stone to a friend.** But you can **drop** it on the ground (press the Action button when you are carrying a stone, and you are not in the tower ring). Drop it **near your friend**, and he picks it up from the ground.
 
 8. **Strikers stack the stones at the tower.**
-   Run into the tower ring while carrying a stone and press the **same Action button** again (one tap). The stone is placed on the tower at once. The host can choose a building time (0.5, 1 or 2 seconds) in Settings; then the tap starts a hold of that length. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
+   Run into the tower ring while carrying a stone and press the **same Action button** again (one tap). The stone is placed on the tower at once. If two friends stack together, it is faster. If two friends try to stack **at the same time**, the stone with the **higher number goes first**. For example, if one friend has stone 7 and the other has stone 5, then 7 is stacked first and 5 is stacked after it.
 
 9. **Stack by size: biggest at the bottom, smallest on top.**
    Think of a pyramid. The **base is stone 7 (the biggest)**, then 6 on top of it, then 5, and so on, up to **1 at the very top**.
@@ -221,11 +221,11 @@ Open **/soundboard.html** on the phone or the computer to tap and hear every sou
 
 On the first screen, under the Create Game box, there are two small buttons: **BUILD THE TOWER** (you are a Striker) and **KICK FRISBEES** (you are a Defender). No code, no friends and **no clock** are needed.
 
-- You play on the Red team with **one helper bot**. The other team is **two bots**.
+- You play on Team A with **one helper bot**. The other team is **two bots**.
 - **A coach box at the top tells you the next step** (STEP 1 OF 4 ...) and a big **gold arrow** points at the thing to go to. The steps change by themselves when you do them. On a phone the text says "touch and drag" and "drag the KICK button"; on a computer it says the keys.
   - **Striker:** walk to stone 7, press ACTION to pick it up, carry it into the gold ring and tap ACTION to place it, then do stone 6 and watch for red-glow frisbees.
   - **Defender:** walk to a frisbee, hold KICK and aim the dotted line, let go to kick, and freeze a Striker.
-- The bots are **gentle**. The Defender bots kick **slowly, rarely (every 5-8 seconds) and not very straight**, so you can learn to dodge. The Striker bots **stand still** as targets. Your helper bot only **thaws you** if you are frozen. It never builds the tower or kicks for you.
+- The bots are **gentle**. The Defender bots kick **slowly, rarely (every 5-8 seconds) and not very straight**, so you can learn to dodge. The Striker bots **stand still** as targets. Your helper bot **plays too**. In the Striker lesson it fetches a stone for later and waits with it on the left, so the first stones stay yours; it thaws you if you are frozen, and after you thaw it, it helps build the tower. In the Defender lesson it kicks frisbees at the Strikers too (not the one you are standing at).
 - When you finish the steps, a **"Well done!" box** opens: **KEEP GOING** (carry on), **TRY the other role**, or **HOME**. If the round ends (tower built, or Total Freeze) a box lets you **PRACTICE AGAIN**. Practice never times out and does not count for anything. The red **X** button leaves at any time.
 
 ---
@@ -239,7 +239,7 @@ Every player sees **both buttons** on the screen all the time, next to the joyst
 | Where you are | What the Action button does |
 |---|---|
 | Next to a frozen friend | **Thaw** him (hold 1.5 seconds) |
-| Carrying a stone, inside the tower ring | **Place** the stone on the tower (one tap; the host can set a building time) |
+| Carrying a stone, inside the tower ring | **Place** the stone on the tower (one tap) |
 | Carrying a stone, outside the tower ring | **Drop** the stone on the ground |
 | Empty hands, inside the tower ring, the tower is wrong | **Take off** the top stone (hold 0.7 seconds) |
 | Next to a stone | **Pick up** the stone |
@@ -261,7 +261,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 01 Create Game | "Create Game" panel. Your name is filled in with a random name, with a pencil button to change it. Two buttons: **CREATE GAME** and **I Have a Code**. A line says "You get one code - share it with your team". |
 | 02 Join (Admin) | The Admin's screen after creating the game: his username and the **game code with a copy button**, and **JOIN GAME**. |
 | 02 Join (player) | "JOIN GAME" panel. The username is filled in with a random name and has a pencil button. A Game Code box and **JOIN GAME**. |
-| 03 Lobby | The code on top. Red team (triangle) on the left, Blue team (square) on the right, with player counts like 4/6 (the two counts can be different). The Admin has a crown. The **SWITCH TEAM** button is in the middle, with no countdown. **START GAME** is at the bottom. |
+| 03 Lobby | The code on top. Team A (gold) on the left, Team B (teal) on the right, with player counts like 4/6 (the two counts can be different). The Admin has a crown. The **SWITCH TEAM** button is in the middle, with no countdown. **START GAME** is at the bottom. |
 | 04 Round 1 intro | "ROUND 1 / 3". The Strikers card says "Build the tower, big to small". The Defenders card says "Kick frisbees, stay out of the circle". |
 | 05 Countdown | A big "3" and "GET READY!". The tower still stands whole. The clock shows 5:00, the player counts show (for example 4 VS 4), and the stones counter shows 0/7. |
 | 06 Striker play | The clock is top right. Your Striker ("YOU") carries a stone. Stones lie around. You see the big dashed circle and the snow bushes and rocks. Joystick on the left, **KICK** and **ACTION** on the right. |
@@ -282,7 +282,7 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 | 21 Round 2 complete | Same as screen 17. It says "Next: Round 3 - picked by chance". |
 | 22 Round 3 intro | "ROUND 3 / 3" and a "PICKED BY CHANCE" dice ribbon. |
 | 23 Victory | **Not drawn yet.** The winning team sees VICTORY, in the same layout as the Defeat screen. |
-| 24 Defeat | "DEFEAT", the winner ("RED TEAM WINS"), both total scores, the table of 3 rounds, the players of both teams, **TRY AGAIN** and **HOME**. |
+| 24 Defeat | "DEFEAT", the winner ("TEAM A WINS"), both total scores, the table of 3 rounds, the players of both teams, **TRY AGAIN** and **HOME**. |
 
 ---
 
@@ -293,4 +293,4 @@ A Defender has no job for the Action button. *(To be checked and fixed in the pl
 
 ## The story in 3 sentences (for a child)
 
-The game scatters the stones of the tower. Red team runs to build it again, biggest stone first, while Blue team kicks frisbees across the floor from outside the circle to freeze them like ice. Friends help friends, and the team that builds a strong, balanced tower and plays together wins.
+The game scatters the stones of the tower. The Strikers (red) run to build it again, biggest stone first, while the Defenders (blue) kick frisbees across the floor from outside the circle to freeze them like ice. Friends help friends, and the team that builds a strong, balanced tower and plays together wins.

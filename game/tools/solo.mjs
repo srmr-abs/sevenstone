@@ -39,7 +39,8 @@ try {
   assert.ok(session.soloId && !session.code);
   assert.equal(await page.evaluate(() => window.__S.code), null);
   const team = await page.evaluate(() => window.__S.team);
-  assert.equal(await page.$eval(`#rc-${team} .matchup-you`, (e) => !e.hidden && e.textContent), 'Your team');
+  const card = await page.evaluate(() => window.__S.intro.roles[window.__S.team] === 'striker' ? 'red' : 'blue');   // card colour = role
+  assert.equal(await page.$eval(`#rc-${card} .matchup-you`, (e) => !e.hidden && e.textContent), 'Your team');
   await page.waitForSelector('body.cd #countdown', { visible: true });
   assert.equal((await talk({ t: 'join', name: 'Guest', code: session.soloId })).msg, 'Wrong game code');
   const playing = (round) => page.waitForFunction((round) => {

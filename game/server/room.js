@@ -1,5 +1,5 @@
 // Seven Stone: one Room = one match. Authoritative simulation (60 Hz).
-import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity, validBuildTime } from '../shared/constants.js';
+import { C, OBSTACLES, RED, BLUE, FRISBEE_HIT_R, JOB, validFrisbeeCount, validTeamCapacity, validBuildTime, validBuildMinutes } from '../shared/constants.js';
 import { botThink, planSoloBots } from './bots.js';
 import { moveBody, stepMove, inPuddle } from '../shared/move.js';
 import { aimFromInput, assistedKick, kickSpeed } from '../shared/frisbee.js';
@@ -14,16 +14,16 @@ const BOT_NAMES = ['Bot Fox', 'Bot Otter', 'Bot Yeti', 'Bot Penguin', 'Bot Seal'
 const PRACTICE_STONES = [[7.6, -4.5], [6.8, 4.5], [5.6, -1.8], [8.3, 1.4], [5.4, 3], [6.4, -3], [4.4, 0.8]];
 
 export class Room {
-  constructor(code, { frisbeeCount, max, buildTime } = {}) {
+  constructor(code, { frisbeeCount, max, buildTime, buildMinutes } = {}) {
     this.code = code;
     this.players = new Map();       // lower-case name -> player
-    this.banned = new Set();        // lower-case names the host removed from this room
     this.phase = 'lobby';           // lobby | intro | countdown | playing | ending | roundEnd | final
     this.phaseT = 0;
     this.round = 0;
     this.firstStriker = null;
     this.frisbeeCount = this.matchFrisbees = validFrisbeeCount(frisbeeCount) ? frisbeeCount : C.FRISBEES_DEFAULT;
     this.buildTime = this.matchBuildTime = validBuildTime(buildTime) ? buildTime : C.BUILD_TIME_DEFAULT;   // seconds to place one stone (0 = instant); the match keeps the value it started with
+    this.buildMinutes = this.matchBuildMinutes = validBuildMinutes(buildMinutes) ? buildMinutes : C.BUILD_MINUTES_DEFAULT;   // minutes the Strikers get to build the tower (the round clock); the match keeps the value it started with
     this.maxTeam = validTeamCapacity(max) ? max : C.MAX_TEAM;
     this.roles = { red: 'striker', blue: 'defender' };
     this.results = [];
@@ -78,14 +78,14 @@ export class Room {
     const pl = [...this.players.values()].filter((p) => p.inLobby).map((p) => ({
       name: p.name, team: p.team, admin: p.admin, bot: p.bot,
     }));
-    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount, buildTime: this.buildTime };
+    return { t: 'lobby', code: this.code, players: pl, max: this.maxTeam, min: C.MIN_TEAM, frisbeeCount: this.frisbeeCount, buildTime: this.buildTime, buildMinutes: this.buildMinutes };
   }
   sendLobby() {
     const m = JSON.stringify(this.lobbyMsg());
     for (const p of this.players.values()) if (p.inLobby && p.ws && p.ws.readyState === 1) p.ws.send(m);
   }
 
-  settingsMsg() { return { t: 'settings', frisbeeCount: this.frisbeeCount, matchFrisbees: this.matchFrisbees, buildTime: this.buildTime, matchBuildTime: this.matchBuildTime }; }
+  settingsMsg() { return { t: 'settings', frisbeeCount: this.frisbeeCount, matchFrisbees: this.matchFrisbees, buildTime: this.buildTime, matchBuildTime: this.matchBuildTime, buildMinutes: this.buildMinutes, matchBuildMinutes: this.matchBuildMinutes }; }
 
   setFrisbeeCount(p, count) {
     const error = (msg) => this.send(p, { t: 'error', field: 'frisbeeCount', msg });
@@ -103,6 +103,15 @@ export class Room {
     if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the tower building time');
     if (!validBuildTime(seconds)) return error('Choose one of the listed building times');
     this.buildTime = seconds;
+    if (this.phase === 'lobby') this.sendLobby();
+    else this.broadcast(this.settingsMsg());
+  }
+
+  setBuildMinutes(p, minutes) {
+    const error = (msg) => this.send(p, { t: 'error', field: 'buildMinutes', msg });
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the tower building time');
+    if (!validBuildMinutes(minutes)) return error('Choose a building time from 1 to 5 minutes, in steps of half a minute');
+    this.buildMinutes = minutes;
     if (this.phase === 'lobby') this.sendLobby();
     else this.broadcast(this.settingsMsg());
   }
@@ -131,13 +140,13 @@ export class Room {
     if (this.phase === 'lobby') this.sendLobby();
   }
 
-  // Host moderation: remove someone from the lobby. They cannot walk straight back in under the same name.
+  // Host moderation: remove someone from the lobby. Removal is just leaving the room, not a name ban: the same name can join again
+  // (the duplicate-name rule only blocks a name that is in use right now).
   kickPlayer(host, name) {
     const error = (msg) => this.send(host, { t: 'error', msg });
     if (this.phase !== 'lobby' || !host.admin || !host.inLobby || this.practice || this.solo) return error('Only the host can remove players from the lobby.');
     const target = this.players.get(String(name ?? '').toLowerCase());
     if (!target || target === host || !target.inLobby) return error('That player is no longer in the lobby.');
-    if (!target.bot) this.banned.add(target.name.toLowerCase());
     const ws = target.ws;
     this.send(target, { t: 'kicked' });
     if (ws) { ws.player = null; ws.room = null; }
@@ -198,7 +207,7 @@ export class Room {
   }
 
   startMatch() {
-    this.matchFrisbees = this.frisbeeCount; this.matchBuildTime = this.buildTime;
+    this.matchFrisbees = this.frisbeeCount; this.matchBuildTime = this.buildTime; this.matchBuildMinutes = this.buildMinutes;
     this.round = 0; this.results = []; this.final = null;
     this.firstStriker = process.env.SS_FIRST || (Math.random() < 0.5 ? RED : BLUE);   // SS_FIRST: test only
     this.nextRound();
@@ -235,7 +244,7 @@ export class Room {
     if (this.practice) { this.introMsg = null; this.beginCountdown(); return; }
     this.phase = 'intro'; this.phaseT = C.INTRO;
     const members = (t) => [...this.players.values()].filter((p) => p.team === t && p.connected);
-    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, matchBuildTime: this.matchBuildTime, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
+    this.introMsg = { t: 'intro', round: this.round, rounds: C.ROUNDS, matchFrisbees: this.matchFrisbees, matchBuildTime: this.matchBuildTime, matchBuildMinutes: this.matchBuildMinutes, roles: this.roles, counts: { red: members(RED).length, blue: members(BLUE).length }, kind: this.round === 1 ? 'first' : this.round === 2 ? 'swap' : 'chance' };
     this.broadcast(this.introMsg);
   }
 
@@ -247,7 +256,7 @@ export class Room {
     const previous = this.round > 1 && this.w?.weather.first;
     const first = previous ? otherWeather(previous) : Math.random() < 0.5 ? 'wind' : 'rain';
     const w = {
-      time: C.ROUND_TIME,
+      time: this.matchBuildMinutes * 60, total: this.matchBuildMinutes * 60,
       tower: { stones: [7, 6, 5, 4, 3, 2, 1], wrongT: 0, completeT: 0, wobble: false },
       stones: [], frisbees: [], puddles: [],
       weather: { first, type: first, ang: Math.random() * Math.PI * 2, state: 'none', left: 0 },
@@ -443,7 +452,7 @@ export class Room {
 
   updateWeather() {
     if (this.practice) return;
-    const w = this.w, wx = w.weather, elapsed = C.ROUND_TIME - w.time;
+    const w = this.w, wx = w.weather, elapsed = w.total - w.time;
     const index = C.WEATHER_WINDOWS.findIndex(({ end }) => elapsed < end + C.CLEARED_SHOW);
     const wave = C.WEATHER_WINDOWS[index];
     const type = !wave ? wx.type : index === 0 ? wx.first : otherWeather(wx.first);
@@ -496,15 +505,19 @@ export class Room {
     p.nudgeWas = inp.act;
     if (nudge && !kickNow && !p.kickHeld) this.defenderNudge(p);
     if (!isStriker && kickNow) {                 // defender: hold = aim + charge
-      if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
+      if (!p.kickHeld) { p.kickHeld = true; p.charge = 0; p.kickT = 0; p.aim = hyp(p.x, p.y) > 0.1 ? Math.atan2(-p.y, -p.x) : p.aim; }
+      p.kickT += dt;
       p.charge = Math.min(1, p.charge + dt / C.CHARGE_T);
       p.aim = p.kickAim ?? aimFromInput(inp.mx, inp.my) ?? p.aim;
       p.face = p.aim;
       return;
     }
     if (!isStriker && p.kickHeld) {
-      p.aim = p.kickAim ?? p.aim;
-      this.defenderKick(p); p.kickHeld = false; p.kickAim = null; p.charge = 0;
+      // One KICK control: a tap (released within TAP_T) is a short, safe kick (the NUDGE push, along the stick / aim or away from you);
+      // a longer hold is the aimed, charged long kick. Bots always take the long kick.
+      if (!p.bot && p.kickT < C.TAP_T) this.defenderNudge(p, p.kickAim);
+      else { p.aim = p.kickAim ?? p.aim; this.defenderKick(p); }
+      p.kickHeld = false; p.kickAim = null; p.charge = 0;
     }
     if (isStriker && kickNow && !p.kickWas) this.strikerKick(p);
     p.kickWas = inp.kick;
@@ -532,12 +545,12 @@ export class Room {
     f.vx = Math.cos(a) * sp; f.vy = Math.sin(a) * sp; f.kicker = p; f.stuckT = 0;
     p.kickAnim = 0.35; this.ev('kick', f.x, f.y, Math.round(Math.max(0.1, p.charge) * 10), p.name);     // v = kick power 1..10 (louder, punchier sound)
   }
-  defenderNudge(p) {
+  defenderNudge(p, dir = null) {
     const f = this.nearestFrisbee(p, C.NUDGE_REACH);
     if (!f) return;
-    // Stick held: push that way. Otherwise push the disc straight away from you.
+    // Direction held (stick / aim keys): push that way. Otherwise push the disc straight away from you.
     const away = hyp(f.x - p.x, f.y - p.y) > 0.05 ? Math.atan2(f.y - p.y, f.x - p.x) : p.face;
-    const a = aimFromInput(p.input.mx, p.input.my) ?? away;
+    const a = dir ?? aimFromInput(p.input.mx, p.input.my) ?? away;
     f.vx = Math.cos(a) * C.NUDGE_SPEED; f.vy = Math.sin(a) * C.NUDGE_SPEED; f.kicker = null; f.stuckT = 0;   // too slow to hurt, and it never arms the disc
     p.kickAnim = 0.2; this.ev('nudge', f.x, f.y, 2, p.name);
   }

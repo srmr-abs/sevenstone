@@ -30,7 +30,7 @@ export function roundGuide(V) {
   if (ph !== 'playing' || practice) return null; // Practice already has its own coach and target arrow.
   if (role === 'defender') {
     const nearMoving = frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && frisbeeState(f) !== 'ready');
-    return { role, text: kick.inReach ? (V.local.kick ? 'Release to kick' : 'Hold KICK to aim') : nearMoving ? 'Wait for the frisbee to slow' : 'Move to a frisbee' };
+    return { role, text: kick.inReach ? (V.local.kick ? 'Release to kick' : 'Tap KICK: short · Hold: long') : nearMoving ? 'Wait for the frisbee to slow' : 'Move to a frisbee' };
   }
   if (tower.wb) {
     return { role, text: me.c ? 'Tower unstable · Drop outside ring' : 'Remove the wrong stone', target: { x: 0, y: 0, label: 'TOWER', tower: true } };

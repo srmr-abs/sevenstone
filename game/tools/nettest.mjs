@@ -13,11 +13,11 @@ function client() {
   return c;
 }
 const A = client(); await A.open;
-A.send({ t: 'create', name: 'Admin' }); const cr = await A.next('created'); ok(/^ICE-\d{4}$/.test(cr.code), 'create gives one code like ICE-1234 (' + cr.code + ')');
+A.send({ t: 'create', name: 'Admin' }); const cr = await A.next('created'); ok(/^ICE\d{4}$/.test(cr.code), 'create gives one code like ICE1234, no hyphen (' + cr.code + ')');
 const code = cr.code;
 A.send({ t: 'join', name: 'Admin', code }); const ja = await A.next('joined'); ok(ja && ja.admin, 'Admin joins with the same name and code');
 const mk = async (name, c2 = code) => { const c = client(); await c.open; c.send({ t: 'join', name, code: c2 }); return c; };
-const W = await mk('Wrong', 'ICE-0000'); const e1 = await W.next('error'); ok(e1 && e1.msg === 'Wrong game code', 'wrong code is rejected');
+const W = await mk('Wrong', 'ICE0000'); const e1 = await W.next('error'); ok(e1 && e1.msg === 'Wrong game code', 'wrong code is rejected');
 const D = await mk('admin'); const e2 = await D.next('error'); ok(e2 && e2.msg === 'User already exists', '"User already exists" for a duplicate username (case-insensitive)');
 const P = []; for (const nm of ['P1', 'P2', 'P3']) { const c = await mk(nm); await c.next('joined'); P.push(c); }
 await wait(300);
@@ -84,15 +84,17 @@ const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && f
 // ---- playtest feedback: short codes, host moderation
 {
   const H = client(); await H.open; H.send({ t: 'create', name: 'Hosty' }); const c3 = await H.next('created'); H.send({ t: 'join', name: 'Hosty', code: c3.code }); await H.next('joined');
-  const digits = c3.code.slice(4), G = client(); await G.open;
+  const digits = c3.code.slice(3), G = client(); await G.open;
   G.send({ t: 'join', name: 'Gus', code: digits }); const gj = await G.next('joined');
   ok(!!gj && gj.code === c3.code, 'joining with just the 4 digits works and lands in the same room');
   const G2 = client(); await G2.open; G2.send({ t: 'join', name: 'Gina', code: c3.code.toLowerCase().replace('-', ' ') }); ok(!!(await G2.next('joined')), '"ice 1234" style codes are accepted');
   G.send({ t: 'kick', name: 'Gina' }); await wait(200); ok(H.last.lobby.players.some((p) => p.name === 'Gina'), 'a guest cannot remove players');
   H.send({ t: 'kick', name: 'Gina' }); const kicked = await G2.next('kicked');
   ok(!!kicked && !H.last.lobby.players.some((p) => p.name === 'Gina'), 'the host can remove a player; they are told they were removed');
-  const G3 = client(); await G3.open; G3.send({ t: 'join', name: 'gina', code: c3.code }); const ban = await G3.next('error');
-  ok(ban?.field === 'name' && /removed/.test(ban.msg), 'a removed name cannot walk straight back in');
+  const G3 = client(); await G3.open; G3.send({ t: 'join', name: 'gina', code: c3.code }); const back = await G3.next('joined');
+  ok(back?.you === 'gina' && H.last.lobby.players.some((p) => p.name === 'gina'), 'a removed player can join again with the same name');
+  const G4 = client(); await G4.open; G4.send({ t: 'join', name: 'GINA', code: c3.code }); const dup = await G4.next('error');
+  ok(dup?.field === 'name' && /already/.test(dup.msg), 'two active players still cannot share a name');
   H.send({ t: 'start' }); await H.next('intro');
   await wait(300);
   const late = client(); await late.open; late.send({ t: 'join', name: 'Lena', code: c3.code }); ok((await late.next('error'))?.msg === 'Game already started', 'a new name still cannot join a running match');

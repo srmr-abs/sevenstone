@@ -41,6 +41,9 @@ let s = await state();
 ok(s.roles.red === 'striker' && s.p.length === 4, 'striker practice: I am a Striker, 4 players (me, a helper, 2 bots)');
 ok(s.time > 9000, 'no clock in practice');
 ok((await p.evaluate(() => document.querySelector('#clock-time').textContent)) === 'PRACTICE', 'clock shows PRACTICE');
+// the teammate bot plays too: it fetches a stone two ahead of the learner and waits with it, so steps 1 to 4 stay free
+await p.waitForFunction(() => window.__S.snaps.at(-1)?.p.some((q) => q.n === 'Buddy Bot' && q.c === 5), { timeout: 40000 });
+s = await state(); ok(s.tw.s.length === 0 && s.st.some((q) => q.n === 7) && s.me.c === 0, 'the teammate bot fetched stone 5 on its own and left stones 7 and 6 to the learner');
 let c = await coach(); ok(c.show && c.s.startsWith('STEP 1 OF 5'), `coach step 1 shown: "${c.t.slice(0, 40)}…"`);
 await p.screenshot({ path: `${out}/p1-striker-step1.png` });
 const seven = s.st.find((q) => q.n === 7);
@@ -76,17 +79,18 @@ ok(await p.evaluate(() => window.__S.screen === 's-home' && !document.body.class
 await practice('defender');
 await p.waitForFunction(() => window.__S.ph === 'playing', { timeout: 15000 }); await wait(600);
 s = await state(); ok(s.roles.red === 'defender', 'defender practice: I am a Defender');
+await p.evaluate(() => { window.__bk = false; setInterval(() => { if (window.__S.snaps.at(-1)?.p.some((q) => q.n === 'Buddy Bot' && q.ch > 0)) window.__bk = true; }, 40); });
 const foes = s.p.filter((q) => q.tm === 'blue'); ok(foes.length === 2 && foes.every((q) => q.mv), 'both opposing Strikers immediately run toward their stones');
 c = await coach(); ok(c.s.startsWith('STEP 1 OF 5'), 'defender coach step 1');
 const fr = s.fr[0];
 await dbg({ op: 'pos', x: fr.x + 0.8, y: fr.y });
 await p.waitForFunction(() => document.querySelector('#coach .cs').textContent.startsWith('STEP 2'), { timeout: 2000 });
-c = await coach(); ok(c.s.startsWith('STEP 2') && /NUDGE/.test(c.t), 'next to a frisbee: step 2 (NUDGE)');
-ok(await p.evaluate(() => getComputedStyle(document.querySelector('#btn-action')).display === 'none' && getComputedStyle(document.querySelector('#btn-nudge')).display !== 'none'), 'Defenders do not see the stone ACTION button, they see NUDGE');
-await tap('#btn-nudge');
+c = await coach(); ok(c.s.startsWith('STEP 2') && /TAP KICK/.test(c.t), 'next to a frisbee: step 2 (tap KICK = short kick)');
+ok(await p.evaluate(() => getComputedStyle(document.querySelector('#btn-action')).display === 'none' && getComputedStyle(document.querySelector('#btn-kick')).display !== 'none'), 'Defenders do not see the stone ACTION button, they see KICK');
+await tap('#btn-kick');
 await p.waitForFunction(() => window.__S.cf.nudged, { timeout: 3000 });
 await p.waitForFunction(() => document.querySelector('#coach .cs').textContent.startsWith('STEP 3'), { timeout: 2000 });
-s = await state(); { const f2 = s.fr[0]; ok(Math.hypot(f2.x - fr.x, f2.y - fr.y) > 0.3, 'NUDGE moved the frisbee a short way'); await dbg({ op: 'pos', x: f2.x + 0.8, y: f2.y }); await wait(100); }
+s = await state(); { const f2 = s.fr[0]; ok(Math.hypot(f2.x - fr.x, f2.y - fr.y) > 0.3, 'a KICK tap moved the frisbee a short way'); await dbg({ op: 'pos', x: f2.x + 0.8, y: f2.y }); await wait(100); }
 c = await coach(); ok(c.s.startsWith('STEP 3'), 'then: hold KICK');
 const k = await rect('#btn-kick');
 await touch('touchStart', [k]);
@@ -123,6 +127,8 @@ ok(await p.evaluate(() => {
     window.bodySounds.includes('flinch');
 }), 'the kicker braces and follows through; the frozen bot recoils into a huddle with a little sound');
 c = await coach(); ok(c.s === 'DONE!', 'defender goal reached');
+await p.waitForFunction(() => window.__bk, { timeout: 25000 });
+ok(await p.evaluate(() => window.__bk), 'the teammate bot kicked too (it winds up a kick on a disc the learner is not using)');
 await wait(1500); bx = await box(); ok(bx.on && bx.t === 'Well done!', 'finish box');
 await p.screenshot({ path: `${out}/p5-defender-done.png` });
 // TRY STRIKER from the box

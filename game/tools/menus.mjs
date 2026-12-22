@@ -36,7 +36,7 @@ try {
   await host.click('#btn-create'); await host.waitForSelector('#btn-copy', { visible: true });
   assert.equal(await host.$eval('#created-name', (e) => e.value), 'Ice Captain');
   const code = await host.$eval('#created-code', (e) => e.value);
-  assert.match(code, /^ICE-\d{4}$/);
+  assert.match(code, /^ICE\d{4}$/);
   await snapshot(host, 'room-desktop');
   const context = host.browserContext();
   await context.overridePermissions(url, ['clipboard-read', 'clipboard-write']);
@@ -69,7 +69,7 @@ try {
   // Shared links still prefill the room code.
   await guest.goto(`${url}/?code=${code}`, { waitUntil: 'networkidle0' });
   await guest.waitForFunction(() => window.__S.ws?.readyState === WebSocket.OPEN);
-  assert.equal(await guest.$eval('#in-join-code', (e) => e.value), code);
+  assert.equal(await guest.$eval('#in-join-code', (e) => e.value), code.slice(3), 'a shared link fills in the 4 digits; ICE is already on the screen');
   await guest.$eval('#in-join-name', (e) => { e.value = 'WWWWWWWWWWWWWWWW'; });
   await snapshot(guest, 'join-phone');
   await guest.tap('#btn-join'); await guest.waitForSelector('#lobby-wait', { visible: true });

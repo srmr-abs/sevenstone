@@ -18,8 +18,8 @@ function keyVec(fineAim) {
   const l = Math.hypot(x, y); return l ? [x / l, y / l] : [0, 0];
 }
 
-export function initInput({ joystick, knob, btnKick, btnAction, btnNudge, onFirst }) {
-  const actionBtns = [btnAction, btnNudge];
+export function initInput({ joystick, knob, btnKick, btnAction, onFirst, playing = () => false }) {
+  const actionBtns = [btnAction];
   let joyId = null, jx = 0, jy = 0, btnA = false, btnK = false, keyA = false, keyK = false, kdx = 0, kdy = 0;
   let blocked = false, fine = null;      // fine: aim angle (rad) set with ← → while KICK is held on a keyboard
   const refresh = () => {
@@ -62,7 +62,7 @@ export function initInput({ joystick, knob, btnKick, btnAction, btnNudge, onFirs
   };
   const joyEnd = (e) => { if (e.pointerId === joyId) { releaseJoy(); refresh(); } };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) joystick.addEventListener(type, joyEnd);
-  for (const el of [joystick, btnKick, btnAction, btnNudge]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+  for (const el of [joystick, btnKick, btnAction]) el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   const hold = (el, set, drag) => {
     let id = null, sx = 0, sy = 0;
@@ -78,13 +78,17 @@ export function initInput({ joystick, knob, btnKick, btnAction, btnNudge, onFirs
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
   };
   hold(btnAction, (v) => { btnA = v; });
-  hold(btnNudge, (v) => { btnA = v; });       // Defenders: the same signal, called NUDGE
   hold(btnKick, (v) => { btnK = v; }, true);
 
   addEventListener('keydown', (e) => {
     if (blocked || e.target?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
-    if ((k === ' ' || k === 'enter') && e.target?.tagName === 'BUTTON') return;
+    if ((k === ' ' || k === 'enter') && e.target?.tagName === 'BUTTON') {
+      // On a menu a focused button keeps Space / Enter. During play the keys belong to the game: a HUD button that kept focus after a
+      // mouse click (eye, settings) must not swallow them (that made Space / Enter / N feel dead on desktop).
+      if (!playing()) return;
+      e.preventDefault(); e.target.blur();
+    }
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
     onFirst && onFirst();
     if (k === ' ' || k === 'e' || k === 'enter' || (k === 'n' && Input.defender)) keyA = true;

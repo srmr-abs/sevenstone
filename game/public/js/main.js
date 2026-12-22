@@ -1,4 +1,4 @@
-import { C, validFrisbeeCount, validTeamCapacity, validBuildTime } from '/shared/constants.js';
+import { C, roleColour, validFrisbeeCount, validTeamCapacity, validBuildMinutes } from '/shared/constants.js';
 import { assistedKick, kickSpeed } from '/shared/frisbee.js';
 import { Renderer, loadAssets, IMG, setCam, MISSING } from './render.js';
 import { P, resetPred, noteSent, stepLocal, reconcile, followServer, clock } from './predict.js';
@@ -21,15 +21,18 @@ const S = {
   prevCount: 0, pendingName: '', reconnect: 0, resumeTries: 0, solo: false, practice: null, cf: {}, coachI: -1, coachDone: false,
 };
 const R = new Renderer(cv, $('#over'));
-const L = { kick: false, aim: 0, charge: 0 };       // local KICK aim / charge (instant, does not wait for the server)
+const L = { kick: false, aim: 0, charge: 0, t: 0 };       // local KICK aim / charge (instant, does not wait for the server)
 
-const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, max: C.MAX_TEAM, buildTime: C.BUILD_TIME_DEFAULT };
+// Teams are Team A / Team B (internal ids 'red' / 'blue'). Colours belong to ROLES: Strikers red, Defenders blue.
+const teamLabel = (t) => (t === 'red' ? 'Team A' : 'Team B');
+const teamOfColour = (roles, colour) => (roleColour(roles.red, 'red') === colour ? 'red' : 'blue');   // which team currently plays that colour
+const homeSettings = { frisbeeCount: C.FRISBEES_DEFAULT, max: C.MAX_TEAM, buildMinutes: C.BUILD_MINUTES_DEFAULT };
 try {
   const saved = JSON.parse(localStorage.getItem('ss_match_defaults'));
   if (validFrisbeeCount(saved?.frisbeeCount)) homeSettings.frisbeeCount = saved.frisbeeCount;
   const max = saved?.max === C.MIN_TEAM ? C.MIN_TEAM_CAPACITY : saved?.max; // migrate an old one-seat capacity
   if (validTeamCapacity(max)) homeSettings.max = max;
-  if (validBuildTime(saved?.buildTime)) homeSettings.buildTime = saved.buildTime;
+  if (validBuildMinutes(saved?.buildMinutes)) homeSettings.buildMinutes = saved.buildMinutes;
 } catch { /* Keep valid defaults if storage is unavailable. */ }
 function saveHomeSettings(changes) {
   Object.assign(homeSettings, changes);
@@ -53,14 +56,14 @@ function savePlayerName(name) {
   try { sessionStorage.setItem('ss_name', name); } catch { /* the name still works for this visit */ }
   for (const id of ['#in-create-name', '#in-join-name']) $(id).value = name;
 }
-// Room codes: ICE-1234. Joiners may type just the digits.
+// Room codes: ICE1234. The join screen shows a fixed ICE and the joiner types only the 4 digits.
 const normCode = (v) => {
   const raw = String(v ?? '').trim().toUpperCase(), m = /^(?:ICE)?(\d{4})$/.exec(raw.replace(/[^A-Z0-9]/g, ''));
-  return m ? 'ICE-' + m[1] : raw;
+  return m ? 'ICE' + m[1] : raw;
 };
 const FRIENDLY = {
   'User already exists': 'That name is already taken in this room. Tap the pencil and pick another name.',
-  'Wrong game code': 'No room has that code. Check the 4 digits (ICE-1234).',
+  'Wrong game code': 'No room has that code. Check the 4 digits (ICE1234).',
   'Game already started': 'That match has already started. Ask the host to start a new one.',
 };
 const mmss = (t) => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -94,7 +97,7 @@ addEventListener('resize', fit); fit();
 // ------------------------------------------------------------------ network
 function send(o) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); }
 let soloStartTimer = null, reconnectTimer = null;
-const sendSolo = () => send({ t: 'solo', frisbeeCount: homeSettings.frisbeeCount, buildTime: homeSettings.buildTime });
+const sendSolo = () => send({ t: 'solo', frisbeeCount: homeSettings.frisbeeCount, buildMinutes: homeSettings.buildMinutes });
 function finishSoloStart(message = '') {
   clearTimeout(soloStartTimer); soloStartTimer = null;
   $('#btn-solo').disabled = $('#btn-multi').disabled = false;
@@ -124,25 +127,25 @@ function connect() {
 
 function onMsg(m) {
   switch (m.t) {
-    case 'created': S.pendingName = m.name; S.pendingCode = m.code; $('#created-name').value = m.name; $('#created-code').value = m.code; show('s-created'); break;
+    case 'created': S.pendingName = m.name; S.pendingCode = normCode(m.code); $('#created-name').value = m.name; $('#created-code').value = S.pendingCode; show('s-created'); break;
     case 'joined':
       finishSoloStart();
       S.you = m.you; S.code = m.code ?? null; S.admin = m.admin; S.team = m.team; S.solo = !!m.soloId;
       S.resuming = false; S.resumeTries = 0; S.ph = m.phase === 'lobby' ? 'lobby' : '';
       openingShot = null; expectOpening = m.phase === 'countdown';
       R.reactions.clear();
-      S.matchBuildTime = null; S.buildTime = null;     // set again by the next settings / intro message (practice: instant)
+      S.matchBuildTime = null; S.buildTime = null; S.matchBuildMinutes = null; S.buildMinutes = null;     // set again by the next settings / intro message (practice: instant, no clock)
       setPractice(m.practice || null);
       if (m.practice) { S.intro = null; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {}; }
       else sessionStorage.setItem('ss_sess', JSON.stringify(m.soloId ? { soloId: m.soloId } : { name: m.you, code: m.code }));
       break;
-    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.buildTime = m.buildTime; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
+    case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.buildTime = m.buildTime; S.buildMinutes = m.buildMinutes; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') { lobbyKey = ''; show('s-lobby'); } renderLobby(); break;
     case 'error': onError(m); break;
-    case 'kicked': goHome(); toast('The host removed you from the room'); break;
-    case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; S.buildTime = m.buildTime; S.matchBuildTime = m.matchBuildTime; if (gamePanel === settings) paintSettings(); break;
+    case 'kicked': goHome(); toast('The host removed you from the room. You can join again with the same name.'); break;
+    case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; S.buildTime = m.buildTime; S.matchBuildTime = m.matchBuildTime; S.buildMinutes = m.buildMinutes; S.matchBuildMinutes = m.matchBuildMinutes; if (gamePanel === settings) paintSettings(); break;
     case 'intro':
-      S.intro = m; S.matchFrisbees = m.matchFrisbees; S.matchBuildTime = m.matchBuildTime; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
+      S.intro = m; S.matchFrisbees = m.matchFrisbees; S.matchBuildTime = m.matchBuildTime; S.matchBuildMinutes = m.matchBuildMinutes; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
       renderIntro(); show('s-intro'); expectOpening = true; sfx.click(); break;
     case 's': onSnap(m); break;
     case 'ending': onEnding(m); break;
@@ -176,7 +179,7 @@ function onError(m) {
     return;
   }
   m = { ...m, msg: FRIENDLY[m.msg] ?? m.msg };
-  if ((m.field === 'frisbeeCount' || m.field === 'teamLimits' || m.field === 'buildTime') && gamePanel === settings) {
+  if ((m.field === 'frisbeeCount' || m.field === 'teamLimits' || m.field === 'buildMinutes') && gamePanel === settings) {
     const status = $('#match-settings-error'); status.textContent = m.msg; status.hidden = false;
   } else if (m.field === 'name') { if (S.screen === 's-join') { $('#err-join-name').textContent = m.msg; $('#in-join-name').parentElement.classList.add('err'); } else $('#err-create').textContent = m.msg; }
   else if (m.field === 'code') { $('#err-join-code').textContent = m.msg; $('#in-join-code').parentElement.classList.add('err'); }
@@ -335,8 +338,8 @@ function view(ms) {
   const kick = me && ph === 'playing' && !me.fz ? kickTarget(me, frisbees) : { disc: null, inReach: false };
   const tower = opening ? { s: opening.stage === 'tower' ? TOWER_STACK : [] } : last.tw;
   const world = opening ? opening.start : last;
-  const V = { ready: true, local: { kick: L.kick, aim: L.aim, charge: L.charge }, ph, time: world.time, pt: opening?.remaining ?? last.pt, opening: opening?.stage, tower, wx: world.wx, puddles: world.pd, rain: stickyRain(world.wx), roles: world.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
-  if (L.kick && kick.inReach) {
+  const V = { ready: true, local: { kick: L.kick && L.t >= C.TAP_T, pressed: L.kick, aim: L.aim, charge: L.charge, t: L.t }, ph, time: world.time, pt: opening?.remaining ?? last.pt, opening: opening?.stage, tower, wx: world.wx, puddles: world.pd, rain: stickyRain(world.wx), roles: world.roles, sc: last.sc, why: last.why, players, frisbees, stones, me, kick, practice: S.practice };
+  if (L.kick && L.t >= C.TAP_T && kick.inReach) {      // a tap is a short kick: the long-kick preview only appears once you are holding
     const bodies = players.filter((p) => p.on && V.roles[p.tm] === 'striker')
       .map((p) => ({ x: p.x, y: p.y, blocked: p.fz > 0 || p.shl > 0 }));
     V.shot = assistedKick(kick.disc, L.aim, kickSpeed(L.charge), bodies, V.puddles);
@@ -350,10 +353,10 @@ let hudLast = {};
 function setText(id, v) { if (hudLast[id] !== v) { hudLast[id] = v; $(id).textContent = v; } }
 function buildCountdownHud(m) {
   setText('#opening-round', S.practice ? 'Practice' : `Round ${m.rn} of ${C.ROUNDS}`);
-  for (const team of ['red', 'blue']) {
-    const role = m.roles[team] === 'striker' ? 'Strikers' : 'Defenders';
+  for (const colour of ['red', 'blue']) {                        // colour = role: red = Strikers, blue = Defenders
+    const team = teamOfColour(m.roles, colour);
     const count = m.p.filter((p) => p.tm === team && p.on).length;
-    setText(`#opening-${team}`, `${role} · ${count}${team === S.team ? ' · Your team' : ''}`);
+    setText(`#opening-${colour}`, `${colour === 'red' ? 'Strikers' : 'Defenders'} · ${teamLabel(team)} · ${count}${team === S.team ? ' · You' : ''}`);
   }
 }
 function updateHud(V) {
@@ -394,17 +397,17 @@ function updateHud(V) {
   badge.hidden = !(me && role);
   document.body.dataset.role = role || '';
   if (me && role) {
-    badge.dataset.team = me.tm; badge.dataset.role = role;
-    const chip = `/assets/icons/chip_${me.tm}.png`;
+    badge.dataset.team = roleColour(role); badge.dataset.role = role;
+    const chip = `/assets/icons/chip_${roleColour(role)}.png`;
     if (badge.dataset.chip !== chip) { badge.dataset.chip = chip; $('#rb-chip').src = chip; }
-    setText('#rb-team', me.tm === 'red' ? 'RED TEAM' : 'BLUE TEAM');
+    setText('#rb-team', teamLabel(me.tm).toUpperCase());
     setText('#rb-role', role === 'striker' ? 'STRIKER' : 'DEFENDER');
     setText('#rb-job', role === 'striker' ? 'Builds the tower' : 'Freezes Strikers');
     const icon = role === 'striker' ? '/assets/stones/s7.png' : '/assets/props/frisbee-gold.png';
     if (badge.dataset.icon !== icon) { badge.dataset.icon = icon; $('#rb-icon').src = icon; }
   }
   // action button label
-  const ab = $('#btn-action'), nb = $('#btn-nudge'), kb = $('#btn-kick'), lab = $('#act-label');
+  const ab = $('#btn-action'), kb = $('#btn-kick'), lab = $('#act-label');
   ab.classList.toggle('off', me && me.fz > 0);
   let txt = '';
   const timedPlace = (S.matchBuildTime ?? 0) > 0;      // placing is a timed hold only when the host chose a building time
@@ -432,24 +435,27 @@ function updateHud(V) {
   const pr = me ? me.pr : 0, ringOn = pr > 0 && V.ph === 'playing';
   if (S.prLast !== pr || S.proLast !== ringOn) {
     S.prLast = pr; S.proLast = ringOn;
-    for (const b of [ab, nb]) { b.style.setProperty('--pr', pr); b.style.setProperty('--pro', ringOn ? 1 : 0); }
+    ab.style.setProperty('--pr', pr); ab.style.setProperty('--pro', ringOn ? 1 : 0);
   }
   ab.classList.toggle('hot', !!(me && me.j > 0 && me.pr === 0 && V.ph === 'playing'));
-  // NUDGE: glows when a slow frisbee is within its (slightly longer) reach, and says so when a tap finds nothing to push
-  const nudgeReach = role === 'defender' && V.ph === 'playing' && me && me.fz <= 0 &&
+  // One KICK button. A short disc in reach (the NUDGE reach is a little longer than the long-kick reach) can be kicked at once.
+  const shortReach = role === 'defender' && V.ph === 'playing' && me && me.fz <= 0 &&
     V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.NUDGE_REACH && hyp(f.vx, f.vy) < C.KICKABLE_SPEED);
-  if (role === 'defender') {
-    const nt = Input.held && !nudgeReach ? 'NO FRISBEE CLOSE · MOVE NEXT TO IT' : nudgeReach ? (isTouch ? 'TAP: PUSH · STICK = WAY' : 'PUSH · KEYS = WAY') : '';
-    if (S.nblLast !== nt) { S.nblLast = nt; const nl = $('#nudge-label'); nl.textContent = nt; nl.classList.toggle('show', !!nt); }
-  }
-  nb.classList.toggle('hot', nudgeReach);
   kb.classList.toggle('off', me && me.fz > 0);
-  // KICK button: say what it does, and glow when a frisbee is close enough to kick
   const canKick = V.kick.inReach;
+  const heldLong = role === 'defender' && L.kick && L.t >= C.TAP_T;
   let kt = '';
-  if (canKick && (role !== 'defender' || S.practice)) kt = role === 'defender' ? (Input.kick ? 'RELEASE TO KICK' : 'HOLD · AIM · RELEASE') : 'KICK IT AWAY';
+  if (role === 'defender') {
+    if (V.ph === 'playing' && me && me.fz <= 0) {
+      if (Input.kick) kt = !shortReach && !canKick ? 'NO FRISBEE CLOSE · MOVE NEXT TO IT' : heldLong ? 'AIM · RELEASE TO KICK' : 'RELEASE: SHORT KICK\nKEEP HOLDING: LONG KICK';
+      else if (shortReach || canKick) kt = isTouch ? 'TAP: SHORT KICK\nHOLD: LONG KICK' : 'TAP K: SHORT KICK\nHOLD K: LONG KICK';
+    }
+  } else if (canKick) kt = 'KICK IT AWAY';
   if (S.kblLast !== kt) { S.kblLast = kt; const kl = $('#kick-label'); kl.textContent = kt; kl.classList.toggle('show', !!kt); }
-  kb.classList.toggle('hot', canKick && !Input.kick);
+  kb.classList.toggle('hot', (shortReach || canKick) && !Input.kick);
+  // ring on the button: fills while a long kick charges, so a hold looks different from a tap
+  const kr = heldLong ? L.charge : 0;
+  if (S.krLast !== kr) { S.krLast = kr; kb.style.setProperty('--pr', kr); kb.style.setProperty('--pro', heldLong ? 1 : 0); }
   S.canKick = canKick;
 }
 function startLatch(now) { Input.latch = true; S.latchT = now; S.latchSeen = false; Input.refresh?.(); }
@@ -475,7 +481,7 @@ function audioTick(V, dt) {
     if (A.stride <= 0) { A.stride += 1.75; sfx.step(!!me.c); }
   } else { A.footPos = null; A.stride = 0.85; }
   sfx.hold(playing && me.pr > 0 ? me.pr : null);
-  sfx.charge(playing && Input.kick && L.kick && S.canKick ? L.charge : null);
+  sfx.charge(playing && Input.kick && L.kick && L.t >= C.TAP_T && S.canKick ? L.charge : null);
   if (playing && role === 'striker' && me.fz <= 0 && me.shl <= 0 && now - A.dang > 0.8) {      // a fast frisbee is about to pass close to me
     for (const f of V.frisbees) {
       const sp = hyp(f.vx, f.vy); if (sp < C.FAST || f.h) continue;
@@ -491,17 +497,17 @@ let hintT = 0;
 function showHint(html, ms) { const h = $('#hint'); h.innerHTML = html; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), ms); }
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('nottouch', !isTouch);
-$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action / nudge &nbsp;·&nbsp; <b>K</b> kick: hold, aim with <b>W A S D</b> or <b>← →</b>, release &nbsp;·&nbsp; <b>V</b> look around (eye on / off)';
+$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action (Defender: short kick) &nbsp;·&nbsp; <b>K</b> kick: tap = short, hold = long (aim with <b>W A S D</b> or <b>← →</b>, release) &nbsp;·&nbsp; <b>V</b> look around (eye on / off)';
 function roleHint(m) {
   const role = myRole(m);
   if (role === 'striker') showHint('You are a <b>STRIKER</b> · build the tower: stack <b>7 → 1</b> · dodge double-arrow frisbees', 6000);
-  else if (role === 'defender') showHint(`You are a <b>DEFENDER</b> · freeze Strikers · aim with <b>${isTouch ? 'the stick or drag KICK' : 'WASD or ← →'}</b> · stay outside the circle`, 6000);
+  else if (role === 'defender') showHint(`You are a <b>DEFENDER</b> · freeze Strikers · <b>tap KICK</b> = short kick, <b>hold KICK</b> = aim + long kick (${isTouch ? 'stick or drag KICK' : 'WASD or ← →'}) · stay outside the circle`, 6000);
 }
 const settingsButtons = [$('#tb-settings'), $('#btn-match-settings'), $('#btn-home-settings')];
 const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
 const discChoices = $('#match-disc-choices'), discOptions = [];
-const buildChoices = $('#build-choices'), buildOptions = [];
-const buildName = (t) => (t === 0 ? 'Instant' : `${t} s`);
+const buildChoices = $('#build-choices');
+const buildName = (min) => `${min} min`;
 const teamSetting = $('#team-setting'), teamSteppers = $$('#team-setting button');
 let gamePanel = null, settingsTrigger = settingsButtons[0], leaveTrigger = null;
 function setGamePanel(panel, focus) {
@@ -535,15 +541,18 @@ function paintSettings() {
     ? 'Practice uses its own fixed count.' : lobby
     ? (S.admin ? `Applies to all three rounds · default ${C.FRISBEES_DEFAULT}` : 'The Admin can change this before starting.')
     : `Next match: ${next} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
-  // Tower building time: how long placing one stone takes. Same rules as the frisbee count (host sets it; a running match keeps its own value).
-  const buildActive = S.matchBuildTime ?? C.BUILD_TIME_DEFAULT;
-  const buildNext = home ? homeSettings.buildTime : S.buildTime ?? C.BUILD_TIME_DEFAULT;
+  // Tower building time: how many minutes the Strikers get to build the tower (the round clock). Same rules as the frisbee count (host sets it; a running match keeps its own value).
+  const buildActive = S.matchBuildMinutes ?? C.BUILD_MINUTES_DEFAULT;
+  const buildNext = home ? homeSettings.buildMinutes : S.buildMinutes ?? C.BUILD_MINUTES_DEFAULT;
   setText('#build-count', buildName(home || lobby ? buildNext : buildActive));
   buildChoices.hidden = !(home || S.admin) || !!S.practice;
-  buildOptions.forEach((option, i) => option.setAttribute('aria-pressed', String(C.BUILD_TIMES[i] === buildNext)));
-  setText('#build-note', home ? 'Time to place one stone. For new solo matches and rooms you create.' : S.practice
-    ? 'Practice uses instant placing.' : lobby
-    ? (S.admin ? 'Time to place one stone: Instant is a single tap.' : 'The Admin can change this before starting.')
+  buildShown = buildNext;
+  const bi = Math.max(0, C.BUILD_MINUTES.indexOf(buildNext));
+  [...buildPips.children].forEach((pip, i) => pip.classList.toggle('on', i <= bi));
+  buildDown.disabled = bi <= 0; buildUp.disabled = bi >= C.BUILD_MINUTES.length - 1;
+  setText('#build-note', home ? 'How long the Strikers get to build the tower. For new solo matches and rooms you create.' : S.practice
+    ? 'Practice has no clock.' : lobby
+    ? (S.admin ? `Minutes per round for building the tower · default ${C.BUILD_MINUTES_DEFAULT}` : 'The Admin can change this before starting.')
     : `Next match: ${buildName(buildNext)} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
   paintVolume();
   setText('#tb-leave span', home ? 'Exit game' : 'Leave game');
@@ -585,18 +594,21 @@ for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
   };
   discOptions.push(option); discChoices.appendChild(option);
 }
-for (const t of C.BUILD_TIMES) {
-  const option = el('button', '', buildName(t));
-  option.type = 'button';
-  option.onclick = () => {
-    $('#match-settings-error').hidden = true;
-    sfx.click();
-    if (S.screen === 's-home') return saveHomeSettings({ buildTime: t });
-    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'buildTime', msg: 'Reconnecting. Please try again.' });
-    send({ t: 'buildTime', seconds: t });
-  };
-  buildOptions.push(option); buildChoices.appendChild(option);
+// Building time: − / + buttons step through 1 … 5 minutes in half-minute steps; a row of pips shows where the value sits.
+const buildPips = $('#build-pips'), buildDown = $('#build-down'), buildUp = $('#build-up');
+for (let i = 0; i < C.BUILD_MINUTES.length; i++) buildPips.appendChild(el('i'));
+let buildShown = C.BUILD_MINUTES_DEFAULT;
+function stepBuild(dir) {
+  const i = C.BUILD_MINUTES.indexOf(buildShown), minutes = C.BUILD_MINUTES[Math.max(0, Math.min(C.BUILD_MINUTES.length - 1, i + dir))];
+  $('#match-settings-error').hidden = true;
+  if (minutes === buildShown) return;
+  sfx.click();
+  if (S.screen === 's-home') return saveHomeSettings({ buildMinutes: minutes });
+  if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'buildMinutes', msg: 'Reconnecting. Please try again.' });
+  send({ t: 'buildMinutes', minutes });
 }
+buildDown.onclick = () => stepBuild(-1);
+buildUp.onclick = () => stepBuild(1);
 // Volume: − / + buttons and a slider, saved in this browser. Sound On/Off (below) mutes without losing the level.
 const volRange = $('#vol-range'), volDown = $('#vol-down'), volUp = $('#vol-up');
 function paintVolume() {
@@ -762,10 +774,10 @@ const STEPS = {
     { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || S.cf.nudged || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
-    { t: () => `Line it up: press <b>NUDGE</b> ${touchOrKey('', '(<b>N</b>) ')}to push it a short, safe step. Hold the stick to choose the direction. It works even when a disc is stuck in a corner.`,
+    { t: () => `Line it up: <b>TAP KICK</b> ${touchOrKey('', '(<b>K</b>) ')}for a short, safe kick. Hold the stick to choose the direction. It works even when a disc is stuck in a corner.`,
       ok: () => S.cf.kicked || S.cf.nudged, at: (V, me) => nearest(V.frisbees, me) },
-    { t: () => `<b>HOLD KICK</b> and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b>, aim with <b>W A S D</b> or turn smoothly with <b>← →</b>.')}`,
-      ok: (V, me) => S.cf.kicked || Input.kick || me.kh === 1, at: practiceTarget },
+    { t: () => `<b>HOLD KICK</b> (longer than a tap) and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b>, aim with <b>W A S D</b> or turn smoothly with <b>← →</b>.')}`,
+      ok: () => S.cf.kicked || (Input.kick && L.t >= C.TAP_T), at: practiceTarget },
     { t: () => '<b>LET GO</b> to kick. The longer you hold, the harder the kick.',
       ok: () => S.cf.kicked, at: practiceTarget },
     { t: () => '<b>Freeze a moving Striker</b> by aiming where they’re going. Missed? Follow the frisbee and try again.',
@@ -863,7 +875,7 @@ function bindEdit(inputId, errId) {
 }
 bindEdit('in-create-name', '#err-create'); bindEdit('in-join-name', '#err-join-name');
 savePlayerName(playerName);
-$('#in-join-code').addEventListener('input', () => { $('#err-join-code').textContent = ''; $('#in-join-code').parentElement.classList.remove('err'); });
+$('#in-join-code').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); $('#err-join-code').textContent = ''; $('#in-join-code').parentElement.classList.remove('err'); });
 $('#in-join-name').addEventListener('input', () => { $('#err-join-name').textContent = ''; $('#in-join-name').parentElement.classList.remove('err'); });
 $('#btn-solo').onclick = () => {
   unlock(); sfx.click();
@@ -904,10 +916,9 @@ $('#btn-join-admin').onclick = () => { unlock(); sfx.click(); send({ t: 'join', 
 $('#btn-join').onclick = () => {
   unlock(); sfx.click();
   $('#err-join-name').textContent = ''; $('#err-join-code').textContent = '';
-  const code = normCode($('#in-join-code').value);
-  if (!code) { $('#err-join-code').textContent = 'Enter the game code'; $('#in-join-code').parentElement.classList.add('err'); return; }
-  $('#in-join-code').value = code;
-  send({ t: 'join', name: $('#in-join-name').value, code });
+  const digits = $('#in-join-code').value.replace(/\D/g, '');
+  if (digits.length !== 4) { $('#err-join-code').textContent = digits ? 'The code has 4 digits' : 'Enter the 4 digits of the game code'; $('#in-join-code').parentElement.classList.add('err'); return; }
+  send({ t: 'join', name: $('#in-join-name').value, code: 'ICE' + digits });
 };
 $('#in-join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-join').click(); });
 $('#btn-switch').onclick = () => { sfx.click(); send({ t: 'switch' }); };
@@ -919,10 +930,10 @@ $('#btn-next').onclick = () => {
 };
 $('#btn-again').onclick = () => { sfx.click(); send({ t: 'again' }); };       // solo: PLAY AGAIN starts a new match · multiplayer: BACK TO LOBBY (the room lobby, where the host presses Start)
 $('#btn-home').onclick = () => { sfx.click(); send({ t: 'leave' }); goHome(); };
-if (params.get('code')) { $('#in-join-code').value = normCode(params.get('code')); }
+if (params.get('code')) { $('#in-join-code').value = normCode(params.get('code')).replace(/\D/g, '').slice(0, 4); }
 function goHome() {
   sessionStorage.removeItem('ss_sess'); S.you = null; S.code = null; S.ph = ''; S.snaps = []; S.team = null; S.admin = false; S.solo = false; S.resuming = false; S.resumeTries = 0;
-  S.frisbeeCount = S.matchFrisbees = S.buildTime = S.matchBuildTime = null; setPractice(null); endLatch();
+  S.frisbeeCount = S.matchFrisbees = S.buildTime = S.matchBuildTime = S.buildMinutes = S.matchBuildMinutes = null; setPractice(null); endLatch();
   savePlayerName(playerName);          // the name you chose stays; it is not re-rolled after leaving a room
   show('s-home');
 }
@@ -935,10 +946,11 @@ function renderLobby() {
   const key = JSON.stringify([L, S.you, S.admin, S.screen]);
   if (key === lobbyKey) return;
   lobbyKey = key;
-  $('#lobby-code').textContent = L.code;
-  $('#code-chip').setAttribute('aria-label', `Copy game code ${L.code}`);
+  const shownCode = normCode(L.code);   // always ICE1234, with no hyphen
+  $('#lobby-code').textContent = shownCode;
+  $('#code-chip').setAttribute('aria-label', `Copy game code ${shownCode}`);
   const mine = L.players.find((p) => p.name === S.you);
-  setText('#lobby-kicker', mine ? `Playing as ${S.you} · ${mine.team === 'red' ? 'Red' : 'Blue'} team` : 'Multiplayer · Ice arena');
+  setText('#lobby-kicker', mine ? `Playing as ${S.you} · ${teamLabel(mine.team)}` : 'Multiplayer · Ice arena');
   for (const t of ['red', 'blue']) {
     const list = L.players.filter((p) => p.team === t);
     $('#cnt-' + t).textContent = `${list.length} / ${L.max}`;
@@ -972,7 +984,7 @@ for (const list of ['#rows-red', '#rows-blue']) $(list).addEventListener('click'
   unlock(); sfx.click();
   kickName = btn.dataset.kick; kickTrigger = btn;
   setText('#kick-title', 'Remove player?');
-  setText('#kick-text', `${kickName} will be taken out of the room and cannot join again with this name.`);
+  setText('#kick-text', kickName);
   setGamePanel(kickBox, $('#kick-cancel'));
 });
 $('#kick-cancel').onclick = () => { sfx.click(); closeKick(); };
@@ -990,26 +1002,26 @@ const ROLE = {
   striker: { name: 'Strikers', goal: 'Builders: stack the stones from 7 to 1', pose: 'carry1', prop: 'stones/s7.png', you: 'STRIKER · BUILD THE TOWER (7 → 1)' },
   defender: { name: 'Defenders', goal: 'Kickers: freeze Strikers from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png', you: 'DEFENDER · FREEZE STRIKERS WITH FRISBEES' },
 };
-const teamLabel = (t) => (t === 'red' ? 'Red' : 'Blue');
 function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.alt = ''; i.style.cssText = css; return i; }
 function renderIntro() {
   const m = S.intro; if (!m) return;
   $('#matchup-round').textContent = `Ice arena · Round ${m.round} of ${m.rounds}`;
   $('#matchup-kind').textContent = { first: 'Opening matchup', swap: 'Roles swapped', chance: 'Roles drawn at random' }[m.kind];
-  for (const t of ['red', 'blue']) {
-    const card = $('#rc-' + t), role = m.roles[t], count = m.counts[t], mine = t === S.team;
+  for (const colour of ['red', 'blue']) {                       // the red card is always the Strikers, the blue card the Defenders
+    const t = teamOfColour(m.roles, colour), card = $('#rc-' + colour), role = m.roles[t], count = m.counts[t], mine = t === S.team;
     const { name, goal, pose, prop } = ROLE[role];
     card.dataset.role = role;
     card.classList.toggle('mine', mine);
+    card.querySelector('h2').textContent = teamLabel(t);
     card.querySelector('.matchup-you').hidden = !mine;
     card.querySelector('.matchup-count').textContent = `${count} player${count === 1 ? '' : 's'}`;
     card.querySelector('.matchup-role').textContent = name;
     card.querySelector('.matchup-goal').textContent = goal;
-    card.querySelector('.matchup-player').src = `/assets/${t}/${pose}.png`;
+    card.querySelector('.matchup-player').src = `/assets/${colour}/${pose}.png`;
     card.querySelector('.matchup-prop').src = `/assets/${prop}`;
   }
   const mineRole = S.team ? m.roles[S.team] : null;
-  setText('#intro-you', mineRole ? `YOU: ${teamLabel(S.team).toUpperCase()} TEAM · ${ROLE[mineRole].you}` : '');
+  setText('#intro-you', mineRole ? `YOU: ${teamLabel(S.team).toUpperCase()} · ${ROLE[mineRole].you}` : '');
 }
 
 // ------------------------------------------------------------------ round complete
@@ -1021,10 +1033,10 @@ function updateRecapClock(left) {
   setText('#re-auto', `Auto in ${Math.max(0, Math.ceil(left))}s`);
 }
 function renderRoundEnd(m) {
-  const r = m.res, striker = r.strikerTeam, defender = striker === 'red' ? 'blue' : 'red', last = m.next === 'reveal';
-  const teamName = (team) => team === 'red' ? 'Red team' : 'Blue team';
+  const r = m.res, striker = r.strikerTeam, last = m.next === 'reveal';
+  const teamName = teamLabel;
   const mineTeam = S.team, mineRole = mineTeam ? (mineTeam === striker ? 'Strikers' : 'Defenders') : '';
-  $('#re-round').textContent = `Round ${m.round} of ${C.ROUNDS} complete${mineTeam ? ` · You: ${teamLabel(mineTeam)} team, ${mineRole}` : ''}`;
+  $('#re-round').textContent = `Round ${m.round} of ${C.ROUNDS} complete${mineTeam ? ` · You: ${teamLabel(mineTeam)}, ${mineRole}` : ''}`;
   $('#re-title').textContent = { built: 'TOWER BUILT!', freeze: 'TOTAL FREEZE!', time: "TIME’S UP!" }[r.reason] || 'ROUND COMPLETE!';
   $('#re-stones').innerHTML = `${r.standing}<small> / 7</small>`;
   $('#re-builders').textContent = teamName(striker) + ' · Strikers';
@@ -1035,8 +1047,8 @@ function renderRoundEnd(m) {
     stone.className = 'recap-stone'; stack.appendChild(stone);
   }
 
-  const award = (id, leader, team, pose, icon, empty) => {
-    const a = $(id), art = a.querySelector('.award-art');
+  const award = (id, leader, colour, pose, icon, empty) => {       // colour = the role colour (red Strikers, blue Defenders)
+    const team = colour, a = $(id), art = a.querySelector('.award-art');
     a.className = `recap-award ${team}${leader ? '' : ' no-leader'}`;
     const player = sprite(`${team}/${pose}.png`, ''), effect = sprite(icon, '');
     player.className = 'award-player'; effect.className = 'award-effect';
@@ -1050,8 +1062,8 @@ function renderRoundEnd(m) {
       const label = el('span'); label.textContent = name; return label;
     }));
   };
-  award('#re-frozen', r.longestFrozen, striker, 'idle', 'icons/ice.png', 'No time on ice');
-  award('#re-freezer', r.mostFreezeTime, defender, 'kick', 'props/frisbee-gold.png', 'No freeze time caused');
+  award('#re-frozen', r.longestFrozen, 'red', 'idle', 'icons/ice.png', 'No time on ice');
+  award('#re-freezer', r.mostFreezeTime, 'blue', 'kick', 'props/frisbee-gold.png', 'No freeze time caused');
   $('#re-lock-note').textContent = last ? 'All three round scores are ready to reveal' : 'Scores stay sealed until the end of Round 3';
   const swapped = mineTeam ? (mineTeam === striker ? 'Defender' : 'Striker') : '';
   $('#re-next').textContent = last ? 'Up next: trophy ceremony' : m.next === 'swap' ? `Up next: teams swap roles${swapped ? ` · you become a ${swapped}` : ''}` : 'Up next: roles picked by chance';
@@ -1066,30 +1078,30 @@ function renderFinal() {
   // An older server can send a partial scoreboard with a forfeit result. Never present it as a score win.
   const scored = F.why !== 'team-left' && F.rounds?.length === C.ROUNDS && !!F.totals;
   const winner = scored && F.totals.red !== F.totals.blue ? (F.totals.red > F.totals.blue ? 'red' : 'blue') : F.winner;
-  const team = winner === 'red' ? 'RED' : winner === 'blue' ? 'BLUE' : '';
+  const team = winner ? teamLabel(winner).toUpperCase() : '';
   scene.dataset.winner = scored ? winner : '';
   scene.classList.toggle('has-scores', scored);
   $('.champion-trophy').hidden = !scored;
   const mineTeam = S.team, youWon = !!mineTeam && winner === mineTeam;
-  const you = mineTeam ? `You played on the ${teamLabel(mineTeam)} team` : '';
+  const you = mineTeam ? `You played on ${teamLabel(mineTeam)}` : '';
   $('#f-outcome').textContent = `${scored ? 'Match complete' : 'Match ended early'}${you ? ` · ${you}` : ''}`;
-  $('#f-title').textContent = scored ? `${team} TEAM WINS!` : team ? `${team} WINS BY FORFEIT` : 'NO WINNER';
+  $('#f-title').textContent = scored ? `${team} WINS!` : team ? `${team} WINS BY FORFEIT` : 'NO WINNER';
   const breaks = { stones: 'Tie-break: more stones standing', freezes: 'Tie-break: more freezes', rounds: 'Tie-break: more rounds won', chance: 'Tie-break: chosen by chance' };
   const verdict = mineTeam && winner ? (youWon ? 'You won! ' : 'Your team lost. ') : '';
   $('#f-sub').textContent = scored ? verdict + (breaks[F.tie] || (mineTeam && !youWon ? 'Better luck next match' : 'Seven Stone champions')) : team
-    ? `${verdict}${winner === 'red' ? 'Blue' : 'Red'} team left · Scores not revealed` : 'Both teams left · Scores not revealed';
+    ? `${verdict}${teamLabel(winner === 'red' ? 'blue' : 'red')} left · Scores not revealed` : 'Both teams left · Scores not revealed';
   $('#f-rounds').replaceChildren(...(scored ? F.rounds : []).map((r, i) => {
-    const score = (t, label) => `<span class="${t}" aria-label="${label}: ${r[t]} points"><img src="/assets/icons/chip_${t}.png" alt=""> ${r[t]}</span>`;
+    const score = (t, label) => `<span class="${t}" aria-label="${label}: ${r[t]} points"><b class="team-chip ${t}" aria-hidden="true">${t === 'red' ? 'A' : 'B'}</b> ${r[t]}</span>`;
     const roundWinner = r.red === r.blue ? '' : r.red > r.blue ? 'red' : 'blue';
     const winLine = roundWinner ? `<em class="medal-win ${roundWinner}">${teamLabel(roundWinner)} won${roundWinner === mineTeam ? ' · you' : ''}</em>` : '<em class="medal-win">Draw</em>';
-    const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Red')}<i aria-hidden="true">:</i>${score('blue', 'Blue')}</div>${winLine}`);
+    const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Team A')}<i aria-hidden="true">:</i>${score('blue', 'Team B')}</div>${winLine}`);
     medal.style.setProperty('--arrive', `${180 + i * 200}ms`);
     return medal;
   }));
   for (const t of ['red', 'blue']) {
     const side = $('#f-' + t), champion = scored && winner === t;
     side.classList.toggle('champion', champion);
-    side.querySelector('h2').innerHTML = `${t === 'red' ? 'Red' : 'Blue'} team${mineTeam === t ? ' <span class="final-you">You</span>' : ''}`;
+    side.querySelector('h2').innerHTML = `${teamLabel(t)}${mineTeam === t ? ' <span class="final-you">You</span>' : ''}`;
     const total = side.querySelector('.final-total');
     total.innerHTML = scored ? `${F.totals[t]} <small>PTS</small>` : '';
     const pose = scored ? champion ? 'cheer' : 'sad' : 'idle';
@@ -1112,7 +1124,7 @@ function renderFinal() {
 }
 
 // ------------------------------------------------------------------ boot + main loop
-const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), btnNudge: $('#btn-nudge'), onFirst: unlock });
+const blockGameInput = initInput({ joystick: $('#joystick'), knob: $('#knob'), btnKick: $('#btn-kick'), btnAction: $('#btn-action'), onFirst: unlock, playing: () => S.screen === 'game' });
 const camera = initCamera({ stage, arena: cv, panZone: $('#camera-zone'), map: $('#camera-map'), onLook: paintLook,
   canPan: () => S.screen === 'game' && S.ph === 'playing' && !goPending && !gamePanel });
 paintLook(false);
@@ -1147,8 +1159,8 @@ function localStep(dt) {
   const me = sn.p.find((p) => p.n === S.you); if (!me || me.fz > 0) { L.kick = false; L.charge = 0; return clock(performance.now() / 1000); }
   const env = envOf(sn, me); Input.defender = !env.striker;
   if (!env.striker && Input.kick) {
-    if (!L.kick) { L.kick = true; L.charge = 0; L.aim = hyp(P.x, P.y) > 0.1 ? Math.atan2(-P.y, -P.x) : P.aim; }
-    L.charge = Math.min(1, L.charge + dt / C.CHARGE_T);
+    if (!L.kick) { L.kick = true; L.charge = 0; L.t = 0; L.aim = hyp(P.x, P.y) > 0.1 ? Math.atan2(-P.y, -P.x) : P.aim; }
+    L.t += dt; L.charge = Math.min(1, L.charge + dt / C.CHARGE_T);
     if (Input.aim !== null) L.aim = Input.aim;
     Input.curAim = L.aim;
   } else { L.kick = false; L.charge = 0; }
