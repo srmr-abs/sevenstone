@@ -1,3 +1,4 @@
+@font-face{font-family:'Lilita';font-weight:400;src:url(/fonts/lilita-one-latin-400-normal.woff2) format('woff2');font-display:block}
 @font-face{font-family:'Baloo';font-weight:700;src:url(/fonts/baloo-2-latin-700-normal.woff2) format('woff2');font-display:block}
 @font-face{font-family:'Baloo';font-weight:800;src:url(/fonts/baloo-2-latin-800-normal.woff2) format('woff2');font-display:block}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -723,3 +724,22 @@ body.hide-touch :is(#joystick,#btns){display:none}
   .slot-kick::after{content:'';position:absolute;inset:calc(-10px / var(--scale,1))}
   .slot-kick svg{width:46%;height:46%;stroke-width:3.4}
 }
+
+
+/* ---------- display type ----------
+   Lilita One (chunky arcade lettering) for titles, buttons, scores and HUD call-outs.
+   Baloo stays for sentences, notes and small print so long text remains easy to read.
+   Lilita has one weight, so every rule here sets font-weight:400 and turns off faux bold. */
+:root { --display:'Lilita','Baloo','Baloo 2',system-ui,sans-serif; }
+:is(
+  .arena-ui h1,.arena-ui h2,.arena-kicker,.arena-label,.arena-action,.mode-card strong,.mode-card small,.new-tag,
+  .btn,.modal .mt,.menu-heading h2,.match-settings-card h3,.settings-actions button,.train-choices b,.control-guide h3,
+  .matchup-role,.matchup-vs,.matchup-count,.matchup-you,.matchup-ready b,.matchup-heading #matchup-kind,
+  .lineup-heading h2,.lineup-heading span,#code-chip b,#code-chip small,.slot-tag,.lobby-showpiece > span,
+  .scene-title,.scene-kicker,.recap-cast h2,.award-time,#re-stones,.final-total,.medal-label,.medal-score,.medal-win,.final-team h2,
+  #cd-num,#cd-text,#endtext,.bn-warn .w1,.bn-warn .w2,.bn-active,.bn-clear,#clock-time,
+  #role-badge small,#role-badge b,#readout-kind,#readout-message,#coach .cs,.gbtn .lbl,#act-label,#kick-label,#toast,#look-note b,
+  .opening-matchup,.role-guide b,.code-prefix,#away,.goal-pop
+) { font-family:var(--display);font-weight:400;font-synthesis:none; }
+.arena-ui h1 { letter-spacing:-.01em; }
+.arena-kicker,.arena-label { letter-spacing:.14em; }

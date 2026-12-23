@@ -67,7 +67,7 @@ ok(buddy.fz > 0, 'the practice helper really turned to ice');
 await dbg({ op: 'pos', x: buddy.x + 0.6, y: buddy.y }); await wait(300);
 { const k = await rect('#btn-action'); await touch('touchStart', [k]); await wait(2000); await touch('touchEnd', []); await wait(500); }
 c = await coach(); ok(c.s === 'DONE!', 'all steps done after thawing: DONE box');
-await wait(1500); let bx = await box(); ok(bx.on && bx.t === 'Well done!', 'the finish box opens');
+await wait(1500); let bx = await box(); ok(bx.on && bx.t === 'Nice work!', 'the finish box opens');
 await p.screenshot({ path: `${out}/p3-striker-done.png` });
 await tap('#pr-go'); bx = await box(); ok(!bx.on, 'KEEP GOING closes the box and play continues');
 // switch to defender through the box
@@ -129,7 +129,7 @@ ok(await p.evaluate(() => {
 c = await coach(); ok(c.s === 'DONE!', 'defender goal reached');
 await p.waitForFunction(() => window.__bk, { timeout: 25000 });
 ok(await p.evaluate(() => window.__bk), 'the teammate bot kicked too (it winds up a kick on a disc the learner is not using)');
-await wait(1500); bx = await box(); ok(bx.on && bx.t === 'Well done!', 'finish box');
+await wait(1500); bx = await box(); ok(bx.on && bx.t === 'Nice work!', 'finish box');
 await p.screenshot({ path: `${out}/p5-defender-done.png` });
 // TRY STRIKER from the box
 await tap('#pr-other'); await p.waitForFunction(() => window.__S.ph === 'playing' && window.__S.practice === 'striker', { timeout: 15000 });

@@ -85,7 +85,7 @@ try {
   assert.equal(new Set(pixels.badges).size, 7, `all seven stones have different badge colors on a small phone: ${pixels.badges.join(' | ')}`);
   await stage(s, { op: 'pos', name: ally, x: -11, y: -8 });
   await stage(s, { op: 'stones', list: [{ n: 7, x: 5, y: 0 }, { n: 6, x: -15, y: 8 }] });
-  await readout(s, 'Find stone 7');
+  await readout(s, 'Hunt down stone 7');
   await s.waitForFunction(() => window.reviewView?.guide?.target?.x === 5);
   await shot(s, 'striker-offscreen');
   await stage(s, { op: 'stones', list: [{ n: 7, x: -13.5, y: 8 }, { n: 6, x: -15, y: 8 }] });
@@ -93,20 +93,20 @@ try {
   await shot(s, 'striker-next-stone');
   console.log('OK: Striker follows stone 7 on and off screen even with stone 6 closer');
   await stage(s, { op: 'carry', n: 7 });
-  await readout(s, 'Carry stone 7 to the tower');
+  await readout(s, 'Haul stone 7 to the tower');
   await s.waitForFunction(() => window.bodyMoves['focus:carry1']?.tilt >= .1);
   await stage(s, { op: 'pos', x: 0, y: 1.9 });
-  await readout(s, 'Tap ACTION to place 7');
+  await readout(s, 'Tap ACTION to stack 7');
   await shot(s, 'striker-tower');
   await s.keyboard.down('Space');
-  await readout(s, 'Find stone 6');
+  await readout(s, 'Hunt down stone 6');
   await s.keyboard.up('Space');
   assert.equal(await s.evaluate(() => window.reviewView.guide.target.n), 6);
   await s.waitForFunction(() => window.bodyMoves['joy:cheer']?.lift >= 16);
   await shot(s, 'striker-cheer-hop');
 
   await stage(s, { op: 'carry', n: 6 }); await stage(s, { op: 'pos', x: 0, y: -1.1 });
-  await readout(s, 'Tap ACTION to place 6');
+  await readout(s, 'Tap ACTION to stack 6');
   await s.waitForFunction(() => window.reviewView.me.y < -1 && !window.reviewView.me.onStone);
   await s.keyboard.down('Space');
   await s.waitForFunction(() => {
@@ -120,24 +120,24 @@ try {
   console.log('OK: the builder is visible on stone 7 while stacking 6 and returns to the ice on release');
 
   await stage(s, { op: 'tower', stones: [7, 4] });
-  await readout(s, 'Remove the wrong stone');
+  await readout(s, 'Pull off the wrong stone');
   await s.waitForFunction(() => window.reviewView?.guide?.target?.tower);
   console.log('OK: target switches to the tower with the right stone, advances on placement, and flags an unstable tower');
 
   await d.bringToFront();
   await stage(d, { op: 'pos', x: 14, y: 0 });
-  await readout(d, 'Move to a frisbee');
+  await readout(d, 'Chase down a frisbee');
   await stage(d, { op: 'frisbee', x: 14, y: 0.25, vx: -11 });
-  await readout(d, 'Wait for the frisbee to slow');
+  await readout(d, 'Frisbee still sliding · hold on');
   await stage(d, { op: 'frisbee', x: 15.45, y: 0 });
-  await readout(d, 'Tap KICK: short · Hold: long');
+  await readout(d, 'Tap KICK: nudge · Hold: charge');
   assert.equal(await d.evaluate(() => window.reviewView.kick.disc.x), 15.45);
   assert.deepEqual(await d.evaluate(async () => {
     const { frisbeeState } = await import('/js/readability.js');
     return [{ vx: 0 }, { vx: 2.5 }, { vx: 3 }, { vx: 9, h: true }].map((f) => frisbeeState({ vy: 0, ...f }));
   }), ['ready', 'spent', 'danger', 'spent']);
   await shot(d, 'defender-ready');
-  await d.keyboard.down('k'); await readout(d, 'Release to kick');
+  await d.keyboard.down('k'); await readout(d, 'Release to fire');
   await d.waitForFunction(() => window.bodyMoves['focus:crouch']?.tilt >= .2);
   await shot(d, 'defender-braced-to-kick');
   await d.keyboard.up('k');
@@ -155,7 +155,7 @@ try {
   assert.notEqual(await s.$eval('#readout', (e) => e.dataset.kind), 'hit');
   await stage(d, { op: 'frisbee', x: -17, y: 2, vx: 14 });
   await shot(s, 'striker-incoming');
-  await readout(s, 'Frisbee hit · Frozen');
+  await readout(s, 'Frozen solid');
   assert.ok(await s.evaluate(() => window.__R.hit && window.__S.snaps.at(-1).ev.some((e) => e.k === 'freeze' && e.name === window.__S.you)));
   await s.waitForFunction(() => window.bodyMoves['shock:crouch']?.minTilt < -.15);
   await shot(s, 'striker-frozen-muted');
@@ -186,7 +186,7 @@ try {
   await d.waitForFunction(() => window.reviewView.shot?.target?.y === 9.25);
   await shot(d, 'defender-aim-assist');
   await d.keyboard.up('k'); await d.keyboard.up('ArrowRight'); await s.bringToFront();
-  await readout(s, 'Frisbee hit · Frozen');
+  await readout(s, 'Frozen solid');
   assert.deepEqual(errors, []);
   console.log('All readability checks passed, including aim assist preview and real hit');
 } finally { await b.close(); }

@@ -63,14 +63,14 @@ wss.on('connection', (ws, req) => {
     switch (m.t) {
       case 'create': {
         const name = cleanName(m.name);
-        if (!validName(name)) return err(ws, 'Please enter a name', 'name');
+        if (!validName(name)) return err(ws, 'Pick a player tag first', 'name');
         const r = new Room(newCode(), m); rooms.set(r.code, r);
         r.addPlayer(name, { admin: true });
         ws.send(JSON.stringify({ t: 'created', code: r.code, name }));
         break;
       }
       case 'solo': {
-        if (room) return err(ws, 'Leave your current match before starting another.', 'solo');
+        if (room) return err(ws, 'Finish or leave your current match before starting another.', 'solo');
         const r = new Room(randomUUID(), { frisbeeCount: m.frisbeeCount, buildTime: m.buildTime, buildMinutes: m.buildMinutes }); rooms.set(r.code, r);
         const human = r.addPlayer('You', { admin: true }); human.connected = true;
         r.startSolo(human);
@@ -80,14 +80,14 @@ wss.on('connection', (ws, req) => {
       case 'resumeSolo': {
         if (room) return;
         const r = rooms.get(m.id);
-        if (!r?.solo || r.admin.connected) return err(ws, 'Your solo match is no longer available.');
+        if (!r?.solo || r.admin.connected) return err(ws, 'Your solo match has ended. Start a fresh one.');
         attachPlayer(ws, r, r.admin);
         break;
       }
       case 'practice': {                                  // legacy single-role lesson
         if (ws.room) return;
         const name = cleanName(m.name);
-        if (!validName(name)) return err(ws, 'Please enter a name', 'name');
+        if (!validName(name)) return err(ws, 'Pick a player tag first', 'name');
         const role = m.role === 'defender' ? 'defender' : 'striker';
         let code; do code = 'PRACTICE-' + (1000 + Math.floor(Math.random() * 9000)); while (rooms.has(code));
         const r = new Room(code); rooms.set(code, r);
@@ -99,19 +99,19 @@ wss.on('connection', (ws, req) => {
       }
       case 'join': {
         const name = cleanName(m.name), code = normCode(m.code);
-        if (!validName(name)) return err(ws, 'Please enter a username', 'name');
+        if (!validName(name)) return err(ws, 'Pick a player tag first', 'name');
         const r = rooms.get(code);
-        if (!r || r.solo) return err(ws, 'Wrong game code', 'code');
+        if (!r || r.solo) return err(ws, 'No room with that code', 'code');
         let pl = r.players.get(name.toLowerCase());
         if (pl) {
-          if (pl.connected || pl.bot) return err(ws, 'User already exists', 'name');
-          if (r.phase === 'lobby' && !r.returnToLobby(pl)) return err(ws, 'Game is full', 'code');
+          if (pl.connected || pl.bot) return err(ws, 'That tag is already taken', 'name');
+          if (r.phase === 'lobby' && !r.returnToLobby(pl)) return err(ws, 'Room is full', 'code');
           if (!pl.joinedAt) pl.joinedAt = Date.now();     // the Admin's first join
         } else {
-          if (r.phase === 'final') return err(ws, 'That match just ended. Ask the host to open the lobby, then join again.', 'code');
-          if (r.phase !== 'lobby') return err(ws, 'Game already started', 'code');
+          if (r.phase === 'final') return err(ws, 'That match just wrapped up. Ask the host to reopen the lobby, then jump back in.', 'code');
+          if (r.phase !== 'lobby') return err(ws, 'Match already underway', 'code');
           pl = r.addPlayer(name);
-          if (!pl) return err(ws, 'Game is full', 'code');
+          if (!pl) return err(ws, 'Room is full', 'code');
           pl.joinedAt = Date.now();
         }
         attachPlayer(ws, r, pl);
@@ -139,7 +139,7 @@ wss.on('connection', (ws, req) => {
       case 'kick': if (p) room.kickPlayer(p, m.name); break;
       case 'leave': if (p) { const rr = room; ws.player = null; ws.room = null; p.ws = null; if (rr.practice || rr.solo) rooms.delete(rr.code); else if (rr.phase === 'lobby') rr.removePlayer(p); else { rr.disconnect(p, true); if (![...rr.players.values()].some((q) => !q.bot && (q.connected || q.awayUntil > Date.now()))) rooms.delete(rr.code); } } break;
       case 'addBot': if (p && p.admin && room.phase === 'lobby') {
-        if (room.addBot()) room.sendLobby(); else err(ws, 'Teams are full');
+        if (room.addBot()) room.sendLobby(); else err(ws, 'Both squads are full');
       } break;
       case 'dbg': if (process.env.SS_DEBUG && p && room.w) {   // test helper: stage a situation for screenshots
         const w = room.w, byName = (nm) => room.players.get(String(nm).toLowerCase()) || p;
@@ -188,7 +188,7 @@ setInterval(() => {
     for (const [code, r] of rooms) {
       try { r.tick(dt); } catch (e) {            // a bug in one room must never take the server down
         r.errors = (r.errors || 0) + 1; if (r.errors < 5) console.error(`room ${code}:`, e);
-        if (r.errors > 100) { r.broadcast({ t: 'error', msg: 'The game crashed' }); rooms.delete(code); }
+        if (r.errors > 100) { r.broadcast({ t: 'error', msg: 'The arena crashed. Sorry about that.' }); rooms.delete(code); }
       }
     }
   }

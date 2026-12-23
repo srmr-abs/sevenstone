@@ -89,9 +89,9 @@ export class Room {
 
   setFrisbeeCount(p, count) {
     const error = (msg) => this.send(p, { t: 'error', field: 'frisbeeCount', msg });
-    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the frisbee count');
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the host can change the frisbee count');
     if (!validFrisbeeCount(count)) {
-      return error(`Choose a frisbee count from ${C.FRISBEES_MIN} to ${C.FRISBEES_MAX}`);
+      return error(`Pick a frisbee count from ${C.FRISBEES_MIN} to ${C.FRISBEES_MAX}`);
     }
     this.frisbeeCount = count;
     if (this.phase === 'lobby') this.sendLobby();
@@ -100,8 +100,8 @@ export class Room {
 
   setBuildTime(p, seconds) {
     const error = (msg) => this.send(p, { t: 'error', field: 'buildTime', msg });
-    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the tower building time');
-    if (!validBuildTime(seconds)) return error('Choose one of the listed building times');
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the host can change the build timer');
+    if (!validBuildTime(seconds)) return error('Pick one of the listed build times');
     this.buildTime = seconds;
     if (this.phase === 'lobby') this.sendLobby();
     else this.broadcast(this.settingsMsg());
@@ -109,8 +109,8 @@ export class Room {
 
   setBuildMinutes(p, minutes) {
     const error = (msg) => this.send(p, { t: 'error', field: 'buildMinutes', msg });
-    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the match Admin can change the tower building time');
-    if (!validBuildMinutes(minutes)) return error('Choose a building time from 1 to 5 minutes, in steps of half a minute');
+    if (!p.inLobby || !p.admin || this.practice || this.phase === 'final') return error('Only the host can change the build timer');
+    if (!validBuildMinutes(minutes)) return error('Pick a build time from 1 to 5 minutes, in half-minute steps');
     this.buildMinutes = minutes;
     if (this.phase === 'lobby') this.sendLobby();
     else this.broadcast(this.settingsMsg());
@@ -118,11 +118,11 @@ export class Room {
 
   setTeamLimits(p, min, max) {
     const error = (msg) => this.send(p, { t: 'error', field: 'teamLimits', msg });
-    if (this.phase !== 'lobby' || !p.inLobby || !p.admin || this.practice) return error('Only the host can change team limits in the lobby.');
-    if (min !== C.MIN_TEAM) return error(`The minimum is fixed at ${C.MIN_TEAM} player per team.`);
-    if (!validTeamCapacity(max)) return error(`Choose a maximum of ${C.MIN_TEAM_CAPACITY} to ${C.MAX_TEAM} players per team.`);
+    if (this.phase !== 'lobby' || !p.inLobby || !p.admin || this.practice) return error('Only the host can change squad limits in the lobby.');
+    if (min !== C.MIN_TEAM) return error(`Every squad needs at least ${C.MIN_TEAM} player. That one is locked.`);
+    if (!validTeamCapacity(max)) return error(`Pick a squad cap of ${C.MIN_TEAM_CAPACITY} to ${C.MAX_TEAM} players per team.`);
     const largest = Math.max(this.list(RED).length, this.list(BLUE).length);
-    if (max < largest) return error(`A team already has ${largest} players. The maximum cannot be lower.`);
+    if (max < largest) return error(`A squad already has ${largest} players. The cap can’t go lower.`);
     this.maxTeam = max;
     this.sendLobby();
   }
@@ -130,7 +130,7 @@ export class Room {
   switchTeam(p) {
     if (this.phase !== 'lobby' || !p.inLobby) return;
     const to = other(p.team);
-    if (this.list(to).length >= this.maxTeam) return this.send(p, { t: 'error', msg: 'That team is full' });
+    if (this.list(to).length >= this.maxTeam) return this.send(p, { t: 'error', msg: 'That squad is full' });
     p.team = to; this.sendLobby();
   }
 
@@ -146,7 +146,7 @@ export class Room {
     const error = (msg) => this.send(host, { t: 'error', msg });
     if (this.phase !== 'lobby' || !host.admin || !host.inLobby || this.practice || this.solo) return error('Only the host can remove players from the lobby.');
     const target = this.players.get(String(name ?? '').toLowerCase());
-    if (!target || target === host || !target.inLobby) return error('That player is no longer in the lobby.');
+    if (!target || target === host || !target.inLobby) return error('That player already left the lobby.');
     const ws = target.ws;
     this.send(target, { t: 'kicked' });
     if (ws) { ws.player = null; ws.room = null; }
@@ -199,7 +199,7 @@ export class Room {
   tryStart(p) {
     if (this.phase !== 'lobby' || !p.admin) return;
     const r = this.list(RED).length, b = this.list(BLUE).length;
-    if (Math.min(r, b) < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Each team needs at least ${C.MIN_TEAM} player` });
+    if (Math.min(r, b) < C.MIN_TEAM) return this.send(p, { t: 'error', msg: `Both squads need at least ${C.MIN_TEAM} player to start` });
     for (const q of [...this.players.values()]) {
       if (!q.inLobby) { this.send(q, { t: 'left' }); this.players.delete(q.name.toLowerCase()); }
     }
@@ -223,7 +223,7 @@ export class Room {
       }
     }
     if (this.phase === 'lobby') {
-      if (!this.returnToLobby(p)) return this.send(p, { t: 'error', msg: 'Game is full' });
+      if (!this.returnToLobby(p)) return this.send(p, { t: 'error', msg: 'Room is full' });
       p.joinedAt = 0; p.ready = false;
       if (!this.admin) p.admin = true;
       this.sendLobby();

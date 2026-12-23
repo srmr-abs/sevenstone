@@ -65,7 +65,8 @@ export function loadAssets(onProgress) {      // a picture that fails to load be
     };
     go();
   });
-  return Promise.all(NAMES.map(one));
+  const fonts = document.fonts ? [document.fonts.load('26px Lilita'), document.fonts.load('800 26px Baloo')] : [];   // canvas text must not draw before its fonts are ready
+  return Promise.all([...NAMES.map(one), ...fonts.map((f) => f.catch(() => {}))]);
 }
 
 // ---- scenery outside the world (pines and crystals on the snow bank), the same every game
@@ -331,7 +332,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(5,25,70,.25)'; if (s.i === 0) { ctx.beginPath(); ctx.ellipse(g.x, g.base + 4, s.w * 0.52, s.w * 0.14, 0, 0, 6.3); ctx.fill(); }
       ctx.drawImage(s.im, x - s.w / 2, s.y - s.h, s.w, s.h);
       if (s.i < g.items.length - 1) {   // the next stone hides the painted number: write it on the front rim
-        ctx.save(); ctx.font = `800 ${Math.max(11, s.step * 0.78)}px Baloo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.save(); ctx.font = `${Math.max(11, s.step * 0.78)}px Lilita, Baloo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(210,205,190,.6)'; ctx.fillStyle = '#1c1c1c'; ctx.strokeText(s.n, x, s.y - s.step * 0.48); ctx.fillText(s.n, x, s.y - s.step * 0.48); ctx.restore();
       }
     });
@@ -392,7 +393,7 @@ export class Renderer {
     const size = Math.max(39, w * 0.72), y = P.y - w * im.height / im.width * 0.82 - size * (wide ? 0.65 : 0.38);
     ctx.save(); ctx.fillStyle = STONE_COLORS[s.n]; ctx.strokeStyle = INK; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.roundRect(P.x - size / 2, y - size / 2, size, size, size * 0.32); ctx.fill(); ctx.stroke();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${Math.round(size * 0.86)}px Baloo, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${Math.round(size * 0.86)}px Lilita, Baloo, sans-serif`;
     ctx.fillStyle = INK; ctx.fillText(s.n, P.x, y + 1); ctx.restore();
   }
 
@@ -647,7 +648,7 @@ export class Renderer {
     ctx.moveTo(x + half, y + 4); ctx.ellipse(x, y + 4, half, 15, 0, 0, Math.PI * 2);
     ctx.strokeStyle = INK; ctx.lineWidth = 11; ctx.stroke();
     ctx.strokeStyle = GOLD; ctx.lineWidth = 5; ctx.stroke();
-    ctx.font = '800 23px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '23px Lilita, Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.fillStyle = GOLD;
     ctx.strokeText('YOU', x, top - 45); ctx.fillText('YOU', x, top - 45); ctx.restore();
   }
@@ -671,7 +672,7 @@ export class Renderer {
       const top = (p.top !== undefined ? p.top : P.y - 110) - 8;
       const label = p.n.length > 10 ? p.n.slice(0, 9) + '…' : p.n;
       const fs = Math.round(13 + 3 * P.s);
-      ctx.font = `800 ${fs}px Baloo, sans-serif`; const tw = ctx.measureText(label).width + 22, th = fs + 8;
+      ctx.font = `${fs}px Lilita, Baloo, sans-serif`; const tw = ctx.measureText(label).width + 22, th = fs + 8;
       ctx.save(); ctx.translate(p.sx, top);
       const g = ctx.createLinearGradient(0, -th, 0, 0);
       if (roleColour(V.roles?.[p.tm], p.tm) === 'red') { g.addColorStop(0, '#f0584c'); g.addColorStop(1, '#b3201c'); } else { g.addColorStop(0, '#4aa0f5'); g.addColorStop(1, '#1b5fc9'); }
@@ -740,7 +741,7 @@ export class Renderer {
     ctx.beginPath(); ctx.moveTo(T.x + Math.cos(ang) * hs * 0.6, T.y - 6 + Math.sin(ang) * hs * 0.6); ctx.lineTo(T.x + Math.cos(ang + 2.5) * hs, T.y - 6 + Math.sin(ang + 2.5) * hs); ctx.lineTo(T.x + Math.cos(ang - 2.5) * hs, T.y - 6 + Math.sin(ang - 2.5) * hs); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.restore();
     if (!reach) {          // not close enough to a frisbee: say so (and say which one is nearest)
-      ctx.save(); ctx.font = '800 26px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffd0d5';
+      ctx.save(); ctx.font = '26px Lilita, Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.strokeStyle = '#4a0a14'; ctx.fillStyle = '#ffd0d5';
       const moving = V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH);
       const txt = moving ? 'FRISBEE TOO FAST' : best ? 'GET CLOSER TO A FRISBEE' : 'NO FRISBEE READY'; const y = A.y + 34;
       ctx.strokeText(txt, A.x, y); ctx.fillText(txt, A.x, y); ctx.restore();
@@ -819,7 +820,7 @@ export class Renderer {
   }
   goalTag(label, x, y, pointer = false) {
     const c = this.octx;
-    c.font = '800 26px Baloo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '26px Lilita, Baloo, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const width = c.measureText(label).width + 24;
     c.lineWidth = 2.5; c.fillStyle = INK; c.strokeStyle = GOLD;
     c.beginPath(); c.roundRect(x - width / 2, y - 17, width, 34, 10); c.fill(); c.stroke();
@@ -892,7 +893,7 @@ export class Renderer {
       const ty = uy > 0 ? -28 : 32;
       if (a.label) this.goalTag(a.label, Math.min(W - 74, Math.max(74, x)) - x, ty);
       else {
-        ctx.font = '800 20px Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.fillStyle = '#fff';
+        ctx.font = '20px Lilita, Baloo, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.fillStyle = '#fff';
         ctx.strokeText(dist, -ux * 4, ty); ctx.fillText(dist, -ux * 4, ty);
       }
       ctx.restore();
@@ -984,7 +985,7 @@ export class Renderer {
     for (const p of this.pops) {
       p.t += dt; const P = proj(p.x, p.y), a = Math.min(1, 2.2 - p.t * 1.1), s = Math.min(1, p.t * 6) * 1 + 0.4;
       if (a <= 0) continue;
-      ctx.save(); ctx.globalAlpha = a; ctx.font = `800 ${Math.round(58 * s)}px Baloo, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 9; ctx.strokeStyle = '#0b3a0f'; ctx.fillStyle = p.color; ctx.lineJoin = 'round';
+      ctx.save(); ctx.globalAlpha = a; ctx.font = `${Math.round(58 * s)}px Lilita, Baloo, sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 9; ctx.strokeStyle = '#0b3a0f'; ctx.fillStyle = p.color; ctx.lineJoin = 'round';
       const yy = P.y - 130 - p.t * 70; ctx.strokeText(p.text, P.x, yy); ctx.fillText(p.text, P.x, yy); ctx.restore();
     }
     this.pops = this.pops.filter((p) => p.t < 2);

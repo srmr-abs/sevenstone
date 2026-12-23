@@ -77,7 +77,7 @@ try {
   // An intentional leave is a forfeit: never show partial scores or win/loss poses.
   await guest.tap('#tb-settings'); await guest.tap('#tb-leave'); await guest.tap('#lv-go');
   await host.waitForFunction(() => window.__S.ph === 'final', { polling: 50 });
-  assert.match(await value(host, '#f-title'), /WINS BY FORFEIT$/);
+  assert.match(await value(host, '#f-title'), /TAKES IT BY FORFEIT$/);
   assert.equal(await host.$$eval('#f-rounds li', (e) => e.length), 0);
   assert.deepEqual(await host.$$eval('.final-cast .captain', (list) => list.map((e) => e.getAttribute('src'))),
     ['/assets/red/idle.png', '/assets/blue/idle.png']);

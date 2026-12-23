@@ -160,7 +160,7 @@ try {
   await p.evaluate(() => document.body.classList.remove('dev'));
   await stage({ op: 'pos', x: -17.5, y: 0 });
   await stage({ op: 'frisbee', x: -16.1, y: 0 });
-  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Tap KICK: short · Hold: long');
+  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Tap KICK: nudge · Hold: charge');
   const atLeft = await state(); assert.equal(atLeft.opponentVisible, false);
 
   const cdp = await p.createCDPSession();
@@ -188,7 +188,7 @@ try {
   await tap(...eye); await eyeOn(true);
   const kick = [...await center('#btn-kick'), 1];
   await touch('touchStart', [kick]);
-  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Release to kick');
+  await p.waitForFunction(() => document.querySelector('#readout-message').textContent === 'Release to fire');
   // Pan with another finger while still holding KICK. Swipe more than once to reach the other end.
   await touch('touchStart', [kick, [780, 202, 2]]);
   for (let x = 745; x >= 430; x -= 35) await touch('touchMove', [kick, [x, 202, 2]]);

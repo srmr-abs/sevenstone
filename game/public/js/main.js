@@ -62,9 +62,9 @@ const normCode = (v) => {
   return m ? 'ICE' + m[1] : raw;
 };
 const FRIENDLY = {
-  'User already exists': 'That name is already taken in this room. Tap the pencil and pick another name.',
-  'Wrong game code': 'No room has that code. Check the 4 digits (ICE1234).',
-  'Game already started': 'That match has already started. Ask the host to start a new one.',
+  'That tag is already taken': 'Someone in this room already wears that tag. Tap the pencil and pick a new one.',
+  'No room with that code': 'No room answers to that code. Double-check the 4 digits (ICE1234).',
+  'Match already underway': 'That match is already underway. Ask the host to open a fresh one.',
 };
 const mmss = (t) => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -119,7 +119,7 @@ function connect() {
   ws.onmessage = (e) => { if (S.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
   ws.onclose = () => {
     if (S.ws !== ws) return;
-    if (soloStartTimer !== null) finishSoloStart('Could not connect. Please try again.');
+    if (soloStartTimer !== null) finishSoloStart('Can’t reach the arena. Give it another shot.');
     if (S.screen === 'game') $('#away').style.display = 'block'; else $('#conn').style.display = 'block';
     reconnectTimer = setTimeout(connect, Math.min(3000, 500 + 500 * (S.reconnect++)));
   };
@@ -142,7 +142,7 @@ function onMsg(m) {
     case 'lobby': S.lobby = m; S.frisbeeCount = m.frisbeeCount; S.buildTime = m.buildTime; S.buildMinutes = m.buildMinutes; S.ph = 'lobby'; { const me = m.players.find((p) => p.name === S.you); if (me) { S.team = me.team; S.admin = me.admin; } }
       if (S.screen !== 's-lobby') { lobbyKey = ''; show('s-lobby'); } renderLobby(); break;
     case 'error': onError(m); break;
-    case 'kicked': goHome(); toast('The host removed you from the room. You can join again with the same name.'); break;
+    case 'kicked': goHome(); toast('The host removed you from the room. Jump back in with the same tag.'); break;
     case 'settings': S.frisbeeCount = m.frisbeeCount; S.matchFrisbees = m.matchFrisbees; S.buildTime = m.buildTime; S.matchBuildTime = m.matchBuildTime; S.buildMinutes = m.buildMinutes; S.matchBuildMinutes = m.matchBuildMinutes; if (gamePanel === settings) paintSettings(); break;
     case 'intro':
       S.intro = m; S.matchFrisbees = m.matchFrisbees; S.matchBuildTime = m.matchBuildTime; S.matchBuildMinutes = m.matchBuildMinutes; S.ph = 'intro'; S.snaps = []; resetPred(); S.lastEv = -1; S.flyDur = {};
@@ -160,7 +160,7 @@ function onMsg(m) {
       break;
     }
     case 'practiceEnd': S.ph = 'final'; practiceEnd(m); break;
-    case 'left': goHome(); toast('The game started without you'); break;
+    case 'left': goHome(); toast('The match started without you'); break;
   }
 }
 
@@ -169,13 +169,13 @@ function onError(m) {
   if (S.resuming) {
     const solo = S.resuming === 'solo';
     // Right after a dropped connection the server may still hold the old socket for a second or two: try again before giving up.
-    if (!solo && m.msg === 'User already exists' && S.resumeTries < 6) {
+    if (!solo && m.msg === 'That tag is already taken' && S.resumeTries < 6) {
       S.resumeTries++;
       const sess = JSON.parse(sessionStorage.getItem('ss_sess') || 'null');
       if (sess) { setTimeout(() => { if (S.resuming) send({ t: 'join', name: sess.name, code: sess.code }); }, 1200); return; }
     }
     S.resuming = false; S.resumeTries = 0;
-    goHome(); toast(solo ? m.msg : `Could not rejoin your room: ${FRIENDLY[m.msg] ?? m.msg}`);
+    goHome(); toast(solo ? m.msg : `Couldn’t get back into your room: ${FRIENDLY[m.msg] ?? m.msg}`);
     return;
   }
   m = { ...m, msg: FRIENDLY[m.msg] ?? m.msg };
@@ -352,7 +352,7 @@ function view(ms) {
 let hudLast = {};
 function setText(id, v) { if (hudLast[id] !== v) { hudLast[id] = v; $(id).textContent = v; } }
 function buildCountdownHud(m) {
-  setText('#opening-round', S.practice ? 'Practice' : `Round ${m.rn} of ${C.ROUNDS}`);
+  setText('#opening-round', S.practice ? 'Training' : `Round ${m.rn} of ${C.ROUNDS}`);
   for (const colour of ['red', 'blue']) {                        // colour = role: red = Strikers, blue = Defenders
     const team = teamOfColour(m.roles, colour);
     const count = m.p.filter((p) => p.tm === team && p.on).length;
@@ -376,7 +376,7 @@ function updateHud(V) {
     const n = V.opening === 'tower' ? Math.max(0, Math.ceil(V.pt - C.OPENING_SCATTER - C.OPENING_SETTLE - 1e-6)) : 0;
     $('#cd-num').hidden = !n;
     if (n && n !== S.cdLast) { S.cdLast = n; setText('#cd-num', String(n)); sfx.tick(n); }
-    setText('#cd-text', { tower: n ? 'THE SEVEN-STONE TOWER' : 'GET READY', scatter: 'WATCH THE STONES SCATTER', landed: 'ALL SEVEN STONES LANDED' }[V.opening]);
+    setText('#cd-text', { tower: n ? 'THE SEVEN-STONE TOWER' : 'GET READY', scatter: 'STONES INCOMING!', landed: 'ALL SEVEN HAVE LANDED' }[V.opening]);
   }
   // weather banners
   const wx = V.wx, key = wx ? `${wx.st}:${wx.type}:${Math.ceil(wx.left)}` : '';
@@ -385,10 +385,10 @@ function updateHud(V) {
     S.wxLast = key; const b = $('#banner'); b.innerHTML = '';
     if (wx && V.ph !== 'countdown') {
       const name = wx.type === 'wind' ? 'CROSS WIND' : 'STICKY RAIN', ico = wx.type === 'wind' ? 'wind' : 'rain';
-      if (wx.st === 'warn') b.innerHTML = `<div class="bn-warn"><img src="/assets/icons/${ico}.png" style="position:absolute;left:54px;top:8px;width:56px;height:46px;object-fit:contain;z-index:2" alt=""><div class="w1">WARNING!</div><div class="w2">${name} IN <b>${Math.ceil(wx.left)}</b></div></div>`;
+      if (wx.st === 'warn') b.innerHTML = `<div class="bn-warn"><img src="/assets/icons/${ico}.png" style="position:absolute;left:54px;top:8px;width:56px;height:46px;object-fit:contain;z-index:2" alt=""><div class="w1">WARNING!</div><div class="w2">${name} INCOMING · <b>${Math.ceil(wx.left)}</b></div></div>`;
       else if (wx.st === 'active') {
         const rot = wx.type === 'wind' ? Math.atan2(Math.sin(wx.ang) * 0.6, Math.cos(wx.ang)) * 180 / Math.PI : 0;
-        b.innerHTML = `<div class="bn-active ${wx.type}"><img class="ic" src="/assets/icons/${ico}.png" alt="">${name} <b>${Math.ceil(wx.left)}s</b>${wx.type === 'wind' ? `<i class="arrow" style="transform:rotate(${rot}deg)"></i>` : '<small>Movement slowed</small>'}</div>`;
+        b.innerHTML = `<div class="bn-active ${wx.type}"><img class="ic" src="/assets/icons/${ico}.png" alt="">${name} <b>${Math.ceil(wx.left)}s</b>${wx.type === 'wind' ? `<i class="arrow" style="transform:rotate(${rot}deg)"></i>` : '<small>Ground is sticky · slowed</small>'}</div>`;
       } else if (wx.st === 'cleared') b.innerHTML = `<div class="bn-clear"><span class="s">⛅</span>WEATHER CLEARED</div>`;
     }
   }
@@ -402,7 +402,7 @@ function updateHud(V) {
     if (badge.dataset.chip !== chip) { badge.dataset.chip = chip; $('#rb-chip').src = chip; }
     setText('#rb-team', teamLabel(me.tm).toUpperCase());
     setText('#rb-role', role === 'striker' ? 'STRIKER' : 'DEFENDER');
-    setText('#rb-job', role === 'striker' ? 'Builds the tower' : 'Freezes Strikers');
+    setText('#rb-job', role === 'striker' ? 'Raise the tower' : 'Freeze the Strikers');
     const icon = role === 'striker' ? '/assets/stones/s7.png' : '/assets/props/frisbee-gold.png';
     if (badge.dataset.icon !== icon) { badge.dataset.icon = icon; $('#rb-icon').src = icon; }
   }
@@ -412,10 +412,10 @@ function updateHud(V) {
   let txt = '';
   const timedPlace = (S.matchBuildTime ?? 0) > 0;      // placing is a timed hold only when the host chose a building time
   if (role === 'striker' && me && me.fz <= 0 && V.ph === 'playing') {
-    txt = ['', 'PICK UP', 'DROP', 'TAP: PLACE', 'TAP: TAKE OFF', 'TAP: THAW'][me.j] || '';
-    if (me.al) txt = `TAP: ${me.al === 1 ? 'PICK UP' : 'DROP'}\nHOLD: THAW`;          // a frozen friend and a stone are both in reach
-    else if (!txt && !me.c && hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK && V.tower.s.length > 0 && !V.tower.wb) txt = 'TOWER IS CORRECT';     // why TAKE OFF is not offered
-    else if (!txt && Input.held) txt = 'NOTHING NEAR';
+    txt = ['', 'GRAB', 'DROP', 'TAP: STACK', 'TAP: PULL OFF', 'TAP: THAW'][me.j] || '';
+    if (me.al) txt = `TAP: ${me.al === 1 ? 'GRAB' : 'DROP'}\nHOLD: THAW`;          // a frozen friend and a stone are both in reach
+    else if (!txt && !me.c && hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK && V.tower.s.length > 0 && !V.tower.wb) txt = 'TOWER LOOKS GOOD';     // why TAKE OFF is not offered
+    else if (!txt && Input.held) txt = 'NOTHING IN REACH';
   }
   // Place / take off / thaw are timed jobs. A quick tap starts them and the game keeps "holding" until they finish.
   const now = performance.now();
@@ -447,10 +447,10 @@ function updateHud(V) {
   let kt = '';
   if (role === 'defender') {
     if (V.ph === 'playing' && me && me.fz <= 0) {
-      if (Input.kick) kt = !shortReach && !canKick ? 'NO FRISBEE CLOSE · MOVE NEXT TO IT' : heldLong ? 'AIM · RELEASE TO KICK' : 'RELEASE: SHORT KICK\nKEEP HOLDING: LONG KICK';
-      else if (shortReach || canKick) kt = isTouch ? 'TAP: SHORT KICK\nHOLD: LONG KICK' : 'TAP K: SHORT KICK\nHOLD K: LONG KICK';
+      if (Input.kick) kt = !shortReach && !canKick ? 'NOTHING TO KICK · GET CLOSER' : heldLong ? 'AIM · RELEASE TO FIRE' : 'RELEASE: QUICK NUDGE\nKEEP HOLDING: LONG SHOT';
+      else if (shortReach || canKick) kt = isTouch ? 'TAP: NUDGE\nHOLD: LONG SHOT' : 'TAP K: NUDGE\nHOLD K: LONG SHOT';
     }
-  } else if (canKick) kt = 'KICK IT AWAY';
+  } else if (canKick) kt = 'SWAT IT AWAY';
   if (S.kblLast !== kt) { S.kblLast = kt; const kl = $('#kick-label'); kl.textContent = kt; kl.classList.toggle('show', !!kt); }
   kb.classList.toggle('hot', (shortReach || canKick) && !Input.kick);
   // ring on the button: fills while a long kick charges, so a hold looks different from a tap
@@ -497,11 +497,11 @@ let hintT = 0;
 function showHint(html, ms) { const h = $('#hint'); h.innerHTML = html; h.classList.add('show'); clearTimeout(hintT); hintT = setTimeout(() => h.classList.remove('show'), ms); }
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('nottouch', !isTouch);
-$('#keys').innerHTML = '<b>W A S D</b> move &nbsp;·&nbsp; <b>Space</b> action (Defender: short kick) &nbsp;·&nbsp; <b>K</b> kick: tap = short, hold = long (aim with <b>W A S D</b> or <b>← →</b>, release) &nbsp;·&nbsp; <b>V</b> look around (eye on / off)';
+$('#keys').innerHTML = '<b>W A S D</b> run &nbsp;·&nbsp; <b>Space</b> action (Defender: quick nudge) &nbsp;·&nbsp; <b>K</b> kick: tap = nudge, hold = charge (aim with <b>W A S D</b> or <b>← →</b>, release to fire) &nbsp;·&nbsp; <b>V</b> scout (eye on / off)';
 function roleHint(m) {
   const role = myRole(m);
-  if (role === 'striker') showHint('You are a <b>STRIKER</b> · build the tower: stack <b>7 → 1</b> · dodge double-arrow frisbees', 6000);
-  else if (role === 'defender') showHint(`You are a <b>DEFENDER</b> · freeze Strikers · <b>tap KICK</b> = short kick, <b>hold KICK</b> = aim + long kick (${isTouch ? 'stick or drag KICK' : 'WASD or ← →'}) · stay outside the circle`, 6000);
+  if (role === 'striker') showHint('You are a <b>STRIKER</b> · raise the tower, <b>7 → 1</b> · dodge the double-arrow frisbees', 6000);
+  else if (role === 'defender') showHint(`You are a <b>DEFENDER</b> · freeze the Strikers · <b>tap KICK</b> = quick nudge, <b>hold KICK</b> = aim + long shot (${isTouch ? 'stick or drag KICK' : 'WASD or ← →'}) · stay outside the circle`, 6000);
 }
 const settingsButtons = [$('#tb-settings'), $('#btn-match-settings'), $('#btn-home-settings')];
 const settings = $('#settings-box'), controls = $('#controls-box'), leave = $('#leave-box');
@@ -537,10 +537,10 @@ function paintSettings() {
   setText('#match-disc-count', home || lobby ? next : active);
   discChoices.hidden = !(home || S.admin) || !!S.practice;
   discOptions.forEach((option, i) => option.setAttribute('aria-pressed', String(i + C.FRISBEES_MIN === next)));
-  setText('#match-disc-note', home ? 'For new solo matches and multiplayer rooms you create.' : S.practice
-    ? 'Practice uses its own fixed count.' : lobby
-    ? (S.admin ? `Applies to all three rounds · default ${C.FRISBEES_DEFAULT}` : 'The Admin can change this before starting.')
-    : `Next match: ${next} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+  setText('#match-disc-note', home ? 'Sets the heat for your solo matches and any room you host.' : S.practice
+    ? 'Training runs on its own fixed setup.' : lobby
+    ? (S.admin ? `Locked in for all three rounds · default ${C.FRISBEES_DEFAULT}` : 'Only the host can tweak this before kickoff.')
+    : `Next match: ${next} · ${S.admin ? 'Kicks in on your next match.' : 'Set by the host.'}`);
   // Tower building time: how many minutes the Strikers get to build the tower (the round clock). Same rules as the frisbee count (host sets it; a running match keeps its own value).
   const buildActive = S.matchBuildMinutes ?? C.BUILD_MINUTES_DEFAULT;
   const buildNext = home ? homeSettings.buildMinutes : S.buildMinutes ?? C.BUILD_MINUTES_DEFAULT;
@@ -550,10 +550,10 @@ function paintSettings() {
   const bi = Math.max(0, C.BUILD_MINUTES.indexOf(buildNext));
   [...buildPips.children].forEach((pip, i) => pip.classList.toggle('on', i <= bi));
   buildDown.disabled = bi <= 0; buildUp.disabled = bi >= C.BUILD_MINUTES.length - 1;
-  setText('#build-note', home ? 'How long the Strikers get to build the tower. For new solo matches and rooms you create.' : S.practice
-    ? 'Practice has no clock.' : lobby
-    ? (S.admin ? `Minutes per round for building the tower · default ${C.BUILD_MINUTES_DEFAULT}` : 'The Admin can change this before starting.')
-    : `Next match: ${buildName(buildNext)} · ${S.admin ? 'Changes apply when you play again.' : 'Set by the Admin.'}`);
+  setText('#build-note', home ? 'How long the Strikers get to finish the tower. Used in solo matches and rooms you host.' : S.practice
+    ? 'Training has no clock.' : lobby
+    ? (S.admin ? `Clock per round for the tower build · default ${C.BUILD_MINUTES_DEFAULT}` : 'Only the host can tweak this before kickoff.')
+    : `Next match: ${buildName(buildNext)} · ${S.admin ? 'Kicks in on your next match.' : 'Set by the host.'}`);
   paintVolume();
   setText('#tb-leave span', home ? 'Exit game' : 'Leave game');
   const L = home ? homeSettings : lobby ? S.lobby : null;
@@ -561,8 +561,8 @@ function paintSettings() {
   settings.classList.toggle('team-settings', !!L);
   if (!L) return;
   setText('#team-min', C.MIN_TEAM); setText('#team-max', L.max);
-  setText('#team-limit-note', home ? `Multiplayer rooms you host · Solo stays ${C.SOLO_TEAM_SIZE} vs ${C.SOLO_TEAM_SIZE}`
-    : S.admin ? `Choose ${C.MIN_TEAM_CAPACITY}–${C.MAX_TEAM} seats per team.` : 'The host sets the maximum.');
+  setText('#team-limit-note', home ? `Rooms you host · Solo stays ${C.SOLO_TEAM_SIZE} vs ${C.SOLO_TEAM_SIZE}`
+    : S.admin ? `Pick ${C.MIN_TEAM_CAPACITY}–${C.MAX_TEAM} seats per team.` : 'The host sets the squad cap.');
   const largest = home ? 0 : Math.max(...['red', 'blue'].map((t) => L.players.filter((p) => p.team === t).length));
   for (const btn of teamSteppers) {
     const max = L.max + Number(btn.dataset.step);
@@ -578,7 +578,7 @@ for (const btn of teamSteppers) {
     const max = L.max + Number(btn.dataset.step);
     sfx.click();
     if (home) return saveHomeSettings({ max });
-    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'teamLimits', msg: 'Reconnecting. Please try again.' });
+    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'teamLimits', msg: 'Reconnecting… try again in a sec.' });
     send({ t: 'teamLimits', min: C.MIN_TEAM, max });
   };
 }
@@ -589,7 +589,7 @@ for (let count = C.FRISBEES_MIN; count <= C.FRISBEES_MAX; count++) {
     $('#match-settings-error').hidden = true;
     sfx.click();
     if (S.screen === 's-home') return saveHomeSettings({ frisbeeCount: count });
-    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'frisbeeCount', msg: 'Reconnecting. Please try again.' });
+    if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'frisbeeCount', msg: 'Reconnecting… try again in a sec.' });
     send({ t: 'frisbeeCount', count });
   };
   discOptions.push(option); discChoices.appendChild(option);
@@ -604,7 +604,7 @@ function stepBuild(dir) {
   if (minutes === buildShown) return;
   sfx.click();
   if (S.screen === 's-home') return saveHomeSettings({ buildMinutes: minutes });
-  if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'buildMinutes', msg: 'Reconnecting. Please try again.' });
+  if (S.ws?.readyState !== WebSocket.OPEN) return onError({ field: 'buildMinutes', msg: 'Reconnecting… try again in a sec.' });
   send({ t: 'buildMinutes', minutes });
 }
 buildDown.onclick = () => stepBuild(-1);
@@ -617,7 +617,7 @@ function paintVolume() {
   volRange.style.setProperty('--fill', pct + '%');
   setText('#volume-value', pct + '%');
   volDown.disabled = pct <= 0; volUp.disabled = pct >= 100;
-  setText('#volume-note', isMuted() ? 'Sound is off. Turn it on below to hear the game.' : pct === 0 ? 'Volume is at zero.' : 'Drag the slider or use − and +.');
+  setText('#volume-note', isMuted() ? 'Sound is off. Flip it on below to hear the arena.' : pct === 0 ? 'Volume is at zero. Dead silence.' : 'Slide it or tap − / + to dial it in.');
 }
 function changeVolume(pct, click) {
   unlock(); setVolume(Math.max(0, Math.min(100, pct)) / 100); paintVolume();
@@ -638,7 +638,7 @@ settings.onclick = (e) => { if (e.target === settings) resumeGame(e); };
 soundBtn.onclick = () => { unlock(); setMuted(!isMuted()); paintSound(); paintVolume(); sfx.click(); };
 $('#tb-help').onclick = () => {
   const playing = S.screen === 'game';
-  setText('#help-note', playing ? 'The game keeps going while Help is open.' : 'Read the controls before starting.');
+  setText('#help-note', playing ? 'The clock keeps ticking while you read.' : 'Learn the controls before you drop in.');
   setText('#help-resume', playing ? 'RESUME' : 'CLOSE');
   setGamePanel(controls, $('#help-back'));
 };
@@ -658,7 +658,7 @@ fsBtn.onclick = async () => {
   try {
     if (fullscreen()) await (d.exitFullscreen || d.webkitExitFullscreen).call(d);
     else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
-  } catch { toast('Full screen is not available'); }
+  } catch { toast('Full screen isn’t available here'); }
 };
 // Touch overlay: on by default for touch screens, off for keyboard players. Either can be changed in Settings.
 const touchBtn = $('#tb-touch');
@@ -681,7 +681,7 @@ paintTouch();
 const lookBtn = $('#tb-look');
 function paintLook(on) {
   lookBtn.classList.toggle('on', on); lookBtn.setAttribute('aria-pressed', String(on));
-  lookBtn.title = on ? 'Back to my player (V)' : 'Look around (V)'; lookBtn.setAttribute('aria-label', lookBtn.title);
+  lookBtn.title = on ? 'Back to my player (V)' : 'Scout the arena (V)'; lookBtn.setAttribute('aria-label', lookBtn.title);
   $('#look-note').hidden = !on;
   document.body.classList.toggle('looking', on);
 }
@@ -712,9 +712,9 @@ function confirmLeave(e) {
   unlock(); sfx.click();
   leaveTrigger = e.currentTarget;
   const lobby = S.screen === 's-lobby';
-  setText('#leave-title', S.practice ? 'Stop practising?' : lobby ? 'Leave this lobby?' : 'Leave this match?');
+  setText('#leave-title', S.practice ? 'Quit training?' : lobby ? 'Leave the lobby?' : 'Leave the match?');
   setText('#leave-box .ms', S.practice || S.solo || lobby
-    ? 'You will return to the main menu.' : 'You will return to the main menu. Your team plays on without you.');
+    ? 'You’ll drop back to the main menu.' : 'You’ll drop back to the main menu. Your squad fights on without you.');
   setGamePanel(leave, $('#lv-stay'));
 }
 for (const btn of [settingsLeave, ...$$('[data-exit]')]) btn.onclick = confirmLeave;
@@ -758,29 +758,29 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) keep
 const touchOrKey = (t, k) => (isTouch ? t : k);
 const STEPS = {
   striker: [
-    { t: () => `Walk to stone <b>7</b> (the number is on it). ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Run to stone <b>7</b> (the number is painted on it). ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7) || V.stones.some((s) => s.n === 7 && hyp(s.x - me.x, s.y - me.y) < C.REACH),
       at: (V) => V.stones.find((s) => s.n === 7) },
-    { t: () => `<b>Tap ACTION</b> to pick it up.${touchOrKey('', ' (<b>Space</b>)')} Tap again, away from the tower, to drop a stone.`,
+    { t: () => `<b>Tap ACTION</b> to grab it.${touchOrKey('', ' (<b>Space</b>)')} Tap again, away from the tower, to drop a stone.`,
       ok: (V, me) => me.c === 7 || V.tower.s.includes(7), at: (V) => V.stones.find((s) => s.n === 7) },
-    { t: () => 'Carry it into the <b>gold ring</b>, then <b>tap ACTION</b>: the stone goes on the tower at once.',
+    { t: () => 'Haul it into the <b>gold ring</b>, then <b>tap ACTION</b>: the stone snaps onto the tower.',
       ok: (V) => V.tower.s.includes(7), at: () => ({ x: 0, y: 0, lift: 90 }) },
-    { t: () => 'Now stone <b>6</b>. The tower goes <b>7 → 1</b>. Dodge frisbees with a <b>red glow</b>: they freeze you. They bounce off walls, rocks and bushes.',
+    { t: () => 'Now stone <b>6</b>. The tower climbs <b>7 → 1</b>. Dodge any frisbee with a <b>red glow</b>: one hit and you’re ice. They ricochet off walls, rocks and bushes.',
       ok: (V) => V.tower.s.length >= 2, at: (V) => V.stones.find((s) => s.n === 6) },
-    { t: () => 'Your teammate just turned to ice! Stand next to them and <b>hold ACTION</b> (or tap it) to <b>thaw</b> them. A stone nearby? <b>Tap</b> = stone, <b>hold</b> = thaw.',
+    { t: () => 'Your teammate just turned to ice! Stand beside them and <b>hold ACTION</b> (or tap it) to <b>thaw</b> them. Stone nearby too? <b>Tap</b> = stone, <b>hold</b> = thaw.',
       ok: () => S.cf.thawed || S.cf.mateFree, at: (V, me) => V.players.find((p) => p.tm === me.tm && p !== me && p.fz > 0) },
   ],
   defender: [
-    { t: () => `Walk to a <b>frisbee</b> (the gold disc) until KICK glows. The Strikers are racing to build the tower. ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
+    { t: () => `Run to a <b>frisbee</b> (the gold disc) until KICK lights up. The Strikers are racing to finish the tower. ${touchOrKey('Drag the stick at the bottom left.', 'Use <b>W A S D</b>.')}`,
       ok: (V, me) => S.cf.kicked || S.cf.nudged || V.frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && hyp(f.vx, f.vy) < 2.5),
       at: (V, me) => nearest(V.frisbees, me) },
-    { t: () => `Line it up: <b>TAP KICK</b> ${touchOrKey('', '(<b>K</b>) ')}for a short, safe kick. Hold the stick to choose the direction. It works even when a disc is stuck in a corner.`,
+    { t: () => `Line it up: <b>TAP KICK</b> ${touchOrKey('', '(<b>K</b>) ')}for a quick, safe nudge. Hold the stick to pick the direction. It even frees a disc stuck in a corner.`,
       ok: () => S.cf.kicked || S.cf.nudged, at: (V, me) => nearest(V.frisbees, me) },
     { t: () => `<b>HOLD KICK</b> (longer than a tap) and aim the dotted line <b>just ahead of a running Striker</b>. ${touchOrKey('Drag the KICK button (or use the stick) to aim.', 'Hold <b>K</b>, aim with <b>W A S D</b> or turn smoothly with <b>← →</b>.')}`,
       ok: () => S.cf.kicked || (Input.kick && L.t >= C.TAP_T), at: practiceTarget },
-    { t: () => '<b>LET GO</b> to kick. The longer you hold, the harder the kick.',
+    { t: () => '<b>LET GO</b> to fire. The longer you charge, the harder it hits.',
       ok: () => S.cf.kicked, at: practiceTarget },
-    { t: () => '<b>Freeze a moving Striker</b> by aiming where they’re going. Missed? Follow the frisbee and try again.',
+    { t: () => '<b>Freeze a moving Striker</b>: aim where they’re going, not where they are. Missed? Chase the frisbee and go again.',
       ok: () => S.cf.froze, at: practiceTarget },
   ],
 };
@@ -802,10 +802,10 @@ function practiceEvent(e, m) {
   if (e.k === 'thaw' && e.by === S.you) S.cf.thawed = true;
   if (e.k === 'unfreeze' && e.name !== S.you) S.cf.mateFree = true;
   if (e.k === 'freeze') {
-    if (e.name === S.you) showHint('<b>You are frozen!</b> Wait 8 seconds, or let your friend stand next to you and thaw you.<br>After a thaw you get a <b>5 second shield</b>.', 6000);
+    if (e.name === S.you) showHint('<b>You’re frozen solid!</b> Wait 8 seconds, or let a teammate stand beside you and thaw you.<br>After a thaw you get a <b>5 second shield</b>.', 6000);
     else if (myRole(m) === 'defender') S.cf.froze = true;
   }
-  if (e.k === 'unfreeze' && e.name === S.you) showHint('<b>Free!</b> The bubble around you is a shield: frisbees bounce off it for 5 seconds.', 5000);
+  if (e.k === 'unfreeze' && e.name === S.you) showHint('<b>Thawed!</b> That bubble is your shield: frisbees bounce right off it for 5 seconds.', 5000);
 }
 function coachTick(V) {
   const box = $('#coach');
@@ -813,7 +813,7 @@ function coachTick(V) {
   const role = V.roles[V.me.tm], steps = STEPS[role]; if (!steps) return;
   let i = steps.findIndex((s) => !s.ok(V, V.me));
   if (i < 0) {                                              // everything done: show the finish box once
-    box.classList.add('show', 'ok'); box.querySelector('.cs').textContent = 'DONE!'; box.querySelector('.ct').innerHTML = 'You know the basics. Keep playing or try the other role.'; R.setTarget(null);
+    box.classList.add('show', 'ok'); box.querySelector('.cs').textContent = 'DONE!'; box.querySelector('.ct').innerHTML = 'You’ve got the basics. Keep training or try the other role.'; R.setTarget(null);
     if (!S.coachDone) { S.coachDone = true; markTrained(); sfx.win(); setTimeout(() => practiceBox('goal'), 900); }
     return;
   }
@@ -825,10 +825,10 @@ function coachTick(V) {
 function practiceBox(kind, m) {
   const role = S.practice, other = role === 'striker' ? 'defender' : 'striker';
   const T = {
-    goal: ['Well done!', role === 'striker' ? 'You can pick up stones and build the tower. Keep going until the tower stands, or try the Defender.' : 'You can aim and kick frisbees. Freeze all the Strikers for a Total Freeze, or try the Striker.', 'KEEP GOING'],
-    built: ['Tower built!', role === 'defender' ? 'The Strikers finished the tower. Try again and aim ahead of them as they carry stones.' : 'You built all 7 stones, from 7 down to 1. Great job!', 'PRACTICE AGAIN'],
-    freeze: ['Total Freeze!', role === 'defender' ? 'You froze every Striker. Great aim!' : 'Everyone on your team got frozen. Dodge the red-glow frisbees next time!', 'PRACTICE AGAIN'],
-    over: ['Practice over', 'Try again, or switch roles.', 'PRACTICE AGAIN'],
+    goal: ['Nice work!', role === 'striker' ? 'You can grab stones and raise the tower. Finish the stack, or try the Defender.' : 'You can aim and fire frisbees. Freeze every Striker for a Total Freeze, or try the Striker.', 'KEEP GOING'],
+    built: ['Tower built!', role === 'defender' ? 'The Strikers finished the tower. Go again and aim ahead of them as they haul stones.' : 'All seven stones stacked, 7 down to 1. Flawless!', 'PRACTICE AGAIN'],
+    freeze: ['Total Freeze!', role === 'defender' ? 'You froze every Striker. Dead-eye aim!' : 'Your whole team turned to ice. Dodge the red-glow frisbees next time!', 'PRACTICE AGAIN'],
+    over: ['Training over', 'Run it back, or switch roles.', 'PRACTICE AGAIN'],
   }[kind];
   $('#pr-title').textContent = T[0]; $('#pr-text').textContent = T[1];
   $('#pr-go').textContent = T[2]; $('#pr-go').dataset.kind = kind;
@@ -862,7 +862,7 @@ function bindEdit(inputId, errId) {
     if (inp.readOnly) return;
     inp.readOnly = true; field.classList.remove('editing');
     const next = cleanName(inp.value);
-    if (next && !NAME_OK.test(next)) { $(errId).textContent = 'Use letters, numbers, spaces, _ - or . only'; inp.value = playerName; return; }
+    if (next && !NAME_OK.test(next)) { $(errId).textContent = 'Letters, numbers, spaces, _ - and . only'; inp.value = playerName; return; }
     $(errId).textContent = '';
     savePlayerName(next || playerName);
   };
@@ -880,8 +880,8 @@ $('#in-join-name').addEventListener('input', () => { $('#err-join-name').textCon
 $('#btn-solo').onclick = () => {
   unlock(); sfx.click();
   $('#btn-solo').disabled = $('#btn-multi').disabled = true;
-  $('#solo-status').textContent = 'Starting your match…';
-  soloStartTimer = setTimeout(() => finishSoloStart('No response from the game server. Please try again.'), 5000);
+  $('#solo-status').textContent = 'Starting your match… dropping you in';
+  soloStartTimer = setTimeout(() => finishSoloStart('No response from the arena server. Try again.'), 5000);
   if (S.ws?.readyState === WebSocket.OPEN && !S.resuming) sendSolo();
 };
 $('#btn-multi').onclick = () => { unlock(); sfx.click(); finishSoloStart(); $('#in-create-name').value = playerName; show('s-create'); };
@@ -907,7 +907,7 @@ async function copyCode(code, input) {
     catch { /* Leave the code visible so it can still be shared manually. */ }
     finally { if (!input) select.remove(); active?.focus(); }
   }
-  toast(copied ? 'Code copied!' : 'Could not copy the game code');
+  toast(copied ? 'Code copied!' : 'Couldn’t copy the code. Copy it by hand.');
   if (copied) $('#toast span').style.background = '#1f9a52';
 }
 $('#btn-copy').onclick = () => copyCode($('#created-code').value, $('#created-code'));
@@ -950,7 +950,7 @@ function renderLobby() {
   $('#lobby-code').textContent = shownCode;
   $('#code-chip').setAttribute('aria-label', `Copy game code ${shownCode}`);
   const mine = L.players.find((p) => p.name === S.you);
-  setText('#lobby-kicker', mine ? `Playing as ${S.you} · ${teamLabel(mine.team)}` : 'Multiplayer · Ice arena');
+  setText('#lobby-kicker', mine ? `Playing as ${S.you} · ${teamLabel(mine.team)}` : 'Team Battle · Frozen Arena');
   for (const t of ['red', 'blue']) {
     const list = L.players.filter((p) => p.team === t);
     $('#cnt-' + t).textContent = `${list.length} / ${L.max}`;
@@ -964,14 +964,14 @@ function renderLobby() {
         ${tag ? `<small class="slot-tag">${tag}</small>` : ''}`);
     });
     while (slots.length < L.max) {
-      const empty = el('li', 'lineup-slot vacant', '<div class="slot-stage"><span>+</span></div><div class="slot-name">Open slot</div>');
+      const empty = el('li', 'lineup-slot vacant', '<div class="slot-stage"><span>+</span></div><div class="slot-name">Open seat</div>');
       empty.setAttribute('aria-hidden', 'true'); slots.push(empty);
     }
     $('#rows-' + t).replaceChildren(...slots);
   }
   $('#btn-start').hidden = !S.admin;
   $('#lobby-wait').hidden = S.admin;
-  setText('#lobby-min', `At least ${L.min} player${L.min === 1 ? '' : 's'} per team to start`);
+  setText('#lobby-min', `Both squads need ${L.min}+ player${L.min === 1 ? '' : 's'} to start`);
   if (gamePanel === settings) paintSettings();
 }
 
@@ -992,21 +992,21 @@ kickBox.addEventListener('click', (e) => { if (e.target === kickBox) closeKick()
 $('#kick-go').onclick = () => {
   sfx.click();
   const name = kickName;
-  if (S.ws?.readyState !== WebSocket.OPEN) { closeKick(); return onError({ msg: 'Reconnecting. Please try again.' }); }
+  if (S.ws?.readyState !== WebSocket.OPEN) { closeKick(); return onError({ msg: 'Reconnecting… try again in a sec.' }); }
   send({ t: 'kick', name });
   closeKick();
 };
 
 // ------------------------------------------------------------------ round intro
 const ROLE = {
-  striker: { name: 'Strikers', goal: 'Builders: stack the stones from 7 to 1', pose: 'carry1', prop: 'stones/s7.png', you: 'STRIKER · BUILD THE TOWER (7 → 1)' },
-  defender: { name: 'Defenders', goal: 'Kickers: freeze Strikers from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png', you: 'DEFENDER · FREEZE STRIKERS WITH FRISBEES' },
+  striker: { name: 'Strikers', goal: 'Mission: raise the tower, stone 7 → 1', pose: 'carry1', prop: 'stones/s7.png', you: 'STRIKER · RAISE THE TOWER (7 → 1)' },
+  defender: { name: 'Defenders', goal: 'Mission: freeze every Striker from outside the ring', pose: 'kick', prop: 'props/frisbee-gold.png', you: 'DEFENDER · FREEZE THE STRIKERS' },
 };
 function sprite(src, css) { const i = new Image(); i.src = '/assets/' + src; i.alt = ''; i.style.cssText = css; return i; }
 function renderIntro() {
   const m = S.intro; if (!m) return;
-  $('#matchup-round').textContent = `Ice arena · Round ${m.round} of ${m.rounds}`;
-  $('#matchup-kind').textContent = { first: 'Opening matchup', swap: 'Roles swapped', chance: 'Roles drawn at random' }[m.kind];
+  $('#matchup-round').textContent = `Frozen Arena · Round ${m.round} of ${m.rounds}`;
+  $('#matchup-kind').textContent = { first: 'Opening face-off', swap: 'Roles flipped', chance: 'Fate picks the roles' }[m.kind];
   for (const colour of ['red', 'blue']) {                       // the red card is always the Strikers, the blue card the Defenders
     const t = teamOfColour(m.roles, colour), card = $('#rc-' + colour), role = m.roles[t], count = m.counts[t], mine = t === S.team;
     const { name, goal, pose, prop } = ROLE[role];
@@ -1030,7 +1030,7 @@ function setRecapReady(ready) {
   $('#re-wait').hidden = !ready;
 }
 function updateRecapClock(left) {
-  setText('#re-auto', `Auto in ${Math.max(0, Math.ceil(left))}s`);
+  setText('#re-auto', `Auto-start in ${Math.max(0, Math.ceil(left))}s`);
 }
 function renderRoundEnd(m) {
   const r = m.res, striker = r.strikerTeam, last = m.next === 'reveal';
@@ -1062,12 +1062,12 @@ function renderRoundEnd(m) {
       const label = el('span'); label.textContent = name; return label;
     }));
   };
-  award('#re-frozen', r.longestFrozen, 'red', 'idle', 'icons/ice.png', 'No time on ice');
-  award('#re-freezer', r.mostFreezeTime, 'blue', 'kick', 'props/frisbee-gold.png', 'No freeze time caused');
-  $('#re-lock-note').textContent = last ? 'All three round scores are ready to reveal' : 'Scores stay sealed until the end of Round 3';
+  award('#re-frozen', r.longestFrozen, 'red', 'idle', 'icons/ice.png', 'Stayed warm all round');
+  award('#re-freezer', r.mostFreezeTime, 'blue', 'kick', 'props/frisbee-gold.png', 'Not a single freeze');
+  $('#re-lock-note').textContent = last ? 'All three scores are locked in. Time for the reveal.' : 'Scores stay sealed until Round 3 ends. No peeking!';
   const swapped = mineTeam ? (mineTeam === striker ? 'Defender' : 'Striker') : '';
-  $('#re-next').textContent = last ? 'Up next: trophy ceremony' : m.next === 'swap' ? `Up next: teams swap roles${swapped ? ` · you become a ${swapped}` : ''}` : 'Up next: roles picked by chance';
-  $('#btn-next').textContent = last ? 'REVEAL SCORES' : 'NEXT ROUND';
+  $('#re-next').textContent = last ? 'Up next: the trophy ceremony' : m.next === 'swap' ? `Up next: roles flip${swapped ? ` · you become a ${swapped}` : ''}` : 'Up next: fate picks the roles';
+  $('#btn-next').textContent = last ? 'REVEAL THE WINNER' : `ON TO ROUND ${m.round + 1}`;
   setRecapReady(!!m.ready);
   updateRecapClock(m.left ?? C.NEXT_AUTO);
 }
@@ -1085,15 +1085,15 @@ function renderFinal() {
   const mineTeam = S.team, youWon = !!mineTeam && winner === mineTeam;
   const you = mineTeam ? `You played on ${teamLabel(mineTeam)}` : '';
   $('#f-outcome').textContent = `${scored ? 'Match complete' : 'Match ended early'}${you ? ` · ${you}` : ''}`;
-  $('#f-title').textContent = scored ? `${team} WINS!` : team ? `${team} WINS BY FORFEIT` : 'NO WINNER';
-  const breaks = { stones: 'Tie-break: more stones standing', freezes: 'Tie-break: more freezes', rounds: 'Tie-break: more rounds won', chance: 'Tie-break: chosen by chance' };
-  const verdict = mineTeam && winner ? (youWon ? 'You won! ' : 'Your team lost. ') : '';
-  $('#f-sub').textContent = scored ? verdict + (breaks[F.tie] || (mineTeam && !youWon ? 'Better luck next match' : 'Seven Stone champions')) : team
-    ? `${verdict}${teamLabel(winner === 'red' ? 'blue' : 'red')} left · Scores not revealed` : 'Both teams left · Scores not revealed';
+  $('#f-title').textContent = scored ? `${team} OWNS THE ICE!` : team ? `${team} TAKES IT BY FORFEIT` : 'NO WINNER';
+  const breaks = { stones: 'Tie-break · most stones standing', freezes: 'Tie-break · most freezes', rounds: 'Tie-break · most rounds won', chance: 'Tie-break · decided by chance' };
+  const verdict = mineTeam && winner ? (youWon ? 'VICTORY! ' : 'Defeat. ') : '';
+  $('#f-sub').textContent = scored ? verdict + (breaks[F.tie] || (mineTeam && !youWon ? 'Regroup and come back colder' : 'Champions of the ice')) : team
+    ? `${verdict}${teamLabel(winner === 'red' ? 'blue' : 'red')} left the arena · Scores sealed` : 'Both squads left the arena · Scores sealed';
   $('#f-rounds').replaceChildren(...(scored ? F.rounds : []).map((r, i) => {
     const score = (t, label) => `<span class="${t}" aria-label="${label}: ${r[t]} points"><b class="team-chip ${t}" aria-hidden="true">${t === 'red' ? 'A' : 'B'}</b> ${r[t]}</span>`;
     const roundWinner = r.red === r.blue ? '' : r.red > r.blue ? 'red' : 'blue';
-    const winLine = roundWinner ? `<em class="medal-win ${roundWinner}">${teamLabel(roundWinner)} won${roundWinner === mineTeam ? ' · you' : ''}</em>` : '<em class="medal-win">Draw</em>';
+    const winLine = roundWinner ? `<em class="medal-win ${roundWinner}">${teamLabel(roundWinner)} wins${roundWinner === mineTeam ? ' · you' : ''}</em>` : '<em class="medal-win">Dead heat</em>';
     const medal = el('li', 'round-medal', `<img class="medal-stone" src="/assets/stones/s${i + 1}.png" alt=""><b class="medal-label">Round ${i + 1}</b><div class="medal-score">${score('red', 'Team A')}<i aria-hidden="true">:</i>${score('blue', 'Team B')}</div>${winLine}`);
     medal.style.setProperty('--arrive', `${180 + i * 200}ms`);
     return medal;
@@ -1118,8 +1118,8 @@ function renderFinal() {
   const multi = !S.solo && !S.practice;
   $('#btn-again').textContent = multi ? 'BACK TO LOBBY' : 'PLAY AGAIN';
   setText('#final-note', !multi ? '' : S.admin
-    ? 'BACK TO LOBBY keeps the room. Switch teams if you like, then press Start for the next match.'
-    : 'BACK TO LOBBY returns you to the room. The host starts the next match.');
+    ? 'BACK TO LOBBY keeps your squad together. Swap teams if you like, then hit Start for the next match.'
+    : 'BACK TO LOBBY takes you back to the room. The host starts the next match.');
   return { scored, winner };
 }
 
@@ -1197,9 +1197,9 @@ function devInfo(V) {
   const me = V.me, d = $('#devinfo'); if (!d || !me) return;
   d.textContent = `${Math.round(fpsAvg)} fps | job ${me.j} prog ${me.pr} | tower dist ${hyp(me.x, me.y).toFixed(2)} (place ${(C.RING_R + C.PLACE_SLACK).toFixed(2)}) | pos ${me.x.toFixed(2)},${me.y.toFixed(2)}`;
 }
-loadAssets((p) => { $('#conn').style.display = 'block'; $('#conn').textContent = `Loading… ${Math.round(p * 100)}%`; }).then(() => {
-  $('#conn').style.display = 'none'; $('#conn').textContent = 'Connecting…';
-  if (MISSING.length) { console.warn('missing pictures', MISSING); toast('Some pictures did not load'); }
+loadAssets((p) => { $('#conn').style.display = 'block'; $('#conn').textContent = `Loading the arena… ${Math.round(p * 100)}%`; }).then(() => {
+  $('#conn').style.display = 'none'; $('#conn').textContent = 'Connecting to the arena…';
+  if (MISSING.length) { console.warn('missing pictures', MISSING); toast('Some art failed to load'); }
   if (params.get('code')) show('s-join'); else show('s-home');
   connect();
   requestAnimationFrame(frame);
@@ -1214,11 +1214,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   const say = (t) => { note.textContent = t; note.classList.add('show'); clearTimeout(say.t); say.t = setTimeout(() => note.classList.remove('show'), 7000); };
   if (!standalone && mobile) btn.style.display = '';                          // phones only, and not when it is already an app
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ev = e; if (!standalone) btn.style.display = ''; });
-  addEventListener('appinstalled', () => { btn.style.display = 'none'; say('Installed! Open Seven Stone from your home screen.'); });
+  addEventListener('appinstalled', () => { btn.style.display = 'none'; say('Installed! Find Seven Stone on your home screen.'); });
   btn.addEventListener('click', async () => {
     sfx.click();
     if (ev) { ev.prompt(); try { await ev.userChoice; } catch { } ev = null; }
-    else if (ios) say('Tap the Share button, then "Add to Home Screen".');
+    else if (ios) say('Tap the Share button, then "Add to Home Screen" to keep the arena close.');
     else say('Open the browser menu (three dots), then tap "Install app" or "Add to Home screen".');
   });
 }

@@ -42,7 +42,7 @@ try {
   const card = await page.evaluate(() => window.__S.intro.roles[window.__S.team] === 'striker' ? 'red' : 'blue');   // card colour = role
   assert.equal(await page.$eval(`#rc-${card} .matchup-you`, (e) => !e.hidden && e.textContent), 'Your team');
   await page.waitForSelector('body.cd #countdown', { visible: true });
-  assert.equal((await talk({ t: 'join', name: 'Guest', code: session.soloId })).msg, 'Wrong game code');
+  assert.equal((await talk({ t: 'join', name: 'Guest', code: session.soloId })).msg, 'No room with that code');
   const playing = (round) => page.waitForFunction((round) => {
     const s = window.__S, m = s.snaps.at(-1);
     return s.ph === 'playing' && !document.body.classList.contains('cd') && m?.rn === round && m.p.some((p) => p.n !== s.you && p.tm === s.team && p.mv) &&

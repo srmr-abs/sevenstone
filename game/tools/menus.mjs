@@ -91,7 +91,7 @@ try {
   await guest.waitForFunction(() => document.querySelector('#team-min').textContent === '1' && document.querySelector('#team-max').textContent === '5', { polling: 50 });
   await snapshot(host, 'settings-phone');
   await host.keyboard.press('Escape');
-  assert.equal(await host.$eval('#lobby-min', (e) => e.textContent), 'At least 1 player per team to start');
+  assert.equal(await host.$eval('#lobby-min', (e) => e.textContent), 'Both squads need 1+ player to start');
   assert.equal((await host.$$('.lineup-slot')).length, 10);
   await host.click('#btn-match-settings'); await step(1, 6); await host.keyboard.press('Escape');
   await guest.bringToFront(); await guest.keyboard.press('Escape');
@@ -107,10 +107,10 @@ try {
   }
   assert.equal(await host.$eval('.lineup-slot.me .slot-tag', (e) => e.textContent), 'You · Host');
   assert.equal(await host.$eval('#btn-switch', (e) => e.disabled), false);
-  assert.equal((await host.$eval('#btn-switch', (e) => e.textContent)).trim(), 'Switch team');
+  assert.equal((await host.$eval('#btn-switch', (e) => e.textContent)).trim(), 'Swap squad');
   const side = await host.evaluate(() => window.__S.team);
   await host.click('#btn-switch');
-  await host.waitForFunction(() => document.querySelector('#lobby-err').textContent.includes('That team is full'));
+  await host.waitForFunction(() => document.querySelector('#lobby-err').textContent.includes('That squad is full'));
   assert.equal(await host.evaluate(() => window.__S.team), side);
   await snapshot(host, 'full-lobby-desktop');
   await host.click('#btn-match-settings');

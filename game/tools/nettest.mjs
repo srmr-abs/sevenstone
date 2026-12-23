@@ -17,8 +17,8 @@ A.send({ t: 'create', name: 'Admin' }); const cr = await A.next('created'); ok(/
 const code = cr.code;
 A.send({ t: 'join', name: 'Admin', code }); const ja = await A.next('joined'); ok(ja && ja.admin, 'Admin joins with the same name and code');
 const mk = async (name, c2 = code) => { const c = client(); await c.open; c.send({ t: 'join', name, code: c2 }); return c; };
-const W = await mk('Wrong', 'ICE0000'); const e1 = await W.next('error'); ok(e1 && e1.msg === 'Wrong game code', 'wrong code is rejected');
-const D = await mk('admin'); const e2 = await D.next('error'); ok(e2 && e2.msg === 'User already exists', '"User already exists" for a duplicate username (case-insensitive)');
+const W = await mk('Wrong', 'ICE0000'); const e1 = await W.next('error'); ok(e1 && e1.msg === 'No room with that code', 'wrong code is rejected');
+const D = await mk('admin'); const e2 = await D.next('error'); ok(e2 && e2.msg === 'That tag is already taken', '"That tag is already taken" for a duplicate username (case-insensitive)');
 const P = []; for (const nm of ['P1', 'P2', 'P3']) { const c = await mk(nm); await c.next('joined'); P.push(c); }
 await wait(300);
 let L = A.last.lobby; const cnt = (t) => L.players.filter((p) => p.team === t).length;
@@ -40,7 +40,7 @@ A.send({ t: 'teamLimits', min: 1, max: 2 }); await A.next('lobby');
 ok([A, ...P].every((c) => c.last.lobby?.min === 1 && c.last.lobby?.max === 2), 'the updated capacity propagates without changing the fixed minimum');
 const Extra = await mk('Extra');
 const full = await Extra.next('error');
-ok(full?.field === 'code' && full.msg === 'Game is full', 'joining a lobby at its configured cap is rejected');
+ok(full?.field === 'code' && full.msg === 'Room is full', 'joining a lobby at its configured cap is rejected');
 A.send({ t: 'start' }); const custom = await A.next('s');
 ok(custom?.fr.length === 4, 'the configured count appears in the match snapshot');
 // a fresh room to test the minimum + uneven teams
@@ -67,14 +67,14 @@ ok(snap?.fr.length === 2, 'another room still starts with the default count');
 B4.send({ t: 'switch' }); const running = await B4.next('s');
 ok(running?.p.find((p) => p.n === 'Q4').tm === original, 'switching teams is not allowed once the match starts');
 // late joiner
-const Late = await mk('Late', cr2.code); const el = await Late.next('error'); ok(el && el.msg === 'Game already started', 'cannot join a running game with a new name');
+const Late = await mk('Late', cr2.code); const el = await Late.next('error'); ok(el && el.msg === 'Match already underway', 'cannot join a running game with a new name');
 // leave and come back
 const q2team = (B0.last.s || snap).p.find((p) => p.n === 'Q2').tm; B2.ws.close(); await wait(400);
 const s2 = B0.last.s; ok(s2.p.find((p) => p.n === 'Q2').on === 0, 'a player who leaves is marked away, game does not stop');
 const Dup = await mk('Q2', cr2.code); await wait(200); // same username + same code => back in his own team
 const jd = Dup.last.joined; ok(jd && jd.team === q2team, 'player returns to his own team with the same username and code');
 await wait(300); ok(Dup.msgs.some((m) => m.t === 's'), 'returning player receives the live game');
-const Dup2 = await mk('Q2', cr2.code); const e3 = await Dup2.next('error'); ok(e3 && e3.msg === 'User already exists', 'cannot take a username that is in use');
+const Dup2 = await mk('Q2', cr2.code); const e3 = await Dup2.next('error'); ok(e3 && e3.msg === 'That tag is already taken', 'cannot take a username that is in use');
 // whole team leaves => other team wins
 const byTeam = (t) => [B0, B1, B2 && Dup, B3, B4].filter(Boolean);
 const snap2 = B0.last.s; const mineTeam = snap2.p.find((p) => p.n === 'Boss').tm; const clients = { Boss: B0, Q1: B1, Q2: Dup, Q3: B3, Q4: B4 };
@@ -97,6 +97,6 @@ const fin = await B0.next('final', 4000); ok(fin && fin.winner === mineTeam && f
   ok(dup?.field === 'name' && /already/.test(dup.msg), 'two active players still cannot share a name');
   H.send({ t: 'start' }); await H.next('intro');
   await wait(300);
-  const late = client(); await late.open; late.send({ t: 'join', name: 'Lena', code: c3.code }); ok((await late.next('error'))?.msg === 'Game already started', 'a new name still cannot join a running match');
+  const late = client(); await late.open; late.send({ t: 'join', name: 'Lena', code: c3.code }); ok((await late.next('error'))?.msg === 'Match already underway', 'a new name still cannot join a running match');
 }
 console.log(`\n${n - fails}/${n} checks passed`); process.exit(fails ? 1 : 0);

@@ -72,8 +72,8 @@ try {
       await p.reload({ waitUntil: 'networkidle0' });
       await p.waitForSelector('#s-roundend', { visible: true });
       assert.equal(await txt('#re-freezer .award-names'), defender, 'reconnect restores the recap');
-    } else assert.equal(await txt('#re-frozen .award-names'), 'No time on ice');
-    assert.equal(await txt('#btn-next'), i === 2 ? 'REVEAL SCORES' : 'NEXT ROUND');
+    } else assert.equal(await txt('#re-frozen .award-names'), 'Stayed warm all round');
+    assert.equal(await txt('#btn-next'), i === 2 ? 'REVEAL THE WINNER' : `ON TO ROUND ${i + 2}`);
     await desktop.$eval('#btn-next', (e) => e.click());
     await p.click('#btn-next');
   }
@@ -89,7 +89,7 @@ try {
   assert.equal(final.rounds[0][builders[1]], 5);
   assert.deepEqual(final.rounds[1], { red: 0, blue: 0 });
   assert.ok(final.rounds[2][builders[2]] >= 70);
-  assert.equal(await txt('#f-title'), `${final.winner === 'red' ? 'TEAM A' : 'TEAM B'} WINS!`);
+  assert.equal(await txt('#f-title'), `${final.winner === 'red' ? 'TEAM A' : 'TEAM B'} OWNS THE ICE!`);
   for (const [i, r] of final.rounds.entries()) {
     assert.deepEqual(await p.$$eval(`#f-rounds li:nth-child(${i + 1}) .medal-score span`, (list) => list.map((e) => Number(e.textContent.replace(/^\s*[AB]/, '')))), [r.red, r.blue]);
   }

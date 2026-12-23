@@ -238,12 +238,12 @@ try {
   // far from every disc: a tap says so
   await dbg(m, { op: 'pos', x: -2, y: 12 }); await wait(500);
   await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(120);
-  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /NO FRISBEE/, 'a tap with nothing in reach explains itself instead of doing nothing');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /NOTHING TO KICK/, 'a tap with nothing in reach explains itself instead of doing nothing');
   await mtouch('touchEnd'); await wait(200);
   // a disc at 2.2 units (beyond KICK, inside NUDGE reach): the button glows and the tap pushes it about a unit
   await dbg(m, { op: 'pos', x: 8, y: -8 }); await dbg(m, { op: 'frisbee', x: 10.2, y: -8, vx: 0, vy: 0 }); await wait(700);
   assert.ok(await m.$eval('#btn-kick', (e) => e.classList.contains('hot')), 'KICK glows when a disc is within reach');
-  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /TAP.*SHORT[\s\S]*HOLD.*LONG/, 'the button says what a tap and a hold do');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /TAP.*NUDGE[\s\S]*HOLD.*LONG SHOT/, 'the button says what a tap and a hold do');
   const d0 = await nearest();
   await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(70); await mtouch('touchEnd'); await wait(1500);
   const d1 = await nearest(), pushed = Math.hypot(d1[0] - d0[0], d1[1] - d0[1]);
@@ -261,9 +261,9 @@ try {
   // press and hold: the same button is now the long kick (aim + charge), which flies far and fast
   await dbg(m, { op: 'pos', x: 8, y: -8 }); await dbg(m, { op: 'frisbee', x: 8.9, y: -8, vx: 0, vy: 0 }); await wait(700);
   await mtouch('touchStart', [[...nudgeBtn, 1]]); await wait(150);
-  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /SHORT KICK[\s\S]*LONG/, 'while still under the tap time the label says: let go = short, keep holding = long');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /QUICK NUDGE[\s\S]*LONG SHOT/, 'while still under the tap time the label says: let go = short, keep holding = long');
   await wait(500);
-  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /RELEASE TO KICK/, 'after the tap time the label says it is now a long kick');
+  assert.match(await m.$eval('#kick-label', (e) => e.textContent), /RELEASE TO FIRE/, 'after the tap time the label says it is now a long kick');
   assert.ok(await m.$eval('#btn-kick', (e) => getComputedStyle(e, '::before').opacity) > 0, 'a ring fills on the button while a long kick charges');
   await mtouch('touchEnd'); await wait(300);
   assert.ok(await m.evaluate(() => window.__S.snaps.at(-1).fr.some((f) => Math.hypot(f.vx, f.vy) > 3)), 'holding KICK is the long, fast kick');

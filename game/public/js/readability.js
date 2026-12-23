@@ -25,25 +25,25 @@ export function roundGuide(V) {
   if (!me) return null;
   const role = roles[me.tm];
   if (me.fz > 0 && (ph === 'playing' || ph === 'ending')) {
-    return { role: 'hit', text: ph === 'ending' ? 'Frisbee hit · Frozen' : `Frisbee hit · Frozen ${Math.ceil(me.fz)}s` };
+    return { role: 'hit', text: ph === 'ending' ? 'Frozen solid' : `Frozen solid · ${Math.ceil(me.fz)}s` };
   }
   if (ph !== 'playing' || practice) return null; // Practice already has its own coach and target arrow.
   if (role === 'defender') {
     const nearMoving = frisbees.some((f) => hyp(f.x - me.x, f.y - me.y) < C.KICK_REACH && frisbeeState(f) !== 'ready');
-    return { role, text: kick.inReach ? (V.local.kick ? 'Release to kick' : 'Tap KICK: short · Hold: long') : nearMoving ? 'Wait for the frisbee to slow' : 'Move to a frisbee' };
+    return { role, text: kick.inReach ? (V.local.kick ? 'Release to fire' : 'Tap KICK: nudge · Hold: charge') : nearMoving ? 'Frisbee still sliding · hold on' : 'Chase down a frisbee' };
   }
   if (tower.wb) {
-    return { role, text: me.c ? 'Tower unstable · Drop outside ring' : 'Remove the wrong stone', target: { x: 0, y: 0, label: 'TOWER', tower: true } };
+    return { role, text: me.c ? 'Tower wobbling · Drop it outside the ring' : 'Pull off the wrong stone', target: { x: 0, y: 0, label: 'TOWER', tower: true } };
   }
   const n = 7 - tower.s.length;
-  if (!n) return { role, text: 'Protect the tower' };
+  if (!n) return { role, text: 'Hold the tower!' };
   if (me.c === n) {
     const atRing = hyp(me.x, me.y) <= C.RING_R + C.PLACE_SLACK;
-    return { role, text: atRing ? `Tap ACTION to place ${n}` : `Carry stone ${n} to the tower`, target: { x: 0, y: 0, label: 'TOWER', tower: true } };
+    return { role, text: atRing ? `Tap ACTION to stack ${n}` : `Haul stone ${n} to the tower`, target: { x: 0, y: 0, label: 'TOWER', tower: true } };
   }
-  if (me.c) return { role, text: `Need stone ${n} · Carrying ${me.c}` };
+  if (me.c) return { role, text: `Wrong stone · need ${n}, carrying ${me.c}` };
   const stone = V.stones.find((s) => s.n === n);
-  if (stone?.fl > 0) return { role, text: `Wait for stone ${n} to land` };
-  if (!stone) return { role, text: `Stone ${n} is with a teammate` };
-  return { role, text: `Find stone ${n}`, target: { x: stone.x, y: stone.y, label: `STONE ${n}`, n } };
+  if (stone?.fl > 0) return { role, text: `Stone ${n} is still airborne` };
+  if (!stone) return { role, text: `A teammate has stone ${n}` };
+  return { role, text: `Hunt down stone ${n}`, target: { x: stone.x, y: stone.y, label: `STONE ${n}`, n } };
 }

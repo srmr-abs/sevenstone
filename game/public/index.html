@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven Stone">
+<link rel="preload" href="/fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
@@ -26,7 +27,7 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12z"/><circle cx="12" cy="12" r="3.2"/></symbol>
   <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V12m0-1a1.5 1.5 0 0 1 3 0v5.5A5.5 5.5 0 0 1 12.5 22H12a5 5 0 0 1-4-2l-3.5-4.5a1.6 1.6 0 0 1 2.4-2L9 15"/></symbol>
 </svg>
-<div id="rotate">Please turn your phone sideways<br><small>Seven Stone is played in landscape</small></div>
+<div id="rotate">Rotate your phone<br><small>Seven Stone is built for landscape. Flip it to enter the arena.</small></div>
 <div id="stage" tabindex="-1">
   <canvas id="game" width="1536" height="864"></canvas>
 
@@ -50,7 +51,7 @@
     <div id="coach"><div class="cs"></div><div class="ct"></div></div>
     <div id="keys"></div>
     <div id="camera-map" hidden aria-hidden="true" title="Jump camera to this spot"></div>
-    <div id="look-note" hidden role="status"><b>LOOK MODE</b><span>Drag to look around · tap the eye to come back</span></div>
+    <div id="look-note" hidden role="status"><b>SCOUT MODE</b><span>Drag to survey the arena · tap the eye to snap back</span></div>
     <div id="role-badge" hidden aria-live="polite">
       <div class="rb-team"><img id="rb-chip" src="/assets/icons/chip_red.png" alt=""><small id="rb-team"></small></div>
       <div class="rb-role"><img id="rb-icon" src="/assets/stones/s7.png" alt=""><span><b id="rb-role"></b><em id="rb-job"></em></span></div>
@@ -61,26 +62,26 @@
       <div id="btn-action" class="gbtn"><img src="/assets/ui/btn_action.png" alt=""><span class="lbl">ACTION</span><div id="act-label"></div></div>
     </div>
     <div id="game-tools">
-      <button id="tb-look" class="arena-icon" title="Look around (V)" aria-label="Look around" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
+      <button id="tb-look" class="arena-icon" title="Scout the arena (V)" aria-label="Scout the arena" aria-pressed="false"><svg aria-hidden="true"><use href="#i-eye"/></svg></button>
       <button id="tb-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
       <button id="btn-game-exit" class="arena-icon exit-action" title="Leave game" aria-label="Leave game" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
     </div>
-    <div id="away">Reconnecting…</div>
+    <div id="away">Signal lost · Reconnecting…</div>
   </div>
   <div id="settings-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="box">
         <div class="menu-heading">
-          <div><p class="arena-kicker">Ice Arena</p><h2 id="settings-title">Settings</h2></div>
+          <div><p class="arena-kicker">Frozen Arena</p><h2 id="settings-title">Settings</h2></div>
           <button class="arena-icon" id="tb-close" title="Close settings" aria-label="Close settings"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
         </div>
         <div class="match-settings-cards">
           <section class="match-settings-card" aria-labelledby="match-disc-label">
-            <h3 id="match-disc-label"><span class="card-title"><img src="/assets/props/frisbee-gold.png" alt="">Frisbees per round</span><b id="match-disc-count" aria-live="polite"></b></h3>
+            <h3 id="match-disc-label"><span class="card-title"><img src="/assets/props/frisbee-gold.png" alt="">Frisbees in play</span><b id="match-disc-count" aria-live="polite"></b></h3>
             <div id="match-disc-choices" role="group" aria-labelledby="match-disc-label"></div>
             <p id="match-disc-note"></p>
           </section>
           <section class="match-settings-card" id="build-setting" aria-labelledby="build-label">
-            <h3 id="build-label"><span class="card-title"><img src="/assets/stones/s7.png" alt="">Tower building time</span><b id="build-count" aria-live="polite"></b></h3>
+            <h3 id="build-label"><span class="card-title"><img src="/assets/stones/s7.png" alt="">Build timer</span><b id="build-count" aria-live="polite"></b></h3>
             <div id="build-choices" class="stepper-row" role="group" aria-labelledby="build-label">
               <button type="button" id="build-down" aria-label="Shorter building time">−</button>
               <div id="build-pips" aria-hidden="true"></div>
@@ -89,17 +90,17 @@
             <p id="build-note"></p>
           </section>
           <section class="match-settings-card" id="team-setting" aria-labelledby="team-setting-title" hidden>
-            <h3 id="team-setting-title"><span class="card-title"><span class="team-art" aria-hidden="true"><b class="team-chip red">A</b><i>VS</i><b class="team-chip blue">B</b></span>Players per team</span></h3>
+            <h3 id="team-setting-title"><span class="card-title"><span class="team-art" aria-hidden="true"><b class="team-chip red">A</b><i>VS</i><b class="team-chip blue">B</b></span>Squad size</span></h3>
             <div class="team-limit-grid">
               <div class="team-limit" role="group" aria-labelledby="team-min-label">
-                <span id="team-min-label">Minimum to start</span>
+                <span id="team-min-label">Needed to start</span>
                 <div class="team-fixed">
                   <img src="/assets/icons/lock.png" alt="">
                   <b id="team-min"></b>
                 </div>
               </div>
               <div class="team-limit" role="group" aria-labelledby="team-max-label">
-                <span id="team-max-label">Maximum</span>
+                <span id="team-max-label">Max squad</span>
                 <div class="team-stepper">
                   <button type="button" data-limit="max" data-step="-1" aria-label="Decrease maximum players">−</button>
                   <b id="team-max" aria-live="polite"></b>
@@ -124,44 +125,44 @@
           <button id="tb-sound" aria-pressed="true"><svg aria-hidden="true"><use href="#i-sound"/></svg><span>Sound <b id="tb-sound-state" aria-hidden="true">On</b></span></button>
           <button id="tb-full"><svg aria-hidden="true"><use href="#i-full"/></svg><span>Full screen</span></button>
           <button id="tb-touch" aria-pressed="true"><svg aria-hidden="true"><use href="#i-touch"/></svg><span>Touch controls <b id="tb-touch-state" aria-hidden="true">On</b></span></button>
-          <button id="tb-help"><img src="/assets/ui/joy_base.png" alt=""><span>How to play</span></button>
+          <button id="tb-help"><img src="/assets/ui/joy_base.png" alt=""><span>Field guide</span></button>
           <button id="tb-leave" class="exit-action"><svg aria-hidden="true"><use href="#i-exit"/></svg><span>Leave game</span></button>
         </div>
       </div>
     </div>
     <div id="controls-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="controls-title">
       <div class="box">
-        <h2 id="controls-title">How to play</h2>
+        <h2 id="controls-title">Field guide</h2>
         <div class="role-guide">
-          <p><b class="rg-s">Striker</b> (red) = builder: carry stones 7 → 1 into the gold ring. <b class="rg-d">Defender</b> (blue) = kicker: freeze Strikers with frisbees. Your team and role are always shown top left.</p>
+          <p><b class="rg-s">Striker</b> · red · the Builder. Haul stones 7 → 1 into the gold ring and raise the tower. <b class="rg-d">Defender</b> · blue · the Freezer. Blast frisbees to turn Strikers to ice. Your team and role always glow at the top left.</p>
         </div>
-        <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — the stick (bottom left) or <b>WASD / arrows</b>.</span></div>
-        <div class="look-guide"><b>Look</b> — tap the <b>eye</b> (top right, or <b>V</b>), then drag the screen or tap the minimap to see what is happening. Tap the eye again to come back to your player. The screen never moves by swiping unless the eye is on.</div>
+        <div class="move-guide"><img src="/assets/ui/joy_base.png" alt=""><span><b>Move</b> — stick at the bottom left, or <b>WASD / arrows</b>.</span></div>
+        <div class="look-guide"><b>Scout</b> — hit the <b>eye</b> (top right, or <b>V</b>), then drag the screen or tap the minimap to survey the arena. Hit the eye again to snap back to your player. Swiping does nothing until the eye is on.</div>
         <div class="control-guide">
           <section><h3><img src="/assets/ui/btn_action.png" alt=""><span>ACTION <small>Space · Strikers</small></span></h3>
-            <p><b>Tap</b> a stone to pick it up; tap again to drop it.</p>
-            <p>In the gold ring <b>tap</b> to place it on the tower.</p>
-            <p>Frozen friend <b>and</b> a stone close? <b>Tap</b> = stone, <b>hold</b> = thaw.</p>
+            <p><b>Tap</b> to grab a stone. Tap again to drop it.</p>
+            <p>Inside the gold ring, <b>tap</b> to lock it onto the tower.</p>
+            <p>Frozen teammate <b>and</b> a stone in reach? <b>Tap</b> = stone · <b>hold</b> = thaw.</p>
           </section>
           <section><h3><img src="/assets/ui/btn_kick.png" alt=""><span>KICK <small>K · Defenders</small></span></h3>
-            <p><b>Tap KICK</b> = a short, safe kick (a small push, even out of a corner). Hold the stick or <b>WASD</b> to choose the way.</p>
-            <p><b>Hold KICK</b> (longer than a third of a second) = long kick: aim (drag KICK, stick, <b>WASD</b> or <b>← →</b>), then <b>release</b>. Longer = harder.</p>
-            <p>Frisbees bounce off walls, rocks and bushes. Strikers: tap KICK to knock one away.</p>
+            <p><b>Tap KICK</b> — a quick, safe nudge. Perfect for escaping corners. Hold the stick or <b>WASD</b> to pick the direction.</p>
+            <p><b>Hold KICK</b> (over a third of a second) — charge the long shot. Aim with the stick, <b>WASD</b> or <b>← →</b>, then <b>release</b>. Longer hold, harder hit.</p>
+            <p>Frisbees ricochet off walls, rocks and bushes. Strikers: tap KICK to swat one away.</p>
           </section>
         </div>
         <div class="mb"><button id="help-back" class="btn blue">BACK</button><button id="help-resume" class="btn orange">RESUME</button></div>
-        <div id="help-note" class="help-note">The match keeps going while Help is open.</div>
+        <div id="help-note" class="help-note">The clock keeps ticking while you read.</div>
       </div>
     </div>
-    <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave this match?</div><div class="ms">Your team plays on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
+    <div id="leave-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="leave-title"><div class="box"><div class="mt" id="leave-title">Leave the match?</div><div class="ms">Your squad fights on without you.</div><div class="mb"><button id="lv-stay" class="btn blue">STAY</button><button id="lv-go" class="btn orange">LEAVE</button></div></div></div>
     <div id="pr-box" class="modal game-panel"><div class="box"><div class="mt" id="pr-title"></div><div class="ms" id="pr-text"></div><div class="mb"><button id="pr-go" class="btn orange"></button><button id="pr-other" class="btn blue"></button><button id="pr-home" class="btn blue">HOME</button></div></div></div>
     <div id="kick-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="kick-title" aria-describedby="kick-text"><div class="box"><div class="kick-icon" aria-hidden="true"><svg><use href="#i-close"/></svg></div><div class="mt" id="kick-title">Remove player?</div><div class="kick-name" id="kick-text"></div><div class="mb"><button id="kick-cancel" class="btn blue" type="button">CANCEL</button><button id="kick-go" class="btn orange" type="button">REMOVE</button></div></div></div>
     <div id="train-box" class="modal game-panel" role="dialog" aria-modal="true" aria-labelledby="train-title"><div class="box">
-      <div class="mt" id="train-title">Training</div>
-      <div class="ms">One player and three bots. No clock, no score. A coach shows each step.</div>
+      <div class="mt" id="train-title">Training Camp</div>
+      <div class="ms">You, three bots, zero pressure. No clock, no score. A coach walks you through every move.</div>
       <div class="settings-actions train-choices">
-        <button id="train-striker" type="button"><img src="/assets/red/carry1.png" alt=""><span><b>Striker</b><small>Build the tower 7 → 1</small></span></button>
-        <button id="train-defender" type="button"><img src="/assets/blue/kick.png" alt=""><span><b>Defender</b><small>Aim and kick frisbees</small></span></button>
+        <button id="train-striker" type="button"><img src="/assets/red/carry1.png" alt=""><span><b>Striker</b><small>Stack the tower, 7 → 1</small></span></button>
+        <button id="train-defender" type="button"><img src="/assets/blue/kick.png" alt=""><span><b>Defender</b><small>Aim. Kick. Freeze.</small></span></button>
       </div>
       <div class="mb"><button id="train-close" class="btn blue">BACK</button></div>
     </div></div>
@@ -172,24 +173,24 @@
   <section id="s-home" class="screen arena-ui entry-screen" aria-labelledby="home-title">
     <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
     <div class="entry-copy">
-      <p class="arena-kicker">Seven Stone · Ice arena</p>
-      <h1 id="home-title">Choose your mode</h1>
-      <p class="entry-lede">Build the tower. Kick frisbees. Play both roles.</p>
+      <p class="arena-kicker">Seven Stone · Frozen Arena</p>
+      <h1 id="home-title">Pick your battle</h1>
+      <p class="entry-lede">Build it. Freeze them. Own the ice.</p>
       <p id="solo-status" role="status"></p>
     </div>
     <div id="mode-choices">
       <button id="btn-train" class="mode-card">
         <img src="/assets/stones/s7.png" alt="">
-        <span><small>2 minutes · Bots</small><strong>Training</strong><span>Learn the controls</span></span>
+        <span><small>2 min · Bot crew</small><strong>Training Camp</strong><span>Learn the moves</span></span>
         <i class="new-tag" aria-hidden="true">Start here</i>
       </button>
       <button id="btn-solo" class="mode-card">
         <img src="/assets/icons/pebbles.png" alt="">
-        <span><small>3 rounds · No code</small><strong>Single Player</strong><span>4 vs 4 with bots</span></span>
+        <span><small>3 rounds · No lobby</small><strong>Solo Showdown</strong><span>You and 3 bots vs 4 bots</span></span>
       </button>
       <button id="btn-multi" class="mode-card">
         <img src="/assets/props/frisbee-gold.png" alt="">
-        <span><small>Play with friends</small><strong>Multiplayer</strong><span>Create or join a room</span></span>
+        <span><small>Play with friends</small><strong>Team Battle</strong><span>Host a room or join one</span></span>
       </button>
     </div>
     <div class="home-tools">
@@ -203,51 +204,51 @@
   <section id="s-create" class="screen arena-ui entry-screen" aria-labelledby="create-title">
     <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
     <div class="entry-copy">
-      <p class="arena-kicker">Multiplayer · Ice arena</p>
-      <h1 id="create-title">Play with friends</h1>
-      <p class="entry-lede">Host a room and share the code, or join a friend’s room.</p>
-      <label class="arena-label" for="in-create-name">Player name</label>
+      <p class="arena-kicker">Team Battle · Frozen Arena</p>
+      <h1 id="create-title">Rally your squad</h1>
+      <p class="entry-lede">Open a room and drop the code, or jump into a friend’s.</p>
+      <label class="arena-label" for="in-create-name">Player tag</label>
       <div class="field"><input id="in-create-name" data-name maxlength="16" readonly tabindex="-1" inputmode="text" enterkeyhint="done" spellcheck="false" autocomplete="off" aria-describedby="err-create name-note-create"><button class="pencil" data-edit="in-create-name" aria-label="Edit name"></button></div>
       <p id="err-create" class="entry-error" role="alert"></p>
-      <p id="name-note-create" class="name-note">Your name is kept for this session. Tap the pencil to change it.</p>
+      <p id="name-note-create" class="name-note">Your tag sticks for this session. Tap the pencil to remix it.</p>
       <div class="entry-actions">
-        <button id="btn-create" class="arena-action primary">Create game <span aria-hidden="true">›</span></button>
-        <button id="btn-havecode" class="arena-action">Join with code</button>
+        <button id="btn-create" class="arena-action primary">Host a room <span aria-hidden="true">›</span></button>
+        <button id="btn-havecode" class="arena-action">I have a code</button>
       </div>
     </div>
-    <button id="btn-mode-back" class="arena-action">‹ Modes</button>
+    <button id="btn-mode-back" class="arena-action">‹ Battles</button>
   </section>
 
   <section id="s-created" class="screen arena-ui entry-screen" aria-labelledby="created-title">
     <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
     <div class="entry-copy">
-      <p class="arena-kicker">Multiplayer · Ice arena</p>
-      <h1 id="created-title">Room created!</h1>
-      <p class="entry-lede">Share this code so friends can join your match.</p>
+      <p class="arena-kicker">Team Battle · Frozen Arena</p>
+      <h1 id="created-title">Your room is live!</h1>
+      <p class="entry-lede">Drop this code in your squad chat. Everyone enters the same one.</p>
       <label class="arena-label" for="created-name">Host</label>
       <input id="created-name" readonly>
-      <label class="arena-label" for="created-code">Game code</label>
+      <label class="arena-label" for="created-code">Room code</label>
       <div class="field code-field"><input id="created-code" readonly><button class="pencil copy" id="btn-copy" aria-label="Copy game code" title="Copy game code"></button></div>
-      <div class="entry-actions"><button id="btn-join-admin" class="arena-action primary">Enter lobby <span aria-hidden="true">›</span></button><button id="btn-created-back" class="arena-action">‹ Back</button></div>
+      <div class="entry-actions"><button id="btn-join-admin" class="arena-action primary">Enter the lobby <span aria-hidden="true">›</span></button><button id="btn-created-back" class="arena-action">‹ Back</button></div>
     </div>
   </section>
 
   <section id="s-join" class="screen arena-ui entry-screen" aria-labelledby="join-title">
     <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
     <div class="entry-copy">
-      <p class="arena-kicker">Multiplayer · Ice arena</p>
-      <h1 id="join-title">Join a game</h1>
-      <p class="entry-lede">Enter the code your host shared.</p>
-      <label class="arena-label" for="in-join-name">Player name</label>
+      <p class="arena-kicker">Team Battle · Frozen Arena</p>
+      <h1 id="join-title">Join the fight</h1>
+      <p class="entry-lede">Punch in the code your host dropped.</p>
+      <label class="arena-label" for="in-join-name">Player tag</label>
       <div class="field"><input id="in-join-name" data-name maxlength="16" readonly tabindex="-1" inputmode="text" enterkeyhint="done" spellcheck="false" autocomplete="off" aria-describedby="err-join-name name-note-join"><button class="pencil" data-edit="in-join-name" aria-label="Edit name"></button></div>
       <p id="err-join-name" class="entry-error" role="alert"></p>
-      <p id="name-note-join" class="name-note">Same name as before. Tap the pencil only to change it.</p>
-      <label class="arena-label" for="in-join-code">Game code</label>
+      <p id="name-note-join" class="name-note">Same tag as before. Tap the pencil only to change it.</p>
+      <label class="arena-label" for="in-join-code">Room code</label>
       <div class="field code-field"><span class="code-prefix" aria-hidden="true">ICE</span><input id="in-join-code" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" placeholder="1234" spellcheck="false" autocomplete="off" aria-label="Game code: the 4 digits after ICE" aria-describedby="err-join-code"></div>
       <p id="err-join-code" class="entry-error" role="alert"></p>
-      <p class="name-note code-note">The code looks like ICE1234. ICE is already filled in. Type just the 4 digits.</p>
+      <p class="name-note code-note">Codes look like ICE1234. ICE is already in. Just type the 4 digits.</p>
       <div class="entry-actions">
-        <button id="btn-join" class="arena-action primary">Join game <span aria-hidden="true">›</span></button>
+        <button id="btn-join" class="arena-action primary">Join the fight <span aria-hidden="true">›</span></button>
         <button id="btn-join-back" class="arena-action">‹ Back</button>
       </div>
     </div>
@@ -265,12 +266,12 @@
   <section id="s-lobby" class="screen arena-ui" aria-labelledby="lobby-title">
     <div id="lobby-content">
       <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
-      <header class="lobby-heading"><p class="arena-kicker" id="lobby-kicker">Multiplayer · Ice arena</p><h1 id="lobby-title">Match lobby</h1></header>
+      <header class="lobby-heading"><p class="arena-kicker" id="lobby-kicker">Team Battle · Frozen Arena</p><h1 id="lobby-title">Squad lobby</h1></header>
       <div class="lobby-tools">
         <button id="btn-match-settings" class="arena-icon" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-box" aria-expanded="false"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
         <button id="btn-lobby-exit" class="arena-icon exit-action" title="Leave lobby" aria-label="Leave lobby" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
       </div>
-      <button id="code-chip" class="pencil copy" aria-label="Copy game code" title="Copy game code"><small>Game code</small><b id="lobby-code"></b></button>
+      <button id="code-chip" class="pencil copy" aria-label="Copy game code" title="Copy game code"><small>Room code</small><b id="lobby-code"></b></button>
       <div class="lineup red">
         <div class="lineup-heading"><b class="team-chip red" aria-hidden="true">A</b><h2 id="lineup-red">Team A</h2><span id="cnt-red"></span></div>
         <ul class="lineup-slots" id="rows-red" aria-labelledby="lineup-red"></ul>
@@ -283,12 +284,12 @@
       <button id="btn-lobby-leave" class="arena-action leave-room" type="button" data-exit aria-haspopup="dialog" aria-controls="leave-box">‹ Leave room</button>
       <button id="btn-switch" class="arena-action" type="button">
         <img class="switch-icon" src="/assets/icons/swap.png" alt="">
-        <span>Switch team</span>
+        <span>Swap squad</span>
       </button>
       <footer class="lobby-footer">
         <p id="lobby-err" role="alert"></p>
-        <button id="btn-start" class="arena-action primary" hidden>Start game <span aria-hidden="true">›</span></button>
-        <p id="lobby-wait" role="status" hidden>Waiting for the host to start<span aria-hidden="true">…</span></p>
+        <button id="btn-start" class="arena-action primary" hidden>Start match <span aria-hidden="true">›</span></button>
+        <p id="lobby-wait" role="status" hidden>Waiting for the host to start the match<span aria-hidden="true">…</span></p>
         <p id="lobby-min"></p>
       </footer>
       <button id="btn-bot" class="devbtn">+ Bot</button>
@@ -300,7 +301,7 @@
     <img class="arena-brand" src="/assets/logo.png" alt="Seven Stone">
     <header class="matchup-heading">
       <p id="matchup-round" class="arena-kicker"></p>
-      <h1 id="matchup-title">Round matchup</h1>
+      <h1 id="matchup-title">Tonight’s matchup</h1>
       <p id="matchup-kind"></p>
     </header>
     <article class="matchup-card red" id="rc-red" aria-labelledby="matchup-red">
@@ -318,7 +319,7 @@
       <div class="matchup-mission"><p class="matchup-role"></p><p class="matchup-goal"></p></div>
       <p class="matchup-you" hidden>Your team</p>
     </article>
-    <p class="matchup-ready"><b id="intro-you"></b><span>Arena opens shortly</span></p>
+    <p class="matchup-ready"><b id="intro-you"></b><span>The arena opens in moments</span></p>
     <button class="arena-icon exit-action round-exit" title="Leave match" aria-label="Leave match" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </section>
 
@@ -331,7 +332,7 @@
     <div class="recap-cast">
       <section class="recap-award" id="re-frozen">
         <div class="award-art" aria-hidden="true"></div>
-        <h2>Longest frozen</h2>
+        <h2>Longest on ice</h2>
         <div class="award-names"></div>
         <div class="award-time"></div>
       </section>
@@ -343,14 +344,14 @@
       </section>
       <section class="recap-award" id="re-freezer">
         <div class="award-art" aria-hidden="true"></div>
-        <h2>Most opponent freeze time</h2>
+        <h2>Top freezer</h2>
         <div class="award-names"></div>
         <div class="award-time"></div>
       </section>
     </div>
     <p class="re-lock"><img src="/assets/icons/lock.png" alt=""> <span id="re-lock-note"></span></p>
     <button id="btn-next" class="btn orange"></button>
-    <p id="re-wait" hidden>Waiting for the other players…</p>
+    <p id="re-wait" hidden>Waiting for the rest of the crew…</p>
     <p class="re-next"><span id="re-next"></span> <span aria-hidden="true">·</span> <span id="re-auto"></span></p>
     <button class="arena-icon exit-action round-exit" title="Leave match" aria-label="Leave match" data-exit aria-haspopup="dialog" aria-controls="leave-box"><svg aria-hidden="true"><use href="#i-exit"/></svg></button>
   </section>
@@ -382,7 +383,7 @@
   </section>
 
   <div id="toast" role="status" aria-atomic="true"></div>
-  <div id="conn">Connecting…</div>
+  <div id="conn">Connecting to the arena…</div>
 </div>
 <script type="module" src="/js/main.js"></script>
 </body>
